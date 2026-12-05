@@ -24,6 +24,40 @@ meta:
     - a7a642e
     - aa4f37a
   reference_impl_root: reference/python
+  # 渠道 ID 命名：下划线版为 PRD 口径（测试用例集与研发代码一律用它）；连字符版仅作历史别名
+  channel_id_convention: underscore
+  # 别名登记：Phase 1 初稿用的连字符名 + PRD 早期草稿名，供对账
+  channel_id_aliases:
+    qunar_airport_suggest: [qunar-airport-suggest]
+    qunar_lowprice: [qunar-lowest, qunar-lowprice]
+    fliggy_domestic: [fliggy-domestic]
+    fliggy_intl_calendar: [fliggy-intl-calendar]
+    qunar_list: [qunar-list-session, qunar-list]
+    fliggy_intl_poller: [fliggy-intl-poller]
+  validation_status_enum:
+    verified_working: 已验证可用
+    verified_blocked: 已验证被拦
+    partially_verified: 部分验证
+    unverified: 未验证
+  go_port_enum:
+    direct_http: Go 直接发起 HTTP
+    sidecar: Go 只做编排，浏览器能力走本地 sidecar
+    unsupported: 暂不支持
+  error_codes:
+    ok: 成功且有数据
+    no_data: 请求成功但该航线/日期无数据（不是错误）
+    blocked: 被风控/限流/登录墙挡住
+    error: 网络/解析错误
+    http_error: HTTP 非 2xx
+    parse_error: 响应体不是预期格式
+    rate_limited: 触发服务端限流
+    login_required: 缺少有效登录会话
+    human_challenge: 需要人机验证（滑块）
+    captcha_required: 需要验证码
+    signature_invalid: 签名校验失败
+    gateway_param_invalid: 网关级参数校验失败
+    invalid_input: 入参非法
+    invalid_city_code: 城市码不匹配（传了 IATA 码而非渠道城市码）
   notes: >
     本文件不包含任何真实凭证。迁移时已把实时会话取值（JSESSIONID / piccolo / shirley / __m__）
     替换为 <REDACTED> 或格式占位，接口结构、参数名、字段名、类型全部保留。
@@ -40,7 +74,8 @@ common:
 
 channels:
 
-  - name: qunar-airport-suggest
+  - name: qunar_airport_suggest
+    id_aliases: [qunar-airport-suggest]
     title: 去哪儿城市/机场码解析
     capability: 城市名 → 机场码枚举
     method: GET
@@ -84,6 +119,14 @@ channels:
       observed: 未观察到服务端限流
       client_min_interval_seconds: 0.3
       recommended: 分钟级
+    errors:
+      - {when: "HTTP 非 2xx", code: "http_error", retryable: true}
+      - {when: "响应体既不是 JSON 也不是 JSONP", code: "parse_error", retryable: false}
+      - {when: "输入非三字大写 ASCII 且查不到城市", code: "invalid_input", retryable: false}
+      - {when: "places 为空数组", code: "no_data", retryable: false}
+    risk_control_signals:
+      - {signal: "响应体以 <html 开头", meaning: "被风控页替换，非接口返回"}
+      - {signal: "响应体长度异常小（< 100B）", meaning: "疑似被限流或拦截"}
     validation_status: verified_working
     validation_note: 城市枚举结果与真实列表页 DOM 对比一致（PEK/PKX、SHA/PVG、CTU/TFU、SZX 等）
     reference_implementation:
@@ -103,7 +146,8 @@ channels:
         - 缓存城市→机场码映射（城市码基本不变），避免每次查询打两遍接口
         - 非机场条目（WJB 水上、FYG 码头、ZYK 邮轮）保留但不用于查价
 
-  - name: qunar-lowest
+  - name: qunar_lowprice
+    id_aliases: [qunar-lowest, qunar-lowprice]
     title: 去哪儿聚合最低价
     capability: 航线+日期 → 跨渠道最低价
     method: POST
@@ -171,6 +215,15 @@ channels:
       observed: 连查 3 次结果稳定（价格小幅实时波动）
       client_min_interval_seconds: 0.3
       recommended: 分钟级
+    errors:
+      - {when: "HTTP 非 2xx", code: "http_error", retryable: true}
+      - {when: "响应体不是 JSON", code: "parse_error", retryable: false}
+      - {when: "data.asyncResultMap 缺某个 flightCode", code: "no_data", retryable: false, note: "低价库没有这条航线，不是错误"}
+      - {when: "price 字段不是可转 int 的字符串", code: "parse_error", retryable: false, note: "按无价处理，不要 panic"}
+    risk_control_signals:
+      - {signal: "data 为空对象或 asyncResultMap 整体缺失", meaning: "被风控/限流，需退避重试"}
+      - {signal: "响应体以 <html 开头", meaning: "被风控页替换"}
+      - {signal: "连续高频请求后返回条数骤减", meaning: "触发限流"}
     validation_status: verified_working
     validation_note: 与真实列表页 DOM 对比：广州→西安 329/329 一致；北京→上海 328 vs 330（实时波动）
     coverage_gaps:
@@ -195,7 +248,8 @@ channels:
         - 区分「无价」与「HTTP/解析错误」两种失败
         - all_airports 语义会让请求数平方级放大，要设上限并复用机场枚举缓存
 
-  - name: fliggy-domestic
+  - name: fliggy_domestic
+    id_aliases: [fliggy-domestic]
     title: 飞猪国内完整航班列表
     capability: 航线+日期 → 完整航班明细
     method: GET
@@ -291,6 +345,15 @@ channels:
         未观察到限流或封禁。连续 5 次同一航线结果完全一致（49 个航班，最低价 250）；
         连续 12 次请求（间隔 0.5s）全部成功。
       recommended: 分钟级（实测可更高频，但仍防策略变更）
+    errors:
+      - {when: "HTTP 非 2xx", code: "http_error", retryable: true}
+      - {when: "响应含「三字码查不到城市信息」", code: "invalid_city_code", retryable: false, note: "传了 IATA 码而非飞猪城市码，或没传中文城市名"}
+      - {when: "响应含「没有查询到满足您筛选条件的航班」", code: "no_data", retryable: false}
+      - {when: "data.flight 为空数组", code: "no_data", retryable: false}
+      - {when: "city_search 的 JSONP 包裹解析失败", code: "parse_error", retryable: false}
+    risk_control_signals:
+      - {signal: "响应体以 <html 开头", meaning: "被风控页替换"}
+      - {signal: "HTTP 302 且 Location 指向 sjipiao.alitrip.com", meaning: "首次请求跳转，补 tbpm=3 重试即可"}
     validation_status: verified_working
     validation_note: 多航线（北京→杭州、上海→广州、成都→昆明、深圳→西安）与多日期（2026-12-05/10/20/25）均验证通过
     reference_implementation:
@@ -314,7 +377,8 @@ channels:
         - 价格是三级回退（price → ticketPrice → buildPrice）且可能是 string，写统一 toInt 辅助
         - 参照实现用 min_interval=0.3s 的客户端限速
 
-  - name: fliggy-intl-calendar
+  - name: fliggy_intl_calendar
+    id_aliases: [fliggy-intl-calendar]
     title: 飞猪国际低价日历
     capability: 未来 7 天每日最低价（国际）
     method: GET
@@ -373,6 +437,14 @@ channels:
         - {cause: 令牌桶耗尽（限流）, action: 等待后重试即可}
         - {cause: 该航线该日期段确实无预置价格, action: 重试无用}
       practical_rule: 单次失败先等 5 分钟重试；连续两次失败则判定为无数据
+    errors:
+      - {when: "success=false 且 result=null", code: "rate_limited", retryable: true, note: "令牌桶耗尽；等 300s 再试"}
+      - {when: "连续两次 success=false", code: "no_data", retryable: false, note: "判定为该航线该日期段无预置价格"}
+      - {when: "HTTP 非 2xx", code: "http_error", retryable: true}
+      - {when: "响应体不是 JSON", code: "parse_error", retryable: false}
+    risk_control_signals:
+      - {signal: "success=false", meaning: "限流（占绝大多数失败原因），不是数据问题"}
+      - {signal: "两次连续 success=false", meaning: "按 practical_rule 区分「限流」与「无数据」"}
     validation_status: verified_working
     validation_note: 实测 2026-12-15 北京→东京返回 7 天数据，最低 894、最高 1314（票面价 344/431/520 + 税费 550/550/794）
     reference_implementation:
@@ -393,7 +465,8 @@ channels:
         - 区分「限流」与「无数据」：连续两次失败判无数据并缓存，否则会拖垮整个查询链路
         - 价格是 float，总价 = price + tax，不要把 price 当成到手价
 
-  - name: qunar-list-session
+  - name: qunar_list
+    id_aliases: [qunar-list-session, qunar-list]
     title: 去哪儿登录态完整列表
     capability: 去哪儿自有完整列表
     method: POST
@@ -507,6 +580,19 @@ channels:
     rate_limit:
       observed: 未验证（是否存在账号级 QPS 限流未测）
       recommended: 分钟级
+    errors:
+      - {when: "code=0 且 ret=true", code: "ok", retryable: false}
+      - {when: "code=8", code: "login_required", retryable: false, note: "签名已通过，仅缺登录会话"}
+      - {when: "code=7", code: "human_challenge", retryable: true, note: "需人工滑块"}
+      - {when: "code=-1 或 bstatus.code=1999", code: "signature_invalid", retryable: false, note: "服务端用「查不到航班」掩盖签名校验失败"}
+      - {when: "bstatus.code=10004", code: "captcha_required", retryable: true}
+      - {when: "bstatus.code=-50", code: "gateway_param_invalid", retryable: false}
+      - {when: "响应体以 <html 开头", code: "login_required", retryable: false, note: "登录态失效，服务端直接下发登录页"}
+    risk_control_signals:
+      - {signal: "code=7", meaning: "风控要求滑块人机验证"}
+      - {signal: "code=-1 / bstatus.code=1999", meaning: "签名校验失败（**不是**无航班，别当 no_data 处理）"}
+      - {signal: "bstatus.code=10004", meaning: "通用验证码校验"}
+      - {signal: "body 里 Bella / pre / 随机 token 头任一缺失", meaning: "签名链路断裂，会以 code=-1 形式暴露"}
     validation_status: partially_verified
     validation_note: >
       分环节实测：window.Bella 签名 oracle ✅；pre + 随机 token 头采集 ✅；cookie 采集 ✅；
@@ -543,9 +629,19 @@ channels:
         - 无凭证时该渠道应标为 skipped(no_credential)，不中断其余渠道的聚合
       companion_design: docs/qunar-auth-cookie-design.md
 
-  - name: fliggy-intl-poller
+  - name: fliggy_intl_poller
+    id_aliases: [fliggy-intl-poller]
     title: 飞猪国际航班明细
     capability: 国际完整航班明细
+    errors:
+      - {when: "ret 含 FAIL_SYS_USER_VALIDATE", code: "blocked", retryable: false, note: "需 x5 人机验证"}
+      - {when: "data.url 含 _____tmd_____/punish", code: "blocked", retryable: false}
+      - {when: "浏览器被重定向到 newslidecaptcha", code: "human_challenge", retryable: true}
+      - {when: "前端根本没发出 poller 请求（页面停在「航班数据读取中」）", code: "blocked", retryable: false, note: "前端客户端侧风控主动跳过请求，表现为「无数据」而非「被拦」"}
+    risk_control_signals:
+      - {signal: "URL 里出现 x5secdata 参数", meaning: "已进入 punish 链路"}
+      - {signal: "出现 _____tmd_____/report 上报", meaning: "风控上报，需长冷却"}
+      - {signal: "连续请求后成功率骤降", meaning: "触发 x5 风控，冷却窗口很长"}
     validation_status: verified_blocked
     method: GET
     url: https://sijipiao.fliggy.com/ie/flight_search_result_poller.do
@@ -615,7 +711,7 @@ channels:
         已验证可行的形态是「驱动真实页面 + 监听页面自己发出的 XHR 响应」，本质是浏览器自动化而非 HTTP 客户端；
         即使走 sidecar，x5 冷却窗口长、连续请求即触发风控，收益远低于成本。
       implementation_notes:
-        - 国际线以 fliggy-intl-calendar 为主（可直连、强限流但稳定）
+        - 国际线以 fliggy_intl_calendar 为主（可直连、强限流但稳定）
         - 低价日历给出「未来 7 天每日到手价」，足够支撑「换个日期/换个中转站更便宜」的行程建议
         - 需要国际航班明细时，退回用低价日历 + 人工核对
 
@@ -624,10 +720,10 @@ cross_channel:
   price_normalization:
     note: 聚合排序前必须统一成「到手价 = 票面价 + 税费」
     rules:
-      - {channel: qunar-lowest, to_final_price: "price 直接当作到手价（含税）"}
-      - {channel: fliggy-domestic, to_final_price: "cabin.price（或 ticketPrice/buildPrice）直接当作到手价"}
-      - {channel: fliggy-intl-calendar, to_final_price: "price + tax"}
-      - {channel: qunar-list-session, to_final_price: "price 直接当作到手价（含税）"}
+      - {channel: qunar_lowprice, to_final_price: "price 直接当作到手价（含税）"}
+      - {channel: fliggy_domestic, to_final_price: "cabin.price（或 ticketPrice/buildPrice）直接当作到手价"}
+      - {channel: fliggy_intl_calendar, to_final_price: "price + tax"}
+      - {channel: qunar_list, to_final_price: "price 直接当作到手价（含税）"}
   city_code_systems:
     systems:
       - {system: 去哪儿, sample: "北京 PEK / 大兴 PKX", resolver: "/touch/api/suggest"}

@@ -79,6 +79,11 @@
 
 ## 二、两条探索线的当前状态
 
+> **渠道 ID 口径**：下述两条线对应的渠道 ID 一律用**下划线版**（PRD 口径）：
+> `qunar_airport_suggest` / `qunar_lowprice` / `fliggy_domestic` /
+> `fliggy_intl_calendar` / `qunar_list` / `fliggy_intl_poller`。
+> 连字符版仅作历史别名，映射表见 `reference/channel-facts.yaml` 的 `meta.channel_id_aliases`。
+
 ### 2.1 飞猪线 —— x5 路线**基本不可行**
 
 **要解决的问题**：飞猪国际线的完整航班明细挂在 `sijipiao.fliggy.com/ie/flight_search_result_poller.do`，
@@ -144,15 +149,15 @@
 
 | # | 坑 | 表现 | 处理 |
 |---|---|---|---|
-| 1 | **接口限流** | `fliggy-intl-calendar` 服务端令牌桶，约 5 分钟放行一次；紧接着的第二次立即失败（`success=false`） | Go 侧**全局串行队列 + 300s 冷却**；**连续两次失败判定为「无数据」**并缓存，否则会拖垮整条查询链路 |
+| 1 | **接口限流** | `fliggy_intl_calendar` 服务端令牌桶，约 5 分钟放行一次；紧接着的第二次立即失败（`success=false`） | Go 侧**全局串行队列 + 300s 冷却**；**连续两次失败判定为「无数据」**并缓存，否则会拖垮整条查询链路 |
 | 2 | **x5 风控** | 国际线 poller 被拦；前端还有**客户端侧**风控会**直接不发请求** | 国际线以低价日历为主；poller 标 `unsupported`；需要浏览器能力的走 sidecar |
 | 3 | **profile 路径不一致** | 代码默认 `~/.qunar-flight/profile`，实验期实际在 tmp；复用性未验证 | Phase 2 落地前**必须实测一次**默认路径下的登录→复用闭环，否则 `search_qunar_flights` 工具不能对外承诺 |
 | 4 | **Python README 的绝对路径已失效** | 原文写死 `/Users/liyang129/code/resource-share/qunar-flight/.venv/bin/python`、`PYTHONPATH=.../src`、`../fliggy-flight/scripts/fliggy_fetch.py` | **已在 `reference/python/README.md` 里改成仓库内相对路径**；注意目录扁平化后 `src/` 已不存在 |
 | 5 | **`qunar_session.py` 是唯一碰凭证的模块** | 它同时持有 cookie 采集、Bella 签名、profile 路径 | **必须保持「绝不写明文 cookie 文件」的基线**。Go 侧移植时：凭证只在内存，profile 路径走环境变量，仓库内不落任何 cookie 文件。详见 `docs/qunar-auth-cookie-design.md` |
-| 6 | **低价库覆盖缺口** | 去哪儿低价库只有主机场：北京 `PKX`、上海 `PVG`、成都 `TFU` **查不到**；城际短途（广↔深）**完全不收录** | `all_airports` 只是「尽量覆盖」，仍可能 MISS；这些缺口要靠 `fliggy-domestic` 的完整列表补 |
+| 6 | **低价库覆盖缺口** | 去哪儿低价库只有主机场：北京 `PKX`、上海 `PVG`、成都 `TFU` **查不到**；城际短途（广↔深）**完全不收录** | `all_airports` 只是「尽量覆盖」，仍可能 MISS；这些缺口要靠 `fliggy_domestic` 的完整列表补 |
 | 7 | **三套城市码** | 去哪儿 `PEK`（机场码）、飞猪 `SIA`（自有码）、IATA `XIY` | 适配层做码制转换；上层行程逻辑不许直接碰各家码 |
-| 8 | **价格字段类型/口径不统一** | `qunar-lowest` 是 **string**；`fliggy-domestic` 是 int 或 string 且**三级回退**；`fliggy-intl-calendar` 是 float 且**要自己加税** | 统一 `toInt/toFloat` 辅助 + 统一「到手价 = 票面价 + 税费」 |
-| 9 | **批量超限静默丢弃** | `qunar-lowest` 一次超过 25 条，超出部分**不报错**、只是没数据 | 严格按 25 切分 |
+| 8 | **价格字段类型/口径不统一** | `qunar_lowprice` 是 **string**；`fliggy_domestic` 是 int 或 string 且**三级回退**；`fliggy_intl_calendar` 是 float 且**要自己加税** | 统一 `toInt/toFloat` 辅助 + 统一「到手价 = 票面价 + 税费」 |
+| 9 | **批量超限静默丢弃** | `qunar_lowprice` 一次超过 25 条，超出部分**不报错**、只是没数据 | 严格按 25 切分 |
 | 10 | **「无数据」被误当「失败」** | 三个渠道都存在「请求成功但无价」 | 结果模型必须区分 `ok / no_data / blocked / error` |
 | 11 | **价格时效性** | 接口给的是当前报价，不保证可出票；同一航线几分钟内可 310↔420 波动 | 对外说明清楚；查询频率控制在分钟级 |
 
@@ -169,7 +174,7 @@
    （Python 的 MCP SDK 用法、目录结构、缓存策略都和 Go 目标不一样）。
 3. 实现跨渠道聚合：并行请求 → **到手价统一** → 去重 → **按价格升序**。
 4. 实现渠道无关的城市/机场模型与缓存（Python 版每次调用都重解析城市码，Go 侧要缓存）。
-5. 实现 `fliggy-intl-calendar` 的全局令牌桶（300s，强制串行）。
+5. 实现 `fliggy_intl_calendar` 的全局令牌桶（300s，强制串行）。
 6. 移植凭证处理：`CredentialStore`（内存）+ `Redactor` + 5 类错误映射，
    **按 `docs/qunar-auth-cookie-design.md` 的落地清单执行**。
 7. 需要浏览器能力的渠道接 sidecar（Node/Playwright），Go 侧只调本地 HTTP。
@@ -203,7 +208,7 @@
 2. 组合 Phase 2 的 MCP 工具，实现：
    - **固定日期** → `compare_prices` 给最便宜方案 + 候选航班；
    - **无固定日期** → `search_price_calendar` 扫日期窗口，找出便宜的那天；
-   - **换中转站** → 用 `fliggy-domestic` 的经停字段做组合试算；
+   - **换中转站** → 用 `fliggy_domestic` 的经停字段做组合试算；
    - **经停顺序调优** → 例如「上海-首尔-釜山-上海」→「上海-釜山-首尔-上海」；
    - **周边更便宜目的地** → `r.fliggy.com/recommend/inter/nearby`（已验证可用，见 channel-facts 7.6）。
 3. 把「便宜多少、代价是什么（如多 3 小时中转）」显式讲给用户——

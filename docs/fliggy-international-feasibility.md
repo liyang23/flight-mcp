@@ -3,6 +3,10 @@
 探索时间：2026-12-04
 探索方式：mitmproxy 抓包 + Playwright 驱动真实 Chrome
 
+> **迁移说明（2026-12-05）**：本文原为 `resource-share` 的 `fliggy-flight/README-international.md`。
+> 文中提到的 `fliggy_fetch.py` 现位于 `reference/python/scripts/fliggy_fetch.py`；
+> 国际线的 x5 实验归档见 `docs/fliggy-x5-experiment.md`。
+
 ## 结论速览
 
 国际机票**与国内是两套完全独立的服务**，且国际线存在严格的人机验证与配额限制。

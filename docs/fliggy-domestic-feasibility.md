@@ -3,7 +3,10 @@
 验证时间：2026-12-04
 验证方式：mitmproxy 抓包 + Playwright 驱动真实 Chrome 访问飞猪页面
 
-> 国际机票的探索结论见 [README-international.md](README-international.md)。
+> **迁移说明（2026-12-05）**：本文原为 `resource-share` 的 `fliggy-flight/README.md`。
+> 文中的 `scripts/fliggy_fetch.py` 现位于 `reference/python/scripts/fliggy_fetch.py`。
+
+> 国际机票的探索结论见 [fliggy-international-feasibility.md](fliggy-international-feasibility.md)。
 > 简版：国际线与国内是两套服务，国际**航班明细**有强制人机验证不可自动化；
 > 国际**低价日历**可用但受强配额限制（约 5 分钟仅 1 次请求）。
 

@@ -3,7 +3,7 @@
 > 归档时间：2026-12-05
 > 来源：`resource-share` 分支 `feat/qunar-flight-mcp` 的工作区实验素材（`/tmp/fzcap` 一系）
 > 迁移范围：实验脚本 + 抓包证据 + 关键截图；**不含任何凭证**
-> 关联：`reference/channel-facts.md`（渠道 6 `fliggy-intl-poller`）、`HANDOVER.md`
+> 关联：`reference/channel-facts.md`（渠道 6 `fliggy_intl_poller`）、`HANDOVER.md`
 
 ---
 
@@ -214,10 +214,10 @@ Node sidecar（Playwright + 系统 Chrome）
 
 | 需求 | 走哪条 |
 |---|---|
-| 某条航线**哪天最便宜** | `fliggy-intl-calendar`（直连，强限流但稳定） |
-| 某条航线的**完整航班列表**（国内） | `fliggy-domestic`（直连） |
-| 某条航线的**完整航班列表**（国际） | ⚠️ 暂不支持（`fliggy-intl-poller` 标 `unsupported`），退回低价日历 + 人工核对 |
-| 去哪儿**完整列表** | `qunar-list-session` 走 sidecar（用户可提供 cookie，见鉴权设计稿） |
+| 某条航线**哪天最便宜** | `fliggy_intl_calendar`（直连，强限流但稳定） |
+| 某条航线的**完整航班列表**（国内） | `fliggy_domestic`（直连） |
+| 某条航线的**完整航班列表**（国际） | ⚠️ 暂不支持（`fliggy_intl_poller` 标 `unsupported`），退回低价日历 + 人工核对 |
+| 去哪儿**完整列表** | `qunar_list` 走 sidecar（用户可提供 cookie，见鉴权设计稿） |
 
 ---
 

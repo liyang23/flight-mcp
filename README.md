@@ -64,15 +64,23 @@ flight-mcp/
 
 | # | 渠道名 | 能力 | 登录 | 签名 | 浏览器挑战 | 限流 | 验证状态 | Go 端口方案 |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `qunar-airport-suggest` | 城市名 → 机场码枚举 | 否 | 否 | 否 | 未实测到 | **已验证可用** | 直接 HTTP |
-| 2 | `qunar-lowest` | 航线+日期 → 跨渠道最低价 | 否 | 否 | 否 | 分钟级 | **已验证可用** | 直接 HTTP |
-| 3 | `fliggy-domestic` | 航线+日期 → 完整航班明细 | 否 | 否 | 否 | 未观察到限流 | **已验证可用** | 直接 HTTP |
-| 4 | `fliggy-intl-calendar` | 未来 7 天每日最低价（国际） | 否 | 否 | 否 | **≈5 分钟 1 次** | **已验证可用** | 直接 HTTP（强制串行） |
-| 5 | `qunar-list-session` | 去哪儿自有完整列表 | **是** | **是**（Bella） | 滑块+短信 | 未验证 | **部分验证**（签名通过，缺登录态） | **需 sidecar** |
-| 6 | `fliggy-intl-poller` | 国际完整航班明细 | 否 | 否 | **是**（x5） | 连续请求即触发风控 | **已验证被拦**（重放路径） | **需 sidecar / 暂不支持** |
+| 1 | `qunar_airport_suggest` | 城市名 → 机场码枚举 | 否 | 否 | 否 | 未实测到 | **已验证可用** | 直接 HTTP |
+| 2 | `qunar_lowprice` | 航线+日期 → 跨渠道最低价 | 否 | 否 | 否 | 分钟级 | **已验证可用** | 直接 HTTP |
+| 3 | `fliggy_domestic` | 航线+日期 → 完整航班明细 | 否 | 否 | 否 | 未观察到限流 | **已验证可用** | 直接 HTTP |
+| 4 | `fliggy_intl_calendar` | 未来 7 天每日最低价（国际） | 否 | 否 | 否 | **≈5 分钟 1 次** | **已验证可用** | 直接 HTTP（强制串行） |
+| 5 | `qunar_list` | 去哪儿自有完整列表 | **是** | **是**（Bella） | 滑块+短信 | 未验证 | **部分验证**（签名通过，缺登录态） | **需 sidecar** |
+| 6 | `fliggy_intl_poller` | 国际完整航班明细 | 否 | 否 | **是**（x5） | 连续请求即触发风控 | **已验证被拦**（重放路径） | **需 sidecar / 暂不支持** |
 
 **一句话**：4 条渠道可以纯 HTTP 直连；2 条需要浏览器能力，走 sidecar。
 **Go 侧不实现浏览器挑战、不复现 Bella 签名**——只做编排与聚合。
+
+> **渠道 ID 命名**：**下划线版是 PRD 口径**，测试用例集与研发代码一律用
+> `qunar_airport_suggest` / `qunar_lowprice` / `fliggy_domestic` /
+> `fliggy_intl_calendar` / `qunar_list` / `fliggy_intl_poller`。
+> 连字符版（`qunar-lowprice` 等）只作为历史别名保留，
+> 映射表见 `reference/channel-facts.yaml` 的 `meta.channel_id_aliases`
+> 与 `reference/channel-facts.md` 第 0 节。
+> ⚠️ `docs/fliggy-domestic-feasibility.md` 等是**文档文件名**，不是渠道 ID。
 
 ---
 
@@ -137,14 +145,14 @@ python3 -m venv .venv
 
 ### 关键设计约束（来自实测，务必遵守）
 
-1. **到手价统一**：只有 `fliggy-intl-calendar` 的价格需要 `+ tax`；其余渠道的 `price` 直接当作到手价。
+1. **到手价统一**：只有 `fliggy_intl_calendar` 的价格需要 `+ tax`；其余渠道的 `price` 直接当作到手价。
 2. **区分「无数据」与「失败」**：结果模型至少要能区分 `ok / no_data / blocked / error`。
 3. **国际日历强制串行**：全局令牌桶，冷却 300s；连续两次失败判定为「无数据」并缓存。
 4. **城市码三套体系**：去哪儿（IATA 机场码）、飞猪（自有城市码）、IATA —— 必须由适配层转换，
    上层行程逻辑不许直接碰各家码。
-5. **价格字段类型不统一**：`qunar-lowest` 是 **string**，`fliggy-domestic` 是 **int 或 string**，
-   `fliggy-intl-calendar` 是 **float** —— 统一用一个 `toInt/toFloat` 辅助。
-6. **批次上限 25**：`qunar-lowest` 批量超限会被静默丢弃。
+5. **价格字段类型不统一**：`qunar_lowprice` 是 **string**，`fliggy_domestic` 是 **int 或 string**，
+   `fliggy_intl_calendar` 是 **float** —— 统一用一个 `toInt/toFloat` 辅助。
+6. **批次上限 25**：`qunar_lowprice` 批量超限会被静默丢弃。
 
 ### 明确不做
 
@@ -163,8 +171,8 @@ python3 -m venv .venv
 - 落地位置：`skills/flight-price-planner/`（当前 `skills/README.md` 只是占位说明）
 - 依赖：Phase 2 的 MCP 工具（尤其 `compare_prices` 与 `search_price_calendar`）
 - 能力点：
-  - 换日期比价（国际线靠 `fliggy-intl-calendar` 的 7 天窗口）
-  - 换中转站比价（靠 `fliggy-domestic` 的经停字段 + 组合查询）
+  - 换日期比价（国际线靠 `fliggy_intl_calendar` 的 7 天窗口）
+  - 换中转站比价（靠 `fliggy_domestic` 的经停字段 + 组合查询）
   - 经停顺序调优（`上海-首尔-釜山-上海` → `上海-釜山-首尔-上海`）
   - 周边更便宜目的地（`r.fliggy.com/recommend/inter/nearby`）
 
