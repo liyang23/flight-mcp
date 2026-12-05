@@ -1,0 +1,462 @@
+package fliggy
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"flight-mcp/internal/apperr"
+	"flight-mcp/internal/channelid"
+	"flight-mcp/internal/httpx"
+	"flight-mcp/internal/price"
+)
+
+// dateLayout 是出行日期格式（PRD §4.1：YYYY-MM-DD）。
+const dateLayout = "2006-01-02"
+
+// 价格回退顺序（yaml 的 price_fallback_order）。
+//
+// PRD §3.3 只写了 price → ticketPrice；yaml 与测试侧夹具（price_fallback.json 的
+// _note：「价格回退顺序 price -> ticketPrice -> buildPrice」）是三级。三级顺序在
+// **cabin.price 存在时与 PRD 完全一致**，且 buildPrice 只作最后兜底、
+// **不参与排序**（AC-2.3），所以这里按 yaml 的三级实现。
+const (
+	priceSourcePrice       = "price"
+	priceSourceTicketPrice = "ticketPrice"
+	priceSourceBuildPrice  = "buildPrice"
+)
+
+// Flight 是一条归一化后的飞猪航班。
+//
+// 金额一律整数分（internal/price 的口径：内部用分）。
+type Flight struct {
+	// FlightNo 是航班号（如 "CZ8853"）。
+	FlightNo string
+	// Airline 是航司名（取自 data.aircodeNameMap，取不到时退回航司码）。
+	Airline string
+	// AirlineCode 是航司码。
+	AirlineCode string
+	// DepAirport / ArrAirport 是出发/到达机场三字码。
+	DepAirport string
+	// ArrAirport 是到达机场三字码。
+	ArrAirport string
+	// DepAirportName / ArrAirportName 是机场名（取自 data.airportMap，取不到时退回三字码）。
+	DepAirportName string
+	// ArrAirportName 是到达机场名。
+	ArrAirportName string
+	// DepTerminal / ArrTerminal 是航站楼（可能为空串或 "--"）。
+	DepTerminal string
+	// ArrTerminal 是到达航站楼。
+	ArrTerminal string
+	// DepTime / ArrTime 是原始起降时刻文本（"YYYY-MM-DD HH:MM:SS"）。
+	DepTime string
+	// ArrTime 是原始到达时刻文本。
+	ArrTime string
+	// Stops 是经停次数（"0" = 直飞；取不到按 0 处理）。
+	Stops int
+	// FlightType 是机型。
+	FlightType string
+	// Cabin 是舱位名（cabin.specialType，如「经济舱」）。
+	Cabin string
+	// PriceCents 是对外总价（成人 1 人单程，分）。
+	PriceCents int64
+	// HasPrice 表示 PriceCents 是否有意义。
+	//
+	// false = 这条航班没给出可用价格（三个价格字段都拿不到 / 不是数字）。
+	HasPrice bool
+	// PriceSource 说明 PriceCents 取自哪个字段（price / ticketPrice / buildPrice）。
+	PriceSource string
+	// BuildPriceCents 是航司舱位基准价（分），**不参与排序**（AC-2.3）。
+	BuildPriceCents int64
+	// HasBuildPrice 表示 BuildPriceCents 是否有意义。
+	HasBuildPrice bool
+	// Discount 是上游给的折扣原文（如 "8.5"）。
+	//
+	// **只保留原样**：PRD §3.3 说「折扣百分比（12 = 12% 折）」，
+	// yaml 说「形如 8.5」，两种读法都能自圆其说，判不准就不给语义（未确证项）。
+	Discount string
+	// DurationMin 是飞行时长（分钟）；起降时刻缺失或异常时为 nil（表达「未知」）。
+	DurationMin *int
+}
+
+// Quote 把这条航班盖成归一化报价（internal/price 的口径常量表是唯一口径源）。
+//
+// kind / priceBasis / note / 渠道标签都取自 internal/price，本包不另写一套；
+// comparable 由 price.QuoteComparable 按公式推导，本包不参与判定。
+//
+// 飞猪国内**没有单独的税费字段**：对外总价就是上游给的那个到手价，
+// 票面/税的拆分拿不到，所以 fare = total、tax = 0、priceBreakdownKnown = false。
+//
+// 没有价格的航班返回 apperr.ErrNoData（那是「没查到价」，不是失败）。
+func (f Flight) Quote(date string, observedAt time.Time) (price.Quote, error) {
+	if !f.HasPrice {
+		return price.Quote{}, apperr.New(apperr.ErrNoData, apperr.ClassNoData,
+			string(channelid.FliggyDomestic), opSearchOW,
+			"该航班没有可用价格："+f.FlightNo)
+	}
+	q := price.Quote{
+		TotalCents:          f.PriceCents,
+		FareCents:           f.PriceCents,
+		TaxCents:            0,
+		PriceBreakdownKnown: false,
+		Currency:            price.CurrencyCNY,
+		Passenger:           price.Passenger{Adult: 1},
+		Cabin:               f.Cabin,
+		Date:                date,
+		Stops:               f.Stops,
+		TotalDurationMin:    f.DurationMin,
+		ObservedAt:          observedAt,
+		// 首批全部 bookable=false（PRD §3.2）。
+		Bookable: false,
+	}
+	return price.Stamp(q, channelid.FliggyDomestic)
+}
+
+// SearchResult 是一次 searchow 查询的结果。
+type SearchResult struct {
+	// Flights 是归一化后的航班列表（按上游顺序）。
+	Flights []Flight
+	// DepCity / ArrCity 是本次实际用的飞猪城市码与中文名。
+	DepCity City
+	ArrCity City
+	// Date 是出行日期 YYYY-MM-DD。
+	Date string
+	// RoundTrip 标记本次是否按往返查。
+	RoundTrip bool
+}
+
+// Quotes 把有价的航班盖成归一化报价（无价的航班不出现，PRD §3.2：不留 null 占位）。
+func (r SearchResult) Quotes(observedAt time.Time) ([]price.Quote, error) {
+	out := make([]price.Quote, 0, len(r.Flights))
+	for _, f := range r.Flights {
+		if !f.HasPrice {
+			continue
+		}
+		q, err := f.Quote(r.Date, observedAt)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, q)
+	}
+	return out, nil
+}
+
+// SearchOW 查某条航线某天的完整航班列表。
+//
+// 参数 dep / arr 是**中文城市名或飞猪城市码**；本包会先经 city_search.do 解析成
+// 飞猪城市码与中文名（searchow 的 depCityName / arrCityName 必须传中文名）。
+//
+// 返回值：
+//   - 上游报「查不到城市信息」→ apperr.ErrNotFound（PRD §4.0：城市/机场解析不到）；
+//   - 上游报「没有查询到满足您筛选条件的航班」或 data.flight 为空 → **空列表、无错误**
+//     （那是「没查到价」，不是失败）；
+//   - 响应结构对不上 → apperr.ErrUpstreamChanged（绝不静默返回空）。
+func (a *Adapter) SearchOW(ctx context.Context, dep, arr, date string, roundTrip bool) (SearchResult, error) {
+	trimmed := strings.TrimSpace(date)
+	if _, err := time.Parse(dateLayout, trimmed); err != nil {
+		return SearchResult{}, apperr.New(apperr.ErrInvalidInput, apperr.ClassInvalidInput,
+			string(channelid.FliggyDomestic), opSearchOW,
+			"日期格式非法（期望 YYYY-MM-DD）："+date)
+	}
+	depCity, err := a.ResolveCity(ctx, dep)
+	if err != nil {
+		return SearchResult{}, err
+	}
+	arrCity, err := a.ResolveCity(ctx, arr)
+	if err != nil {
+		return SearchResult{}, err
+	}
+
+	tripType := "0"
+	if roundTrip {
+		tripType = "1"
+	}
+	req := httpx.Request{
+		Method: httpMethodGet,
+		URL:    SearchURL,
+		Query: url.Values{
+			"tbpm":            []string{"3"},
+			"tripType":        []string{tripType},
+			"depCity":         []string{depCity.Code},
+			"depCityName":     []string{depCity.Name},
+			"arrCity":         []string{arrCity.Code},
+			"arrCityName":     []string{arrCity.Name},
+			"depDate":         []string{trimmed},
+			"searchSource":    []string{"99"},
+			"needMemberPrice": []string{"true"},
+			"_input_charset":  []string{"utf-8"},
+		},
+		Headers: searchHeaders(resultPageReferer(tripType, depCity.Code, arrCity.Code, trimmed)),
+	}
+	body, err := a.doGet(ctx, req)
+	if err != nil {
+		return SearchResult{}, err
+	}
+
+	result := SearchResult{DepCity: depCity, ArrCity: arrCity, Date: trimmed, RoundTrip: roundTrip}
+	top, err := decodeObject(body, opSearchOW)
+	if err != nil {
+		return SearchResult{}, err
+	}
+	if msg, ok := errorMsgOf(top); ok && strings.TrimSpace(msg) != "" {
+		if err := mapErrorMsg(msg); err != nil {
+			return SearchResult{}, err
+		}
+		// 「没有查询到满足您筛选条件的航班」= 无数据，不是错误。
+		return result, nil
+	}
+	dataRaw, ok := top["data"]
+	if !ok {
+		return SearchResult{}, upstreamChanged(opSearchOW, "响应缺少 data 字段")
+	}
+	var data struct {
+		AirlineNameMap map[string]string `json:"aircodeNameMap"`
+		AirportMap     map[string]string `json:"airportMap"`
+		Flight         []rawFlight       `json:"flight"`
+	}
+	if err := json.Unmarshal(dataRaw, &data); err != nil {
+		return SearchResult{}, upstreamChanged(opSearchOW, "data 字段不是对象")
+	}
+	if data.Flight == nil {
+		return SearchResult{}, upstreamChanged(opSearchOW, "响应缺少 data.flight 字段")
+	}
+	result.Flights = normalizeFlights(data.Flight, data.AirlineNameMap, data.AirportMap)
+	return result, nil
+}
+
+// rawFlight 是飞猪返回的一条航班（原始形态）。
+type rawFlight struct {
+	FlightNo    string   `json:"flightNo"`
+	AirlineCode string   `json:"airlineCode"`
+	DepAirport  string   `json:"depAirport"`
+	DepTerm     string   `json:"depTerm"`
+	DepTime     string   `json:"depTime"`
+	ArrAirport  string   `json:"arrAirport"`
+	ArrTerm     string   `json:"arrTerm"`
+	ArrTime     string   `json:"arrTime"`
+	Stop        string   `json:"stop"`
+	FlightType  string   `json:"flightType"`
+	Cabin       rawCabin `json:"cabin"`
+}
+
+// rawCabin 是舱位价格块。
+type rawCabin struct {
+	Price       json.RawMessage `json:"price"`
+	TicketPrice json.RawMessage `json:"ticketPrice"`
+	BuildPrice  json.RawMessage `json:"buildPrice"`
+	SpecialType string          `json:"specialType"`
+	Discount    json.RawMessage `json:"discount"`
+}
+
+// normalizeFlights 把原始航班压成归一化结构。
+func normalizeFlights(raws []rawFlight, airlineNames, airportNames map[string]string) []Flight {
+	out := make([]Flight, 0, len(raws))
+	for _, raw := range raws {
+		f := Flight{
+			FlightNo:       raw.FlightNo,
+			AirlineCode:    raw.AirlineCode,
+			DepAirport:     raw.DepAirport,
+			ArrAirport:     raw.ArrAirport,
+			DepTerminal:    raw.DepTerm,
+			ArrTerminal:    raw.ArrTerm,
+			DepTime:        raw.DepTime,
+			ArrTime:        raw.ArrTime,
+			FlightType:     raw.FlightType,
+			Cabin:          raw.Cabin.SpecialType,
+			DepAirportName: airportNames[raw.DepAirport],
+			ArrAirportName: airportNames[raw.ArrAirport],
+		}
+		if text, ok := rawText(raw.Cabin.Discount); ok {
+			f.Discount = text
+		}
+		if f.DepAirportName == "" {
+			f.DepAirportName = raw.DepAirport
+		}
+		if f.ArrAirportName == "" {
+			f.ArrAirportName = raw.ArrAirport
+		}
+		f.Airline = airlineNames[raw.AirlineCode]
+		if f.Airline == "" {
+			f.Airline = raw.AirlineCode
+		}
+		if stops, err := strconv.Atoi(strings.TrimSpace(raw.Stop)); err == nil && stops >= 0 {
+			f.Stops = stops
+		}
+		// 价格三级回退：price → ticketPrice → buildPrice。
+		if cents, source, ok := fallbackPrice(raw.Cabin); ok {
+			f.PriceCents = cents
+			f.PriceSource = source
+			f.HasPrice = true
+		}
+		// buildPrice 另作独立字段返回（不参与排序，AC-2.3）。
+		if cents, ok := amountOf(raw.Cabin.BuildPrice); ok {
+			f.BuildPriceCents = cents
+			f.HasBuildPrice = true
+		}
+		f.DurationMin = durationMinutes(raw.DepTime, raw.ArrTime)
+		out = append(out, f)
+	}
+	return out
+}
+
+// fallbackPrice 按 price → ticketPrice → buildPrice 的顺序取第一个可用价格（分）。
+func fallbackPrice(cabin rawCabin) (int64, string, bool) {
+	for _, candidate := range []struct {
+		name string
+		raw  json.RawMessage
+	}{
+		{priceSourcePrice, cabin.Price},
+		{priceSourceTicketPrice, cabin.TicketPrice},
+		{priceSourceBuildPrice, cabin.BuildPrice},
+	} {
+		if cents, ok := amountOf(candidate.raw); ok {
+			return cents, candidate.name, true
+		}
+	}
+	return 0, "", false
+}
+
+// amountOf 把一个价格字段解析成整数分（分）。
+//
+// 数字与数字字符串都支持；null、空串、非法串、非数字一律返回 false（按「拿不到价」处理）。
+func amountOf(raw json.RawMessage) (int64, bool) {
+	text, ok := rawText(raw)
+	if !ok {
+		return 0, false
+	}
+	f, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
+	if err != nil {
+		return 0, false
+	}
+	cents, err := price.YuanToCents(f)
+	if err != nil {
+		return 0, false
+	}
+	return cents, true
+}
+
+// rawText 把 JSON 原始值取成文本形态。
+//
+// 数字 → 数字文本；字符串 → 字符串内容；null / 空 / 布尔 → false。
+func rawText(raw json.RawMessage) (string, bool) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return "", false
+	}
+	if trimmed[0] == '"' {
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err != nil {
+			return "", false
+		}
+		return s, true
+	}
+	switch string(trimmed) {
+	case "null", "true", "false":
+		return "", false
+	}
+	return string(trimmed), true
+}
+
+// durationMinutes 由起降时刻算飞行时长（分钟）；时刻缺失或异常时返回 nil。
+func durationMinutes(depTime, arrTime string) *int {
+	dep, ok := parseFlightTime(depTime)
+	if !ok {
+		return nil
+	}
+	arr, ok := parseFlightTime(arrTime)
+	if !ok {
+		return nil
+	}
+	minutes := int(arr.Sub(dep).Minutes())
+	if minutes < 0 {
+		return nil
+	}
+	return &minutes
+}
+
+// parseFlightTime 解析飞猪的起降时刻（"YYYY-MM-DD HH:MM:SS"，也兼容不带秒的写法）。
+func parseFlightTime(raw string) (time.Time, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return time.Time{}, false
+	}
+	for _, layout := range []string{"2006-01-02 15:04:05", "2006-01-02 15:04"} {
+		if t, err := time.Parse(layout, trimmed); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// 上游 errorMsg 的特征串（yaml 的 errors 段）。
+const (
+	// msgCityNotFound 是「城市码查不到」的信号：传了 IATA 码而非飞猪城市码，或没传中文名。
+	msgCityNotFound = "查不到城市信息"
+	// msgNoFlights 是「该筛选条件下没有航班」：无数据，不是错误。
+	msgNoFlights = "没有查询到满足您筛选条件的航班"
+)
+
+// errorMsgOf 取响应里的 errorMsg。
+func errorMsgOf(top map[string]json.RawMessage) (string, bool) {
+	raw, ok := top["errorMsg"]
+	if !ok {
+		return "", false
+	}
+	text, ok := rawText(raw)
+	if !ok {
+		return "", false
+	}
+	return text, true
+}
+
+// mapErrorMsg 把上游 errorMsg 映射成本服务的错误分类。
+//
+//   - 「查不到城市信息」→ apperr.ErrNotFound（PRD §4.0：城市/机场解析不到）；
+//   - 「没有查询到满足您筛选条件的航班」→ nil（无数据，不是错误）；
+//   - 其余文案 → apperr.ErrUpstreamParamError（上游参数校验失败，不重试）。
+func mapErrorMsg(msg string) error {
+	switch {
+	case strings.Contains(msg, msgCityNotFound):
+		return apperr.New(apperr.ErrNotFound, apperr.ClassNotFound,
+			string(channelid.FliggyDomestic), opSearchOW,
+			"飞猪城市码解析不到（上游提示："+msg+"）")
+	case strings.Contains(msg, msgNoFlights):
+		return nil
+	default:
+		return apperr.New(apperr.ErrUpstreamParamError, apperr.ClassUpstream,
+			string(channelid.FliggyDomestic), opSearchOW,
+			"上游返回错误："+msg)
+	}
+}
+
+// decodeObject 把响应体解成顶层对象。
+//
+// 不是 JSON（或 JSONP）时一律报上游结构变更，绝不静默返回空。
+func decodeObject(body []byte, op string) (map[string]json.RawMessage, error) {
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 {
+		return nil, upstreamChanged(op, "上游响应体为空")
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(trimmed, &top); err != nil {
+		fixed, perr := httpx.ParseJSONP(trimmed)
+		if perr != nil {
+			return nil, upstreamChanged(op, "响应既不是 JSON 也不是 JSONP")
+		}
+		if err := json.Unmarshal(fixed, &top); err != nil {
+			return nil, upstreamChanged(op, "上游响应结构与预期不符")
+		}
+	}
+	return top, nil
+}
+
+// upstreamChanged 构造「上游结构变了」错误。
+func upstreamChanged(op, detail string) error {
+	return apperr.New(apperr.ErrUpstreamChanged, apperr.ClassParse,
+		string(channelid.FliggyDomestic), op,
+		"上游响应结构与预期不符："+detail)
+}

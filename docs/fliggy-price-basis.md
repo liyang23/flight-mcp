@@ -1,0 +1,105 @@
+# 飞猪国内（fliggy_domestic）含税口径实测结论文档
+
+> **落点**：PRD §11 Q10 / §3.2 / §3.3 / AC-2.9 / AC-2.13。
+>
+> **本文件是 `internal/price` 里飞猪国内 `priceBasis` 常量的唯一回填判据。**
+> `price.ExpectedFliggyDomesticPriceBasis()` 直接读本文件，按**第一个**形如「结论」+ 冒号 + 取值的行推导：
+> 取值为「含税」「不含税」「未知」「无法确证」四种，前两种分别推出 `tax_included` / `tax_excluded`，
+> 后两种推出 `tax_unknown`。机器可判定的正则见 `internal/price/basis.go` 的 `priceBasisConclusionRe`。
+>
+> **改本文件 = 改对外口径**：常量表（`internal/price/basis.go` 的 `bases`）必须与本文件同步改，
+> 契约测试（`internal/price/basis_fliggy_step3_test.go` + `internal/price/basis_step1_test.go`）
+> 会比对「文档推导值 ↔ 常量表」，两边不一致即失败。
+
+## 结论
+
+- 结论：未知（未实测确证）
+- **对外 `priceBasis` 取值：`tax_unknown`**（渠道 `fliggy_domestic`）。
+- **判定依据**：截至 2026-12-05，飞猪国内上游响应里**没有独立的税费字段**，
+  数据本身无法判定该价是否含税；PRD §3.3 脚注 ① 同样记「飞猪国内含税口径至今没有实测结论」；
+  `reference/channel-facts.yaml` 的 `fliggy_domestic.tax_included_verified` 也是 `false`。
+  三处口径一致：**未确证**。
+- **推论**（由唯一公式自动得出，适配器不参与判定）：
+  `comparable = (kind == flight_detail && priceBasis == tax_included)`
+  ⇒ 飞猪国内当前 `kind = flight_detail`、`priceBasis = tax_unknown` ⇒ **`comparable = false`**，
+  飞猪的报价**不参与跨渠道 cheapest 结论**。
+- **对外固定文案（逐字，不得改写）**：「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」
+  —— 写在 `internal/price` 的常量表里，由 `price.Stamp` 盖到每一条飞猪报价上。
+
+## 三个价格字段的关系
+
+飞猪国内 `searchow` 的 `data.flight[].cabin` 里可能出现三个价格字段：
+
+| 字段 | 含义 | 是否含税 | 是否用作对外总价 |
+| --- | --- | --- | --- |
+| `price` | 本次查询上下文里上游展示给用户的价格（最接近「到手价」） | **未确证** | 是（首选） |
+| `ticketPrice` | 票面价 / 成交价字段（部分航班只给这个） | **未确证** | 是（`price` 缺失时的次选） |
+| `buildPrice` | 航司舱位基准价（**不含附加费**，PRD §3.3） | **未确证**；且它**不含附加费**，语义上不是「到手价」 | 仅作最后兜底；**不参与排序** |
+
+- **回退顺序**：`price` → `ticketPrice` → `buildPrice`
+  （`reference/channel-facts.yaml` 的 `price_fallback_order`，测试侧夹具 `price_fallback.json`
+  的 `_note` 同口径）。三个字段都可能是数字，也可能是数字字符串；解析失败一律按「这条没价」处理。
+- **`buildPrice` 不参与排序**：拿航司舱位基准价当到手价会改变语义（缺附加费），
+  所以它作为独立字段返回（`Flight.BuildPriceCents` / `Flight.HasBuildPrice`），
+  排序键只用对外总价（AC-2.3）。
+- **票面 / 税的拆分拿不到** ⇒ 对外报价按 `fare = total`、`tax = 0`、
+  `priceBreakdownKnown = false` 处理（`internal/price` 的既有约定）。
+
+## 跨渠道比价规则
+
+1. **当前**：飞猪国内 `comparable = false` ⇒
+   - 不参与跨渠道 cheapest 结论（`price.Cheapest` 只在可比集里选）；
+   - **不得对外宣称与其他渠道的价格语义等价**（不同渠道的税口径可能不同）；
+   - 飞猪国内报价**只能**在飞猪国内内部比价（同一渠道内按 `totalPrice` 升序）。
+2. **对外文案**：固定用常量表里的那句「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」，
+   **不得自造措辞**（PRD §3.2 的四个固定值是逐字断言的）。
+3. **若日后实测确证为含税**：改本文件的结论行为「含税」，同时把 `internal/price` 常量表里
+   `fliggy_domestic` 的 `priceBasis` 改成 `tax_included`、`taxConfirmed` 改成 `true`、
+   `note` 换成已确证口径的文案。**`comparable` 会由公式自动变成 `true`**，
+   不需要（也不允许）在适配器里另写一份判定。
+
+## 未确证清单
+
+| 编号 | 未确证项 | 现状 | 验证方法（真实上游冒烟，见下节） |
+| --- | --- | --- | --- |
+| F1 | `cabin.price` 是否含税 | 未确证 | V1 + V2 |
+| F2 | `cabin.ticketPrice` 是否含税 | 未确证 | V1 + V2 |
+| F3 | `cabin.buildPrice` 是否含税 | 未确证 | V1（按 PRD §3.3，它是**不含附加费**的舱位基准价） |
+| F4 | `cabin.discount` 的读法（PRD §3.3 说「折扣百分比（12 = 12% 折）」，yaml 说「形如 8.5」） | 未确证 | V3：抓同一条航班的 `discount` 与实际成交折扣对照；判不出来就只保留原文（当前实现如此） |
+
+**当前没有任何一次实测**能把上述三个价格字段与「票面价 / 税费」对应起来 ⇒ 全部记为未确证。
+
+## 验证方法（真实上游冒烟）
+
+> 真实上游冒烟由 owner / 研发**手动**执行；本仓库的离线测试**只打本地假上游**，
+> 仓库里**不存放任何真实 cookie / JSESSIONID / 签名材料**。
+
+- **V1 同航班双字段对照**：挑一条**带燃油附加费**的国内航线（国内航线燃油附加费 800 / 1500 元量级），
+  取同一航司同一航班的 `price` 与 `buildPrice`：
+  - 若 `price - buildPrice` 落在该航线附加费量级 ⇒ `price` 是含附加费的到手价 ⇒ 倾向**含税**；
+  - 若两者相等或 `price < buildPrice` ⇒ 口径另有含义，继续核，**不得直接判含税**。
+- **V2 票面 / 税费两段对照**：同一天、同航班，在能给出「票面价 + 税费」两段展示的数据源
+  （航司官网 / 下单页明细）与飞猪 `price` 对照：
+  - 若飞猪 `price` ≈ 票面价 + 税费 ⇒ **含税**（V1 与 V2 两条都成立才下结论）。
+  - 若飞猪 `price` ≈ 票面价 ⇒ **不含税**（此时对外 `priceBasis` 应为 `tax_excluded`）。
+- **V3 折扣读法**：抓同一条航班的 `discount` 原文与实际成交折扣对照，确认是「折后价系数」
+  （8.5 折）还是「折扣百分比」（12 = 12% 折）。
+
+**判定为含税后的回填动作（一次性做完，缺一不可）**：
+
+1. 本文件结论行改成「含税」；
+2. `internal/price/basis.go` 的 `bases` 里 `fliggy_domestic`：
+   `priceBasis = tax_included`、`taxConfirmed = true`、`note` 换成已确证口径的文案；
+3. 跑 `go test -count=1 ./internal/price/... ./internal/channel/...`：
+   契约测试会比对「文档推导值 ↔ 常量表 ↔ comparable 公式推导值」，不一致即失败。
+
+**判定为不含税后的回填动作**：同上，但 `priceBasis = tax_excluded`；
+注意 `comparable` 公式要求 `priceBasis == tax_included`，所以**不含税时 `comparable` 仍为 false**
+（公式不允许被绕过）。
+
+## 记录
+
+- 2026-12-05：建立本文件。此时**未做任何真实上游实测**（按调度纪律，真实上游冒烟由 owner 手动触发），
+  故结论为「未知（未实测确证）」，对外 `priceBasis = tax_unknown`。
+- 离线可见的事实（仅来自 `reference/channel-facts.yaml` 与测试侧合成夹具，不构成实测）：
+  三级回退顺序、字段可能是数字也可能是字符串、`buildPrice` 是舱位基准价（PRD §3.3）。

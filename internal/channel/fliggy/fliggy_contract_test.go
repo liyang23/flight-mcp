@@ -1,0 +1,699 @@
+package fliggy
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"flight-mcp/internal/apperr"
+	"flight-mcp/internal/channel"
+	"flight-mcp/internal/channelid"
+	"flight-mcp/internal/httpx"
+	"flight-mcp/internal/price"
+)
+
+// 本文件是飞猪适配器的**离线契约测试**：只打本地假上游（httpx.Options.Transport 注入
+// RoundTripper），绝不出网。断言两件事：
+//
+//  1. 请求 URL / query / 请求头与参考实现（reference/python/qunar_flight/fliggy_client.py）
+//     逐项一致；
+//  2. 解析出的航班与价格与 testdata/ 下的夹具逐条一致。
+//
+// 铁律：全程只用假值，不构造、不读取、不断言任何真实凭证。
+
+// fliggyFakeTransport 是可注入的假上游。
+type fliggyFakeTransport struct {
+	mu sync.Mutex
+	// requests 是已发出的请求（按顺序）。
+	requests []*http.Request
+	// handler 按「本次是第几次请求（从 1 开始）」造响应。
+	handler func(count int, req *http.Request) (*http.Response, error)
+}
+
+// RoundTrip 实现 http.RoundTripper：记录请求并交给 handler 造响应。
+func (t *fliggyFakeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	t.mu.Lock()
+	t.requests = append(t.requests, req)
+	count := len(t.requests)
+	t.mu.Unlock()
+	if t.handler == nil {
+		return fliggyResponse(http.StatusNotFound, "no handler", nil), nil
+	}
+	return t.handler(count, req)
+}
+
+// request 返回第 i 个请求（从 0 开始）。
+func (t *fliggyFakeTransport) request(i int) *http.Request {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.requests[i]
+}
+
+// countPath 返回打到某个路径的请求数。
+func (t *fliggyFakeTransport) countPath(path string) int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	n := 0
+	for _, req := range t.requests {
+		if req.URL.Path == path {
+			n++
+		}
+	}
+	return n
+}
+
+// fliggyResponse 造一个上游响应。
+func fliggyResponse(status int, body string, headers map[string]string) *http.Response {
+	h := http.Header{}
+	for k, v := range headers {
+		h.Set(k, v)
+	}
+	return &http.Response{
+		StatusCode: status,
+		Status:     http.StatusText(status),
+		Header:     h,
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}
+}
+
+// fliggyFixture 读夹具文件。
+func fliggyFixture(t *testing.T, name string) string {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatalf("读取夹具 %s 失败：%v", name, err)
+	}
+	return string(raw)
+}
+
+// fliggyNewAdapter 用假上游造一个飞猪适配器（注入假时钟：不真睡、不出网）。
+func fliggyNewAdapter(t *testing.T, transport *fliggyFakeTransport) *Adapter {
+	t.Helper()
+	opts := httpx.Options{
+		Transport: transport,
+		Sleep:     func(time.Duration) {},
+	}
+	return New(httpx.Config{}, opts)
+}
+
+// fliggyCityBody 是按城市名返回城市码的假上游响应（夹具里没有的城市用这个）。
+func fliggyCityBody(name, code string) string {
+	return `{"result":[{"cityCode":"` + code + `","cityName":"` + name + `","py":"x","hasAirport":true,"isProvince":false}]}`
+}
+
+// fliggyCityResponse 按 q 参数造城市解析的响应（夹具里没有的城市用这个）。
+func fliggyCityResponse(cities map[string]string, req *http.Request) *http.Response {
+	if req.URL.Path != "/city_search.do" {
+		return fliggyResponse(http.StatusNotFound, "unexpected path "+req.URL.Path, nil)
+	}
+	q := req.URL.Query().Get("q")
+	code, ok := cities[q]
+	if !ok {
+		return fliggyResponse(http.StatusOK, `{"result":[]}`, nil)
+	}
+	return fliggyResponse(http.StatusOK, fliggyCityBody(q, code), nil)
+}
+
+// fliggyCityHandler 造一个「按 q 参数返回城市码」的城市解析上游。
+func fliggyCityHandler(cities map[string]string) func(int, *http.Request) (*http.Response, error) {
+	return func(count int, req *http.Request) (*http.Response, error) {
+		return fliggyCityResponse(cities, req), nil
+	}
+}
+
+// TestContract_FliggyAdapterIDAndRegistration 断言适配器的渠道标识与注册表登记。
+func TestContract_FliggyAdapterIDAndRegistration(t *testing.T) {
+	a := fliggyNewAdapter(t, &fliggyFakeTransport{})
+	if got := a.ID(); got != channelid.FliggyDomestic {
+		t.Errorf("ID() = %q，期望 %q", got, channelid.FliggyDomestic)
+	}
+	reg := channel.NewRegistry()
+	if err := reg.Register(a); err != nil {
+		t.Fatalf("登记适配器失败：%v", err)
+	}
+	got, ok := reg.Lookup(channelid.FliggyDomestic)
+	if !ok {
+		t.Fatal("登记后查不到 fliggy_domestic")
+	}
+	if got.ID() != channelid.FliggyDomestic {
+		t.Errorf("注册表里取到的 ID = %q，期望 %q", got.ID(), channelid.FliggyDomestic)
+	}
+}
+
+// TestContract_FliggyCitySearchRequestAndJSONP 断言 city_search 的请求与 JSONP 解析。
+func TestContract_FliggyCitySearchRequestAndJSONP(t *testing.T) {
+	transport := &fliggyFakeTransport{handler: func(int, *http.Request) (*http.Response, error) {
+		return fliggyResponse(http.StatusOK, fliggyFixture(t, "jsonp_city_search.txt"), nil), nil
+	}}
+	a := fliggyNewAdapter(t, transport)
+
+	airports, err := a.CitySearch(context.Background(), "西安")
+	if err != nil {
+		t.Fatalf("CitySearch 报错：%v", err)
+	}
+	req := transport.request(0)
+	if req.URL.Path != "/city_search.do" {
+		t.Errorf("路径 = %q，期望 /city_search.do", req.URL.Path)
+	}
+	query := req.URL.Query()
+	for key, want := range map[string]string{
+		"lines":          "10",
+		"_input_charset": "utf-8",
+		"needProvince":   "true",
+		"q":              "西安",
+		"callback":       "cb",
+	} {
+		if got := query.Get(key); got != want {
+			t.Errorf("query %s = %q，期望 %q", key, got, want)
+		}
+	}
+	if got := req.Header.Get("Referer"); got != "https://sjipiao.fliggy.com/" {
+		t.Errorf("Referer = %q，期望站点根", got)
+	}
+	if got := req.Header.Get("Accept"); got != "application/json, text/javascript, */*; q=0.01" {
+		t.Errorf("Accept = %q，期望与参考实现一致", got)
+	}
+
+	// JSONP 包裹必须被剥掉（夹具里是 cb({...})）。
+	if len(airports) != 2 {
+		t.Fatalf("解析出 %d 条，期望 2 条", len(airports))
+	}
+	if airports[0].Code != "SIA" || airports[0].Name != "西安" {
+		t.Errorf("第 1 条 = %q/%q，期望 SIA/西安", airports[0].Code, airports[0].Name)
+	}
+	if airports[1].Code != "XIAN" {
+		t.Errorf("第 2 条 = %q，期望 XIAN", airports[1].Code)
+	}
+}
+
+// TestContract_FliggyResolveCity 断言城市码解析的三种情形。
+func TestContract_FliggyResolveCity(t *testing.T) {
+	transport := &fliggyFakeTransport{handler: fliggyCityHandler(map[string]string{"西安": "SIA"})}
+	a := fliggyNewAdapter(t, transport)
+
+	// 中文名 → 精确匹配的那条。
+	city, err := a.ResolveCity(context.Background(), "西安")
+	if err != nil {
+		t.Fatalf("ResolveCity 报错：%v", err)
+	}
+	if city.Code != "SIA" || city.Name != "西安" {
+		t.Errorf("解析结果 = %q/%q，期望 SIA/西安", city.Code, city.Name)
+	}
+
+	// 三字码：查不到就采信这个码（参考实现的兜底）。
+	city, err = a.ResolveCity(context.Background(), "PEK")
+	if err != nil {
+		t.Fatalf("ResolveCity(三字码) 报错：%v", err)
+	}
+	if city.Code != "PEK" || city.Name != "PEK" {
+		t.Errorf("三字码解析结果 = %q/%q，期望 PEK/PEK", city.Code, city.Name)
+	}
+
+	// 查不到城市 → NotFound。
+	if _, err := a.ResolveCity(context.Background(), "火星"); !errors.Is(err, apperr.ErrNotFound) {
+		t.Errorf("查不到城市的错误 = %v，期望 ErrNotFound", err)
+	}
+	// 入参为空 → InvalidArgument。
+	if _, err := a.ResolveCity(context.Background(), "  "); !errors.Is(err, apperr.ErrInvalidInput) {
+		t.Errorf("空入参的错误 = %v，期望 ErrInvalidInput", err)
+	}
+}
+
+// TestContract_FliggySearchOWRequest 断言 searchow 的 query 与动态 Referer。
+func TestContract_FliggySearchOWRequest(t *testing.T) {
+	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/city_search.do" {
+			return fliggyCityResponse(map[string]string{"西安": "SIA", "杭州": "HGH"}, req), nil
+		}
+		return fliggyResponse(http.StatusOK, fliggyFixture(t, "search_two_flights.json"), nil), nil
+	}}
+	a := fliggyNewAdapter(t, transport)
+
+	result, err := a.SearchOW(context.Background(), "西安", "杭州", "2026-12-21", false)
+	if err != nil {
+		t.Fatalf("SearchOW 报错：%v", err)
+	}
+	if len(result.Flights) != 2 {
+		t.Fatalf("航班数 = %d，期望 2", len(result.Flights))
+	}
+
+	var searchReq *http.Request
+	for i := range 4 {
+		req := transport.request(i)
+		if req.URL.Path == "/searchow/search.htm" {
+			searchReq = req
+			break
+		}
+	}
+	if searchReq == nil {
+		t.Fatal("没发出 searchow 请求")
+	}
+	query := searchReq.URL.Query()
+	for key, want := range map[string]string{
+		"tbpm":            "3",
+		"tripType":        "0",
+		"depCity":         "SIA",
+		"depCityName":     "西安",
+		"arrCity":         "HGH",
+		"arrCityName":     "杭州",
+		"depDate":         "2026-12-21",
+		"searchSource":    "99",
+		"needMemberPrice": "true",
+		"_input_charset":  "utf-8",
+	} {
+		if got := query.Get(key); got != want {
+			t.Errorf("query %s = %q，期望 %q", key, got, want)
+		}
+	}
+
+	// Referer 必须是动态结果页 URL（带 tripType/depCity/arrCity/depDate）。
+	wantReferer := "https://sjipiao.fliggy.com/homeow/trip_flight_search.htm" +
+		"?tripType=0&depCity=SIA&arrCity=HGH&depDate=2026-12-21"
+	if got := searchReq.Header.Get("Referer"); got != wantReferer {
+		t.Errorf("Referer = %q，期望 %q", got, wantReferer)
+	}
+}
+
+// TestContract_FliggyPriceFallback 断言价格三级回退与夹具一致。
+func TestContract_FliggyPriceFallback(t *testing.T) {
+	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/city_search.do" {
+			return fliggyCityResponse(map[string]string{"西安": "SIA", "杭州": "HGH"}, req), nil
+		}
+		return fliggyResponse(http.StatusOK, fliggyFixture(t, "price_fallback.json"), nil), nil
+	}}
+	a := fliggyNewAdapter(t, transport)
+
+	result, err := a.SearchOW(context.Background(), "西安", "杭州", "2026-12-21", false)
+	if err != nil {
+		t.Fatalf("SearchOW 报错：%v", err)
+	}
+	if len(result.Flights) != 2 {
+		t.Fatalf("航班数 = %d，期望 2", len(result.Flights))
+	}
+
+	// 第 1 条只有 buildPrice → 取 buildPrice（450 元），且 buildPrice 另作独立字段。
+	first := result.Flights[0]
+	if !first.HasPrice || first.PriceCents != 45000 {
+		t.Errorf("第 1 条价格 = %d 分（has=%v），期望 45000", first.PriceCents, first.HasPrice)
+	}
+	if first.PriceSource != priceSourceBuildPrice {
+		t.Errorf("第 1 条价格来源 = %q，期望 %q", first.PriceSource, priceSourceBuildPrice)
+	}
+	if !first.HasBuildPrice || first.BuildPriceCents != 45000 {
+		t.Errorf("第 1 条 buildPrice = %d 分（has=%v），期望 45000", first.BuildPriceCents, first.HasBuildPrice)
+	}
+
+	// 第 2 条只有 ticketPrice → 取 ticketPrice（400 元）。
+	second := result.Flights[1]
+	if !second.HasPrice || second.PriceCents != 40000 {
+		t.Errorf("第 2 条价格 = %d 分（has=%v），期望 40000", second.PriceCents, second.HasPrice)
+	}
+	if second.PriceSource != priceSourceTicketPrice {
+		t.Errorf("第 2 条价格来源 = %q，期望 %q", second.PriceSource, priceSourceTicketPrice)
+	}
+	if second.HasBuildPrice {
+		t.Error("第 2 条没有 buildPrice，HasBuildPrice 必须是 false")
+	}
+}
+
+// TestContract_FliggyPricePreferredOverFallback 断言 cabin.price 存在时优先取它。
+func TestContract_FliggyPricePreferredOverFallback(t *testing.T) {
+	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/city_search.do" {
+			return fliggyCityResponse(map[string]string{"西安": "SIA", "杭州": "HGH"}, req), nil
+		}
+		return fliggyResponse(http.StatusOK, fliggyFixture(t, "search_two_flights.json"), nil), nil
+	}}
+	a := fliggyNewAdapter(t, transport)
+
+	result, err := a.SearchOW(context.Background(), "西安", "杭州", "2026-12-21", false)
+	if err != nil {
+		t.Fatalf("SearchOW 报错：%v", err)
+	}
+	first := result.Flights[0]
+	if first.PriceCents != 33000 {
+		t.Errorf("价格 = %d 分，期望 33000（cabin.price = 330）", first.PriceCents)
+	}
+	if first.PriceSource != priceSourcePrice {
+		t.Errorf("价格来源 = %q，期望 %q", first.PriceSource, priceSourcePrice)
+	}
+	second := result.Flights[1]
+	if second.PriceCents != 40000 {
+		t.Errorf("第 2 条价格 = %d 分，期望 40000（cabin.ticketPrice = 400）", second.PriceCents)
+	}
+	if second.PriceSource != priceSourceTicketPrice {
+		t.Errorf("第 2 条价格来源 = %q，期望 %q", second.PriceSource, priceSourceTicketPrice)
+	}
+	// 航司名 / 机场名走 aircodeNameMap / airportMap。
+	if first.Airline != "南方航空" {
+		t.Errorf("航司名 = %q，期望 %q", first.Airline, "南方航空")
+	}
+	if first.DepAirportName != "北京大兴" || first.ArrAirportName != "杭州萧山" {
+		t.Errorf("机场名 = %q/%q，期望 北京大兴/杭州萧山", first.DepAirportName, first.ArrAirportName)
+	}
+	if first.Cabin != "经济舱" {
+		t.Errorf("舱位 = %q，期望 %q", first.Cabin, "经济舱")
+	}
+	if first.Discount != "8.5" {
+		t.Errorf("折扣原文 = %q，期望 %q", first.Discount, "8.5")
+	}
+	// 时刻与时长（PRD §7.6：只有飞猪国内有时刻）。
+	if first.DurationMin == nil {
+		t.Fatal("时长不该为 nil")
+	}
+	if got := *first.DurationMin; got != 125 {
+		t.Errorf("时长 = %d 分钟，期望 125（21:30 → 23:35）", got)
+	}
+	if first.Stops != 0 {
+		t.Errorf("经停 = %d，期望 0", first.Stops)
+	}
+}
+
+// TestContract_FliggyBuildPriceNotUsedForSorting 断言 buildPrice 不参与排序（AC-2.3）。
+func TestContract_FliggyBuildPriceNotUsedForSorting(t *testing.T) {
+	// 两条航班：A 的到手价 330、buildPrice 100；B 的到手价 400、buildPrice 50。
+	// buildPrice 更低的那条**不能**因此排到前面。
+	body := `{"data":{"aircodeNameMap":{},"airportMap":{},"flight":[
+		{"flightNo":"A1","depTime":"2026-12-21 08:00:00","arrTime":"2026-12-21 10:00:00",
+		 "depAirport":"SHA","arrAirport":"HGH","stop":"0","flightType":"A320",
+		 "cabin":{"price":330,"buildPrice":100,"specialType":"经济舱","discount":"8.5"}},
+		{"flightNo":"B1","depTime":"2026-12-21 09:00:00","arrTime":"2026-12-21 11:00:00",
+		 "depAirport":"SHA","arrAirport":"HGH","stop":"0","flightType":"B737",
+		 "cabin":{"price":400,"buildPrice":50,"specialType":"经济舱","discount":"8.0"}}]}}`
+	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/city_search.do" {
+			return fliggyCityResponse(map[string]string{"上海": "SHA", "杭州": "HGH"}, req), nil
+		}
+		return fliggyResponse(http.StatusOK, body, nil), nil
+	}}
+	a := fliggyNewAdapter(t, transport)
+
+	result, err := a.SearchOW(context.Background(), "上海", "杭州", "2026-12-21", false)
+	if err != nil {
+		t.Fatalf("SearchOW 报错：%v", err)
+	}
+	quotes, err := result.Quotes(time.Unix(0, 0).UTC())
+	if err != nil {
+		t.Fatalf("Quotes 报错：%v", err)
+	}
+	if len(quotes) != 2 {
+		t.Fatalf("报价数 = %d，期望 2", len(quotes))
+	}
+	offers := []price.Offer{
+		{Channel: channelid.FliggyDomestic, Quote: quotes[0]},
+		{Channel: channelid.FliggyDomestic, Quote: quotes[1]},
+	}
+	sorted := price.SortOffers(offers)
+	if sorted[0].Quote.TotalCents != 33000 {
+		t.Errorf("排序第一位总价 = %d 分，期望 33000（按到手价排，不看 buildPrice）", sorted[0].Quote.TotalCents)
+	}
+	// buildPrice 仍是独立字段，不影响排序键。
+	if quotes[0].TotalCents != 33000 {
+		t.Errorf("第 1 条总价 = %d 分，期望 33000", quotes[0].TotalCents)
+	}
+}
+
+// TestContract_FliggyQuoteStampsFixedBasis 断言报价盖的是 price 包的唯一口径常量。
+func TestContract_FliggyQuoteStampsFixedBasis(t *testing.T) {
+	f := Flight{
+		FlightNo:    "MU5101",
+		Airline:     "东方航空",
+		DepAirport:  "SHA",
+		ArrAirport:  "PEK",
+		Cabin:       "经济舱",
+		PriceCents:  25000,
+		HasPrice:    true,
+		PriceSource: priceSourcePrice,
+	}
+	duration := 140
+	f.DurationMin = &duration
+
+	q, err := f.Quote("2026-12-21", time.Unix(0, 0).UTC())
+	if err != nil {
+		t.Fatalf("Quote 报错：%v", err)
+	}
+	if q.Channel != channelid.FliggyDomestic {
+		t.Errorf("Channel = %q，期望 %q", q.Channel, channelid.FliggyDomestic)
+	}
+	if q.Kind != price.KindFlightDetail {
+		t.Errorf("Kind = %q，期望 %q", q.Kind, price.KindFlightDetail)
+	}
+	if q.PriceBasis != price.PriceBasisTaxUnknown {
+		t.Errorf("PriceBasis = %q，期望 %q（口径未实测确证）", q.PriceBasis, price.PriceBasisTaxUnknown)
+	}
+	if q.Note != "飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价" {
+		t.Errorf("Note = %q，期望 PRD §3.2 原文", q.Note)
+	}
+	if q.DetailLevel != price.DetailLevelList {
+		t.Errorf("DetailLevel = %q，期望 %q", q.DetailLevel, price.DetailLevelList)
+	}
+	if q.TotalCents != 25000 || q.FareCents != 25000 || q.TaxCents != 0 {
+		t.Errorf("金额 = %d/%d/%d，期望 25000/25000/0", q.TotalCents, q.FareCents, q.TaxCents)
+	}
+	if q.PriceBreakdownKnown {
+		t.Error("飞猪国内拿不到票面/税拆分，PriceBreakdownKnown 必须是 false")
+	}
+	if q.Cabin != "经济舱" {
+		t.Errorf("Cabin = %q，期望 %q", q.Cabin, "经济舱")
+	}
+	if q.TotalDurationMin == nil || *q.TotalDurationMin != 140 {
+		t.Errorf("TotalDurationMin = %v，期望 140", q.TotalDurationMin)
+	}
+	if q.Currency != price.CurrencyCNY {
+		t.Errorf("Currency = %q，期望 CNY", q.Currency)
+	}
+	if q.Passenger.Adult != 1 {
+		t.Errorf("Adult = %d，期望 1", q.Passenger.Adult)
+	}
+	// 含税口径未确证 ⇒ 不可比（由公式得出，适配器不参与判定）。
+	if price.QuoteComparable(q) {
+		t.Error("tax_unknown 的报价不得可比")
+	}
+	if price.BasisComparable(channelid.FliggyDomestic) {
+		t.Error("fliggy_domestic 的渠道常量不得可比")
+	}
+}
+
+// TestContract_FliggyNoPriceFlightIsNoData 断言没价格的航班不是错误。
+func TestContract_FliggyNoPriceFlightIsNoData(t *testing.T) {
+	f := Flight{FlightNo: "X1"}
+	if _, err := f.Quote("2026-12-21", time.Now()); !errors.Is(err, apperr.ErrNoData) {
+		t.Errorf("无价航班的错误 = %v，期望 ErrNoData", err)
+	}
+}
+
+// TestContract_FliggyErrorMsgMapping 断言上游 errorMsg 的三种映射。
+func TestContract_FliggyErrorMsgMapping(t *testing.T) {
+	cases := []struct {
+		name    string
+		body    string
+		wantErr error
+	}{
+		{
+			name:    "城市码查不到",
+			body:    fliggyFixture(t, "search_error.json"),
+			wantErr: apperr.ErrNotFound,
+		},
+		{
+			name:    "没有满足条件的航班 = 无数据",
+			body:    `{"errorMsg":"没有查询到满足您筛选条件的航班"}`,
+			wantErr: nil,
+		},
+		{
+			name:    "其他上游错误",
+			body:    `{"errorMsg":"系统繁忙，请稍后重试"}`,
+			wantErr: apperr.ErrUpstreamParamError,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
+				if req.URL.Path == "/city_search.do" {
+					return fliggyCityResponse(map[string]string{"西安": "SIA", "杭州": "HGH"}, req), nil
+				}
+				return fliggyResponse(http.StatusOK, c.body, nil), nil
+			}}
+			a := fliggyNewAdapter(t, transport)
+
+			result, err := a.SearchOW(context.Background(), "西安", "杭州", "2026-12-21", false)
+			if c.wantErr == nil {
+				if err != nil {
+					t.Fatalf("无数据不该是错误，却报错：%v", err)
+				}
+				if len(result.Flights) != 0 {
+					t.Errorf("航班数 = %d，期望 0", len(result.Flights))
+				}
+				return
+			}
+			if !errors.Is(err, c.wantErr) {
+				t.Errorf("错误 = %v，期望 %v", err, c.wantErr)
+			}
+			if c.wantErr == apperr.ErrNotFound {
+				if got := apperr.KindCode(err); got != "NotFound" {
+					t.Errorf("对外 errorType = %q，期望 NotFound", got)
+				}
+			}
+		})
+	}
+}
+
+// TestContract_FliggyEmptyFlightListIsNoData 断言 data.flight 为空是无数据不是失败。
+func TestContract_FliggyEmptyFlightListIsNoData(t *testing.T) {
+	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/city_search.do" {
+			return fliggyCityResponse(map[string]string{"西安": "SIA", "杭州": "HGH"}, req), nil
+		}
+		return fliggyResponse(http.StatusOK, fliggyFixture(t, "search_empty.json"), nil), nil
+	}}
+	a := fliggyNewAdapter(t, transport)
+
+	result, err := a.SearchOW(context.Background(), "西安", "杭州", "2026-12-21", false)
+	if err != nil {
+		t.Fatalf("data.flight 为空不该是错误，却报错：%v", err)
+	}
+	if len(result.Flights) != 0 {
+		t.Errorf("航班数 = %d，期望 0", len(result.Flights))
+	}
+}
+
+// TestContract_FliggyMissingStructureIsUpstreamChanged 断言结构变更显式报出来。
+func TestContract_FliggyMissingStructureIsUpstreamChanged(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"缺 data", `{}`},
+		{"缺 data.flight", `{"data":{"aircodeNameMap":{}}}`},
+		{"响应不是 JSON", `<html>not json</html>`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
+				if req.URL.Path == "/city_search.do" {
+					return fliggyCityResponse(map[string]string{"西安": "SIA", "杭州": "HGH"}, req), nil
+				}
+				return fliggyResponse(http.StatusOK, c.body, nil), nil
+			}}
+			a := fliggyNewAdapter(t, transport)
+
+			_, err := a.SearchOW(context.Background(), "西安", "杭州", "2026-12-21", false)
+			if err == nil {
+				t.Fatal("结构变更必须显式报错，不得静默返回空")
+			}
+			if !errors.Is(err, apperr.ErrUpstreamChanged) {
+				t.Errorf("错误 = %v，期望 ErrUpstreamChanged", err)
+			}
+		})
+	}
+}
+
+// TestContract_FliggyX5IsChallenge 断言 x5 风控链路归 ChallengeRequired 且不重试。
+func TestContract_FliggyX5IsChallenge(t *testing.T) {
+	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/city_search.do" {
+			return fliggyCityResponse(map[string]string{"西安": "SIA", "杭州": "HGH"}, req), nil
+		}
+		return fliggyResponse(http.StatusOK, fliggyFixture(t, "x5_punish.json"), nil), nil
+	}}
+	a := fliggyNewAdapter(t, transport)
+
+	_, err := a.SearchOW(context.Background(), "西安", "杭州", "2026-12-21", false)
+	if err == nil {
+		t.Fatal("x5 风控必须报错")
+	}
+	if !errors.Is(err, apperr.ErrRiskControl) {
+		t.Errorf("错误 = %v，期望 ErrRiskControl", err)
+	}
+	if got := apperr.KindCode(err); got != "ChallengeRequired" {
+		t.Errorf("对外 errorType = %q，期望 ChallengeRequired", got)
+	}
+	if got := transport.countPath("/searchow/search.htm"); got != 1 {
+		t.Errorf("searchow 请求数 = %d，期望 1（人机验证不重试）", got)
+	}
+}
+
+// TestContract_FliggyRetriesExactlyTwiceOn5xx 断言 5xx 退避重试恰好 2 次。
+func TestContract_FliggyRetriesExactlyTwiceOn5xx(t *testing.T) {
+	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/city_search.do" {
+			return fliggyCityResponse(map[string]string{"西安": "SIA", "杭州": "HGH"}, req), nil
+		}
+		return fliggyResponse(http.StatusInternalServerError, `{"data":{}}`, nil), nil
+	}}
+	a := fliggyNewAdapter(t, transport)
+
+	_, err := a.SearchOW(context.Background(), "西安", "杭州", "2026-12-21", false)
+	if err == nil {
+		t.Fatal("5xx 必须报错")
+	}
+	if !errors.Is(err, apperr.ErrChannelUnavailable) {
+		t.Errorf("错误 = %v，期望 ErrChannelUnavailable", err)
+	}
+	if got := transport.countPath("/searchow/search.htm"); got != 3 {
+		t.Errorf("searchow 请求数 = %d，期望 3（首次 + 2 次退避重试）", got)
+	}
+}
+
+// TestContract_FliggyDoesNotRetryOn4xx 断言 4xx 不重试。
+func TestContract_FliggyDoesNotRetryOn4xx(t *testing.T) {
+	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/city_search.do" {
+			return fliggyCityResponse(map[string]string{"西安": "SIA", "杭州": "HGH"}, req), nil
+		}
+		return fliggyResponse(http.StatusBadRequest, `{"data":{}}`, nil), nil
+	}}
+	a := fliggyNewAdapter(t, transport)
+
+	_, err := a.SearchOW(context.Background(), "西安", "杭州", "2026-12-21", false)
+	if err == nil {
+		t.Fatal("4xx 必须报错")
+	}
+	if got := transport.countPath("/searchow/search.htm"); got != 1 {
+		t.Errorf("searchow 请求数 = %d，期望 1（4xx 不重试）", got)
+	}
+}
+
+// TestContract_FliggyRateLimitedNotRetried 断言 429 不重试且带 retryAfterSec。
+func TestContract_FliggyRateLimitedNotRetried(t *testing.T) {
+	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/city_search.do" {
+			return fliggyCityResponse(map[string]string{"西安": "SIA", "杭州": "HGH"}, req), nil
+		}
+		return fliggyResponse(http.StatusTooManyRequests, `{"data":{}}`,
+			map[string]string{"Retry-After": "9"}), nil
+	}}
+	a := fliggyNewAdapter(t, transport)
+
+	_, err := a.SearchOW(context.Background(), "西安", "杭州", "2026-12-21", false)
+	if err == nil {
+		t.Fatal("429 必须报错")
+	}
+	if !errors.Is(err, apperr.ErrRateLimited) {
+		t.Errorf("错误 = %v，期望 ErrRateLimited", err)
+	}
+	if got := apperr.KindCode(err); got != "RateLimited" {
+		t.Errorf("对外 errorType = %q，期望 RateLimited", got)
+	}
+	if got := apperr.RetryAfterOf(err); got != 9*time.Second {
+		t.Errorf("retryAfter = %v，期望 9s", got)
+	}
+	if got := transport.countPath("/searchow/search.htm"); got != 1 {
+		t.Errorf("searchow 请求数 = %d，期望 1（限流不重试）", got)
+	}
+}
+
+// TestContract_FliggyInvalidDateRejected 断言日期格式非法返回 InvalidArgument。
+func TestContract_FliggyInvalidDateRejected(t *testing.T) {
+	a := fliggyNewAdapter(t, &fliggyFakeTransport{})
+	_, err := a.SearchOW(context.Background(), "西安", "杭州", "2026/12/21", false)
+	if !errors.Is(err, apperr.ErrInvalidInput) {
+		t.Errorf("错误 = %v，期望 ErrInvalidInput", err)
+	}
+}
