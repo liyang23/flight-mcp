@@ -27,7 +27,7 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 | Phase 2 聚合层 | ⏳ 第三批（`internal/mcpserver` 聚合与出参填充，**L4 golden 的前置**），第二批一落地就起 |
 | Phase 3 skill | 规格 v1.5 / PRD v1.7 已定稿；**SKILL.md 已定稿**；待 Step 2 与聚合层落地后做 **L4 golden 比对** |
 
-**基准链（唯一权威）**：PRD v1.6 → **v1.7（`c328638`）**；skill 规格 v1.4 → **v1.5（`94ac67b`）**；`SKILL.md` = `1076a5b` + `b0d1df0`（§10 补半句，产品逐字复核通过，**已定稿**）。
+**基准链（唯一权威）**：PRD v1.6 → v1.7（`c328638`）→ **v1.8（`2f23f2b`）**（§4.1 的 `channelsSkipped.reason` 枚举补第四个值 `malformed_credential`，**只补列举、未改口径**，除这一处外 v1.8 = v1.7）；skill 规格 v1.4 → **v1.5（`94ac67b`）**；`SKILL.md` = `1076a5b` + `b0d1df0` + `f3e4c44`（§0 指针 → PRD v1.7 / 规格 v1.5）+ PM 补的一行（§0 PRD 指针 → **v1.8**）。**版本号约定（新增）**：PRD 版本号**只在口径变更时 +1**；列举补齐、章节号更正、指针同步这类**不改版本号**，免得每次都牵动三处指针。
 **L4 golden 基准 = 规格 §3.1 / §3.3 / §6 / §7.1 / §8**；`SKILL.md` 是实现物、不是基准。
 
 ## 三、已裁事项（2026-12-05，全部只改措辞与补可抄的行，**无口径分叉**）
@@ -51,8 +51,8 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 | 角色 | 负责 | 当前状态 |
 |---|---|---|
 | 老四-产品 | PRD / 规格 / 用例集口径、逐字复核 | ✅ PRD v1.7（`c328638`）、规格 v1.5（`94ac67b`）已入库；⏳ 研发改完 24 行清单后**再核一次**（只读、回结论） |
-| 大姐夫-研发 | Go 实现 | 🔄 Step 2 第一批**产出已完整落在工作区**：`internal/suggest` 新增 5 个源文件 + `types.go` 补类型 + 1 个自测文件，**19 个导出符号全部到位**、`go build ./...` 通过、`l0_pending` 三处 tag 已解、**解除后全绿**；🔄 正在做**只读代码评审**（对照 PRD §5.2 阈值表 / §4.4 / §4.5 / §3.2 comparable / 确定性 / 凭证零明文），过审即提交 → ⏳ 交 `go doc -all ./internal/suggest` 导出符号清单（`internal/mcpserver` 的清单等第三批聚合层才有最终形状）；已落 `cdcbd69` / `f53e035` / `7d449b0`（更正预算不等号方向，**只改注释未改取值与历史**）/ `f3e4c44`（`SKILL.md` §0 指针 → PRD v1.7 / 规格 v1.5）；第三批聚合层的验收清单已含「`httpx` 不再产出 `ErrTimeout`、`Timeout` 唯一产出点是聚合层」 |
-| 老大-测试 | L0/L1/L2 用例、验收 | 🔄 **3 条红的 fixture 已修**（渠道级 → `apperr.ErrChannelUnavailable`、整体级 → `apperr.ErrTimeout`，**断言未动**，另补一条 `"Timeout"` 枚举 case）、**全量 `go test ./...` 无非 ok 包**（2026-12-05 20:04）；⚠️ **本轮 429 配额中断**，回信与后续待办待额度恢复（工作区 6 个测试文件仍为未跟踪、内容完好）；⏳ 登记 `TC-AC9-11【二期】`（挂 AC-1.8；条数 163→164、🔒 47 不变、追溯 110→111）；⏳ TC-AC4-11 把 `NoData` 标为例外；⏳ **TC-SUP-7 要拆分**（403→`ChallengeRequired`、429→`RateLimited`、503→`ChannelUnavailable`）；⏳ §7.1 逐行覆盖补到 **22 行**；⏳ `apperr_l1l2_pending_test.go` 缺失清单①可撤（`ErrTimeout` 收窄后它就是整体超时专属哨兵，**不需要**新符号 `ErrOverallTimeout`），②`ErrorTypeAllChannelsUnavailable` 常量仍缺，是另一条真缺口 |
+| 大姐夫-研发 | Go 实现 | 🔄 **第一批代码写完但暂不入库**：19 个导出符号已实现、build 通过、tag 已解、全绿；**只读自评查出 3 个阻断项 + 4 条应改**（见第六节），修复 worker 在跑；🔄 **第二批（渠道适配器）已并行开工**；已落 `cdcbd69` / `f53e035` / `7d449b0` / `f3e4c44` / `2e785e2`（补 `apperr.ErrorTypeAllChannelsUnavailable`）/ `a3339f2`（handoff：19 符号清单 + 评审结论 + 已裁口径 + 下一批任务）；⏳ 修完阻断项 → 回归 → 提交 → 交 `go doc -all ./internal/suggest` 清单 |
+| 老大-测试 | L0/L1/L2 用例、验收 | ✅ **3 条红的 fixture 已修**（渠道级 → `apperr.ErrChannelUnavailable`、整体级 → `apperr.ErrTimeout`，**断言未动**）、**全量 `go test -count=1 ./...` 九个包全绿**；✅ **L0 44 条独立复跑 44 PASS / 0 FAIL**；✅ 用例集 **v4.11 / 166 条 / 🔒 47 / 追溯 111-111**、指针已切；✅ TC-AC4-11 `NoData` 例外、TC-SUP-7 拆三条、§7.1 覆盖 22 行、第 25 行口径全部已落；✅ **已按纪律换会话**（handoff = `docs/handoff-test-l1l2.md`，commit `38e1fd3`）；⏳ 待办：整体超时用例等第三批、L1 等第二批、L3 等 Step 4 schema、研发交符号清单后复跑 L0 44 |
 
 ## 五、共享工作区纪律（三方都适用）
 
@@ -63,12 +63,19 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 
 ## 六、下一步（按序）
 
-1. 研发：Step 2 第一批 19 个符号落地 + 解 tag + 自跑通 → 回「已实现、tag 已解、自己跑通了」+ `internal/suggest` / `internal/mcpserver` 的 `go doc -all` 符号清单 → **PM 刷 `docs/step1-symbol-inventory.md` 并转测试侧**。
-2. 研发：改 `SKILL.md` §0 指针一行（PRD v1.7 / 规格 v1.5）。
-3. 研发：第二批渠道适配器 → **第三批 `mcpserver` 聚合层与出参填充**（L4 golden 前置，第二批一落地就起）。
-4. 测试：修 3 条 fixture + TC-AC4-11 / TC-SUP-7 两处改法 + §7.1 逐行覆盖补到 22 行；**研发说「已实现、tag 已解、自己跑通了」之后**独立复核那 29 条 L0 待跑用例，交三样：**命令原文、逐条通过/失败、四类失败分类**。
-5. 产品：研发改完 24 行清单后再核一次（只读、回结论）。
-6. PM：`docs/step1-symbol-inventory.md` 在研发每次动 `internal/suggest` / `internal/mcpserver` 后重刷；L4 golden 开跑前把基准锁死。
+1. **研发（第一批收尾）**：修完下表 3 个阻断项（+ handoff 里的 4 条应改）→ 回归 `go build ./...` + `go test -count=1 ./...` 全绿 → **一个 commit** 带 `internal/suggest/*`（显式路径 add，不带测试侧文件）→ 交 `go doc -all ./internal/suggest` 导出符号清单 → **PM 刷 `docs/step1-symbol-inventory.md` 并转测试侧**。
+2. **研发（第二批）**：渠道适配器（Step 2 去哪儿低价 + Step 3 飞猪国内，**钉死含税口径**）→ **第三批 `mcpserver` 聚合层与出参填充**（L4 golden 前置，第二批一落地就起；方案 v7 §10.1 的聚合层超时规则必须实现）。
+3. **测试**：新会话从 `docs/handoff-test-l1l2.md` 续；等研发交符号清单后作 L1 断言基准；研发提交第一批后**独立复跑 L0 44 条**；整体超时用例等第三批；**把用例集头部指针从 PRD v1.7 切到 v1.8（`2f23f2b`）**（只改那一行）。
+4. **产品**：研发改完 24 行清单后再核一次（只读、回结论）。
+5. **PM**：研发每次动 `internal/suggest` / `internal/mcpserver` 后重刷 `docs/step1-symbol-inventory.md`；L4 golden 开跑前把基准锁死；**统一提交测试侧那 8 个未跟踪 `*_test.go`**（等研发提交 `internal/suggest` 后一起提，否则主干红）。
+
+### 6.1 第一批的 3 个阻断项（研发自评，PM 已核依据成立；详见 `docs/handoff-batch2.md` §3）
+
+| # | 阻断项 | PRD 依据 | 建议修法 |
+|---|---|---|---|
+| 1 | `GenerateCandidates` 产出的候选 **100% `meetsConstraints=false`**（构造 `Option` 时从未设 `DurationKnown`，默认 false ⇒ 每个候选都撞 R-10） | §5.5 / AC-8.1 / AC-8.14 | `DurationKnown` 由**取价结果**推导，不沿用调用方 flag |
+| 2 | add_transfer 候选把 `DurationKnown` **硬编码 false** ⇒ **owner 示例①（加中转站省 500 元）永远无法 `meetsConstraints=true`** | §5.6 示例① / §5.4 | 中转时长从索引条目的 `DurationMin` 差值推出并回填 `DurationKnown` |
+| 3 | `durationKnown=false` 时**仍在算时长差并写进 `Costs`**（实测输出 `durationDeltaMin:-1440`、「总时长较基准少 1440 分钟」） | §5.5（国际线不得输出含时长代价的断言）/ AC-9.7 / 规格 SP-10 / §7.6 | `DurationKnown=false` 时不产出时长代价，`durationDeltaMin` 表达为「未知」（`*int`） |
 
 ## 七、风险与阻塞
 
