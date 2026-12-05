@@ -7,16 +7,22 @@
 
 `class` 列是**内部 kind**（诊断用），`errorType` 列是**对外值**（PRD §4.0 枚举）。两者**绝不能混** —— 内部 kind 不出现在响应的 `errorType` 字段（TC-AC4-11）。
 
-## v3 相对 v2 的改动（6 处，其余 20 行逐字不变）
+## v3 相对 v2 的改动（5 处生效 + 1 处按裁定不改，其余 20 行逐字不变）
 
 | # | 改哪 | 改成什么 | 依据 |
 |---|---|---|---|
-| 1 | 第 12 行 内部 kind | `parse` → **`http_status`** | PRD §7.1 把 404 与其余 4xx 放同一行（同一判据），内部 kind 归类应一致（老四-产品复核指出） |
+| 1 | 第 12 行 内部 kind | **保持 `parse` 不改** | 李阳裁定：404 单独成行、内部 kind `parse` 是**有意细分**；PRD §7.1 只管对外行为，不规定内部 kind（**这条覆盖老四-产品的复核建议**，见下方「与产品复核意见的差异」） |
 | 2 | 第 13 行 输入 | 「除 401/403/407/429」→ 「除 401/403/407/**404**/429」 | 李阳裁定：404 归第 12 行，第 13 行排除 404（避免 404 在两行重复） |
 | 3 | 第 20 行 对外 errorType | `NoData`（不是错误）→ **无（不进响应体）** | PRD §4.0：`NoData` **仅供内部诊断、不进响应体的 `errorType`**；§7.1 第 1109 行该行 errorType 列写「**无**」；AC-4.6 明写 `errorType` **不为** `NoData`。**内部 kind `no_data` 保留** |
 | 4 | **新增第 26 行** | 「整体超时（工具级 15 秒墙钟耗尽、未取得任何渠道结果）」 | PRD §7.1 第 1113 行（v1.7 新增的第 22 行）+ 李阳裁定的工具级两种边界。**内部 kind 另立，不复用渠道级的 `network`** |
 | 5 | 第 10 行 重试列 | 「否（等 `retryAfterSec`）」→「否（`retryAfterSec` 是给用户的等待提示，**不在工具内 sleep**）」 | PRD §7.2：限流**不重试**、不得密集重试。若实现侧照字面在工具内等 300 秒，会顶穿工具级 15 秒预算、整体退化成 `Timeout`（老四-产品提示） |
 | 6 | 第 15 / 18 行 | 加注 PRD 出处 | 第 15 行（`bstatus.code=-50`）只在 §3.7.2 判定表有锚点、§7.1 矩阵无单独行；第 18 行（响应体过大）在 PRD 无出处 —— 两行都是**实现侧兜底**，标注出来免得测试侧找不着依据 |
+
+### 与产品复核意见的一处差异（按裁定执行）
+
+老四-产品的只读复核建议「第 12 行（HTTP 404）内部 kind 由 `parse` 改成 `http_status`，与第 13 行归类一致」（理由：PRD §7.1 把 404 与其余 4xx 放同一行）。**李阳裁定：第 12 行不改** —— 404 单独成行、内部 kind `parse` 是**有意细分**，PRD §7.1 只规定对外行为、不规定内部 kind。**按裁定执行：第 12 行内部 kind 保持 `parse`。** 对外 errorType 两行都是 `ChannelUnavailable`，不受影响。
+
+（这是本清单 v3 相对「产品复核意见」的**唯一**差异；其余五处改动与产品意见一致。）
 
 ## 清单（26 行）
 
@@ -33,7 +39,7 @@
 | 9 | **风控信号与失效信号同时出现** | `risk_control`（**风控优先**） | `ChallengeRequired`（**不得**是 `CredentialExpired`） | `channelsFailed` + `channelsQueried` | 否 | true | 不由它决定 |
 | 10 | HTTP 429 | `http_status` | `RateLimited`（带 `retryAfterSec`） | `channelsFailed` + `channelsQueried` | 否（`retryAfterSec` 是给用户的等待提示，**不在工具内 sleep**） | true | 不由它决定 |
 | 11 | HTTP 5xx | `http_status` | `ChannelUnavailable` | `channelsFailed` + `channelsQueried` | 工具内退避重试 2 次 | true | 不由它决定 |
-| 12 | HTTP 404 | `http_status` | `ChannelUnavailable` | `channelsFailed` + `channelsQueried` | 否 | true | 不由它决定 |
+| 12 | HTTP 404 | `parse`（**有意细分**：404 归 `parse`、其余 4xx 归 `http_status`；PRD §7.1 只管对外行为，不规定内部 kind） | `ChannelUnavailable` | `channelsFailed` + `channelsQueried` | 否 | true | 不由它决定 |
 | 13 | HTTP 4xx（除 401/403/407/**404**/429） | `http_status` | `ChannelUnavailable` | `channelsFailed` + `channelsQueried` | 否 | true | 不由它决定 |
 | 14 | 上游 `code=-1` / `bstatus.code=1999` | `upstream` | `ChannelUnavailable`（文案细分 `signature_failed`） | `channelsFailed` + `channelsQueried` | 否 | true | 不由它决定 |
 | 15 | 上游 `bstatus.code=-50`（**实现侧兜底**，PRD §3.7.2 判定表有锚点、§7.1 矩阵无单独行） | `upstream` | `ChannelUnavailable`（文案细分 `upstream_param_error`） | `channelsFailed` + `channelsQueried` | 否 | true | 不由它决定 |
