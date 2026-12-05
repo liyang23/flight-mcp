@@ -1,0 +1,26 @@
+[project]
+name = "qunar-flight"
+version = "0.1.0"
+description = "去哪儿 + 飞猪机票查询 MCP 服务"
+requires-python = ">=3.10"
+dependencies = ["mcp[cli]>=2.0"]
+
+[project.optional-dependencies]
+# 去哪儿登录态完整列表（浏览器作为签名 oracle）
+session = ["playwright>=1.40"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+# 迁移自 resource-share 时把 src/qunar_flight/ 扁平化为 reference/python/qunar_flight/
+where = ["."]
+include = ["qunar_flight*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = [
+    "live: 需要访问真实网络的冒烟测试（默认跳过）",
+]

@@ -1,0 +1,2044 @@
+[08:30:31.056] Loading script addon.py
+[08:30:31.057] HTTP(S) proxy listening at *:8899.
+[08:30:34.708][127.0.0.1:49708] client connect
+[08:30:34.771][127.0.0.1:49708] server connect sijipiao.fliggy.com:443 (203.119.169.158:443)
+127.0.0.1:49708: GET https://sijipiao.fliggy.com/ HTTP/2.0
+     << HTTP/2.0 302 Found 0b
+[08:30:35.088][127.0.0.1:49708] client disconnect
+[08:30:35.089][127.0.0.1:49708] server disconnect sijipiao.fliggy.com:443 (203.119.169.158:443)
+[08:30:41.804][127.0.0.1:49738] client connect
+[08:30:41.876][127.0.0.1:49738] server connect www.gstatic.com:443 (120.253.253.226:443)
+[08:30:42.346][127.0.0.1:49742] client connect
+127.0.0.1:49738: GET https://www.gstatic.com/ohttp_gateway/hpke_public_keys/… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+[08:30:42.452][127.0.0.1:49742] server connect sijipiao.fliggy.com:443 (203.119.169.158:443)
+127.0.0.1:49742: GET https://sijipiao.fliggy.com/ie/flight_search_result.htm… HTTP/2.0
+     << HTTP/2.0 200 OK 19.3k
+[08:30:42.658][127.0.0.1:49744] client connect
+[08:30:42.659][127.0.0.1:49745] client connect
+[08:30:42.659][127.0.0.1:49746] client connect
+[08:30:42.659][127.0.0.1:49747] client connect
+[08:30:42.659][127.0.0.1:49748] client connect
+[08:30:42.659][127.0.0.1:49749] client connect
+[08:30:42.659][127.0.0.1:49750] client connect
+[08:30:42.660][127.0.0.1:49751] client connect
+[08:30:42.660][127.0.0.1:49752] client connect
+[08:30:42.660][127.0.0.1:49753] client connect
+[08:30:42.661][127.0.0.1:49754] client connect
+[08:30:42.687][127.0.0.1:49746] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:30:42.687][127.0.0.1:49748] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:30:42.688][127.0.0.1:49744] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:30:42.688][127.0.0.1:49745] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:30:42.688][127.0.0.1:49747] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:30:42.688][127.0.0.1:49749] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:30:42.688][127.0.0.1:49754] server connect gw.alicdn.com:443 (183.194.210.6:443)
+[08:30:42.689][127.0.0.1:49750] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:30:42.689][127.0.0.1:49751] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:30:42.694][127.0.0.1:49753] server connect o.alicdn.com:443 (112.13.108.40:443)
+[08:30:42.727][127.0.0.1:49752] server connect o.alicdn.com:443 (112.13.108.40:443)
+[08:30:42.752][127.0.0.1:49748] client disconnect
+[08:30:42.755][127.0.0.1:49748] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:30:42.760][127.0.0.1:49744] client disconnect
+[08:30:42.760][127.0.0.1:49744] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:30:42.760][127.0.0.1:49747] client disconnect
+[08:30:42.760][127.0.0.1:49745] client disconnect
+[08:30:42.762][127.0.0.1:49747] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:30:42.762][127.0.0.1:49745] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+127.0.0.1:49746: GET https://g.alicdn.com/trip/rx-flight-service/1.11.7/page… HTTP/2.0
+     << HTTP/2.0 200 OK 751b
+[08:30:42.764][127.0.0.1:49749] client disconnect
+127.0.0.1:49746: GET https://g.alicdn.com/tb/global/3.5.34/global-min.css HTTP/2.0
+     << HTTP/2.0 200 OK 5.5k
+[08:30:42.768][127.0.0.1:49749] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+127.0.0.1:49746: GET https://g.alicdn.com//trip/iflight-search/1.10.94/??mod… HTTP/2.0
+     << HTTP/2.0 200 OK 10.1k
+127.0.0.1:49746: GET https://g.alicdn.com/??tpi/pi/1.2.78/base/index-min.css… HTTP/2.0
+     << HTTP/2.0 200 OK 9.6k
+[08:30:42.777][127.0.0.1:49751] client disconnect
+[08:30:42.778][127.0.0.1:49751] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:30:42.778][127.0.0.1:49752] client disconnect
+127.0.0.1:49746: GET https://g.alicdn.com/??kissy/k/1.4.14/seed-min.js,tb/gl… HTTP/2.0
+     << HTTP/2.0 200 OK 32.1k
+[08:30:42.779][127.0.0.1:49752] server disconnect o.alicdn.com:443 (112.13.108.40:443)
+127.0.0.1:49746: GET https://g.alicdn.com/sd/sufei/0.3.112/app/common/sufei-… HTTP/2.0
+     << HTTP/2.0 200 OK 7.2k
+127.0.0.1:49746: GET https://g.alicdn.com/tpi/pi/1.2.78/??base/index-min.css… HTTP/2.0
+     << HTTP/2.0 200 OK 2.9k
+127.0.0.1:49746: GET https://g.alicdn.com//trip/iflight-search/1.10.94/widge… HTTP/2.0
+     << HTTP/2.0 200 OK 61b
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/config… HTTP/2.0
+     << HTTP/2.0 200 OK 2.6k
+127.0.0.1:49746: GET https://g.alicdn.com/??tpi/pi/1.2.83/seed-min.js,tpi/he… HTTP/2.0
+     << HTTP/2.0 200 OK 16.0k
+127.0.0.1:49746: GET https://g.alicdn.com/alilog/mlog/aplus_v2.js HTTP/2.0
+     << HTTP/2.0 200 OK 6.6k
+127.0.0.1:49754: GET https://gw.alicdn.com/tps/TB1dnmpQXXXXXXwXXXXXXXXXXXX-1… HTTP/2.0
+     << HTTP/2.0 200 OK 288b
+127.0.0.1:49753: GET https://o.alicdn.com/tpi/pc-header-footer/menu-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 6.6k
+127.0.0.1:49750: GET https://g.alicdn.com/trip/rx-flight-service/1.11.7/page… HTTP/2.0
+     << HTTP/2.0 200 OK 114k
+127.0.0.1:49750: GET https://g.alicdn.com/tpi/trip-retcode/index.js HTTP/2.0
+     << HTTP/2.0 200 OK 5.8k
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/mods/b… HTTP/2.0
+     << HTTP/2.0 200 OK 1.0k
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/mods/b… HTTP/2.0
+     << HTTP/2.0 200 OK 1.2k
+[08:30:42.895][127.0.0.1:49767] client connect
+127.0.0.1:49746: GET https://g.alicdn.com/kissy/k/1.4.14/??node-min.js,dom/b… HTTP/2.0
+     << HTTP/2.0 200 OK 31.7k
+127.0.0.1:49753: GET https://o.alicdn.com/tpi/pc-header-footer/top-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 13.4k
+127.0.0.1:49746: GET https://g.alicdn.com/kissy/k/1.4.14/??io-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 7.1k
+127.0.0.1:49753: GET https://o.alicdn.com/tpi/pc-header-footer/footer-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 7.3k
+[08:30:42.933][127.0.0.1:49769] client connect
+[08:30:42.953][127.0.0.1:49770] client connect
+[08:30:42.955][127.0.0.1:49771] client connect
+[08:30:42.955][127.0.0.1:49772] client connect
+[08:30:42.956][127.0.0.1:49773] client connect
+[08:30:42.956][127.0.0.1:49774] client connect
+[08:30:42.958][127.0.0.1:49775] client connect
+[08:30:42.960][127.0.0.1:49776] client connect
+[08:30:42.980][127.0.0.1:49777] client connect
+[08:30:42.988][127.0.0.1:49778] client connect
+127.0.0.1:49750: GET https://g.alicdn.com/alilog/??s/8.15.25/plugin/aplus_cl… HTTP/2.0
+     << HTTP/2.0 200 OK 44.2k
+[08:30:43.041][127.0.0.1:49774] server connect img.alicdn.com:443 (117.184.249.5:443)
+127.0.0.1:49754: GET https://gw.alicdn.com/imgextra/i3/O1CN01jrdhJC25uts1iRI… HTTP/2.0
+     << HTTP/2.0 200 OK 188b
+[08:30:43.043][127.0.0.1:49769] server connect img.alicdn.com:443 (117.184.249.5:443)
+127.0.0.1:49754: GET https://gw.alicdn.com/imgextra/i2/O1CN01YXxnPA27uYou8vH… HTTP/2.0
+     << HTTP/2.0 200 OK 4.6k
+[08:30:43.045][127.0.0.1:49771] server connect img.alicdn.com:443 (117.184.249.5:443)
+[08:30:43.045][127.0.0.1:49773] server connect img.alicdn.com:443 (117.184.249.5:443)
+[08:30:43.045][127.0.0.1:49776] server connect img.alicdn.com:443 (117.184.249.5:443)
+[08:30:43.045][127.0.0.1:49772] server connect img.alicdn.com:443 (117.184.249.5:443)
+[08:30:43.045][127.0.0.1:49777] server connect s.tbcdn.cn:443 (117.184.249.4:443)
+127.0.0.1:49754: GET https://gw.alicdn.com/imgextra/i1/O1CN01ZPHxYj28iTzR0F8… HTTP/2.0
+     << HTTP/2.0 200 OK 4.1k
+[08:30:43.049][127.0.0.1:49789] client connect
+127.0.0.1:49746: GET https://g.alicdn.com/mpi/mtop/1.28.28/index-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 25.9k
+127.0.0.1:49754: GET https://gw.alicdn.com/imgextra/i4/O1CN01sfA8kT1H2eAyEAz… HTTP/2.0
+     << HTTP/2.0 200 OK 4.2k
+127.0.0.1:49746: GET https://g.alicdn.com/tpi/pi/1.2.78/??autocomplete/autoc… HTTP/2.0
+     << HTTP/2.0 200 OK 5.2k
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 1.1k
+127.0.0.1:49754: GET https://gw.alicdn.com/imgextra/i1/O1CN017kmiU827qthkDTf… HTTP/2.0
+     << HTTP/2.0 200 OK 3.9k
+127.0.0.1:49754: GET https://gw.alicdn.com/imgextra/i1/O1CN01BfkKUW1FEtXHSZx… HTTP/2.0
+     << HTTP/2.0 200 OK 3.4k
+127.0.0.1:49754: GET https://gw.alicdn.com/tps/TB1zcWeQXXXXXcuXXXXXXXXXXXX-2… HTTP/2.0
+     << HTTP/2.0 200 OK 254b
+[08:30:43.073][127.0.0.1:49790] client connect
+127.0.0.1:49746: GET https://g.alicdn.com/kissy/k/1.4.14/??base-min.js,attri… HTTP/2.0
+     << HTTP/2.0 200 OK 31.2k
+[08:30:43.087][127.0.0.1:49769] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for img.alicdn.com, this may indicate that the client does not trust the proxy's certificate.
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 262b
+127.0.0.1:49754: GET https://gw.alicdn.com/tfs/TB1tthN48r0gK0jSZFnXXbRRXXa-2… HTTP/2.0
+     << HTTP/2.0 200 OK 886b
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 2.8k
+127.0.0.1:49754: GET https://gw.alicdn.com/tps/TB1cZ4.QXXXXXa1XpXXXXXXXXXX-1… HTTP/2.0
+     << HTTP/2.0 200 OK 170b
+[08:30:43.093][127.0.0.1:49775] server connect fcecore.fliggy.com:443 (203.119.169.158:443)
+127.0.0.1:49746: GET https://g.alicdn.com/tpi/pi/1.2.78/??searcher/index-min… HTTP/2.0
+     << HTTP/2.0 200 OK 40.9k
+[08:30:43.100][127.0.0.1:49769] client disconnect
+[08:30:43.100][127.0.0.1:49770] server connect api.trip.taobao.com:443 (59.82.122.61:443)
+[08:30:43.101][127.0.0.1:49789] server connect log.mmstat.com:443 (140.205.151.6:443)
+[08:30:43.102][127.0.0.1:49769] server disconnect img.alicdn.com:443 (117.184.249.5:443)
+[08:30:43.103][127.0.0.1:49776] client disconnect
+[08:30:43.103][127.0.0.1:49771] client disconnect
+[08:30:43.103][127.0.0.1:49772] client disconnect
+[08:30:43.103][127.0.0.1:49773] client disconnect
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 20.2k
+[08:30:43.105][127.0.0.1:49776] server disconnect img.alicdn.com:443 (117.184.249.5:443)
+[08:30:43.105][127.0.0.1:49771] server disconnect img.alicdn.com:443 (117.184.249.5:443)
+[08:30:43.105][127.0.0.1:49772] server disconnect img.alicdn.com:443 (117.184.249.5:443)
+[08:30:43.105][127.0.0.1:49773] server disconnect img.alicdn.com:443 (117.184.249.5:443)
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 3.8k
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 839b
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 366b
+127.0.0.1:49746: GET https://g.alicdn.com/kissy/k/1.4.14/??cookie-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 474b
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 7.1k
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 372b
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 551b
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 2.0k
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 33.1k
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??glob… HTTP/2.0
+     << HTTP/2.0 200 OK 4.3k
+127.0.0.1:49746: GET https://g.alicdn.com/kg/??offline/3.0.1/index-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 1.5k
+127.0.0.1:49746: GET https://g.alicdn.com/kg/??juicer/2.0.0/index-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 2.9k
+127.0.0.1:49746: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 2.2k
+[08:30:43.127][127.0.0.1:49792] client connect
+127.0.0.1:49777: GET https://s.tbcdn.cn/s/kissy/gallery/??juicer/1.3/index-m… HTTP/2.0
+     << HTTP/2.0 200 OK 4.4k
+[08:30:43.239][127.0.0.1:49795] client connect
+127.0.0.1:49774: GET https://img.alicdn.com/tps/TB1D5koKVXXXXa5apXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 128b
+127.0.0.1:49774: GET https://img.alicdn.com/imgextra/i1/O1CN01gjTU3l1Zm8azDq… HTTP/2.0
+     << HTTP/2.0 200 OK 7.6k
+127.0.0.1:49774: GET https://img.alicdn.com/imgextra/i2/O1CN0117AaDG1xnYaucZ… HTTP/2.0
+     << HTTP/2.0 200 OK 4.2k
+127.0.0.1:49774: GET https://img.alicdn.com/imgextra/i1/O1CN01elRJXZ1jN54vu4… HTTP/2.0
+     << HTTP/2.0 200 OK 142b
+127.0.0.1:49774: GET https://img.alicdn.com/imgextra/i2/O1CN01CVqGAy1oj8EbNc… HTTP/2.0
+     << HTTP/2.0 200 OK 396b
+127.0.0.1:49774: GET https://img.alicdn.com/imgextra/i4/O1CN01ReZ9yD1ov2WydQ… HTTP/2.0
+     << HTTP/2.0 200 OK 356b
+[08:30:43.250][127.0.0.1:49797] client connect
+127.0.0.1:49774: GET https://img.alicdn.com/imgextra/i2/O1CN01n0AFKW28poKCSy… HTTP/2.0
+     << HTTP/2.0 200 OK 308b
+127.0.0.1:49774: GET https://img.alicdn.com/tps/TB1nO.mKVXXXXX7XFXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 108b
+127.0.0.1:49774: GET https://img.alicdn.com/tps/TB1_5K4KVXXXXcjXpXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 150b
+[08:30:43.263][127.0.0.1:49792] server connect r.fliggy.com:443 (203.119.169.158:443)
+[08:30:43.264][127.0.0.1:49790] server connect h5api.m.fliggy.com:443 (203.119.213.150:443)
+[08:30:43.264][127.0.0.1:49798] client connect
+[08:30:43.267][127.0.0.1:49799] client connect
+[08:30:43.267][127.0.0.1:49800] client connect
+[08:30:43.274][127.0.0.1:49795] server connect r.fliggy.com:443 (203.119.169.158:443)
+127.0.0.1:49789: GET https://log.mmstat.com/v.gif?logtype=1&title=%E5%8C%97%… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:49774: GET https://img.alicdn.com/tps/i2/T1wju6FalbXXaHNz_X-16-16.… HTTP/2.0
+     << HTTP/2.0 200 OK 1.5k
+127.0.0.1:49774: GET https://img.alicdn.com/tps/i1/T141f6FcxbXXc_3rHg-20-100… HTTP/2.0
+     << HTTP/2.0 200 OK 404b
+[08:30:43.292][127.0.0.1:49800] server connect gm.mmstat.com:443 (223.109.195.138:443)
+[08:30:43.293][127.0.0.1:49798] server connect gm.mmstat.com:443 (223.109.195.138:443)
+[08:30:43.294][127.0.0.1:49799] server connect gm.mmstat.com:443 (223.109.195.138:443)
+[08:30:43.294][127.0.0.1:49797] server connect gm.mmstat.com:443 (223.109.195.138:443)
+127.0.0.1:49774: GET https://img.alicdn.com/tps/i1/T1Fgv9FjNXXXc_3rHg-20-100… HTTP/2.0
+     << HTTP/2.0 200 OK 618b
+127.0.0.1:49742: GET https://sijipiao.fliggy.com/ie/timeZoneQuery.do?_ksTS=1… HTTP/2.0
+     << HTTP/2.0 200 OK 56b
+127.0.0.1:49770: GET https://api.trip.taobao.com/login-api?0.373385853041538… HTTP/2.0
+     << HTTP/2.0 502 Bad Gateway 647b
+127.0.0.1:49774: GET https://img.alicdn.com/tps/i1/T1MwfeXdFsXXcLztbA-149-29… HTTP/2.0
+     << HTTP/2.0 200 OK 4.7k
+127.0.0.1:49746: GET https://g.alicdn.com/aliww/web.ww/scripts/webww.js HTTP/2.0
+     << HTTP/2.0 200 OK 10.1k
+[08:30:43.359][127.0.0.1:49805] client connect
+[08:30:43.360][127.0.0.1:49806] client connect
+127.0.0.1:49774: GET https://img.alicdn.com/tps/i3/T1upvrXbFdXXbRt4oj-57-106… HTTP/2.0
+     << HTTP/2.0 200 OK 769b
+[08:30:43.366][127.0.0.1:49798] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for gm.mmstat.com, this may indicate that the client does not trust the proxy's certificate.
+[08:30:43.370][127.0.0.1:49798] client disconnect
+[08:30:43.370][127.0.0.1:49798] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+[08:30:43.370][127.0.0.1:49805] client disconnect
+[08:30:43.371][127.0.0.1:49806] client disconnect
+[08:30:43.371][127.0.0.1:49805] error establishing server connection: client disconnected
+127.0.0.1:49805: CONNECT gm.mmstat.com:443
+              << 502 Bad Gateway 192b
+[08:30:43.371][127.0.0.1:49806] error establishing server connection: client disconnected
+127.0.0.1:49806: CONNECT gm.mmstat.com:443
+              << 502 Bad Gateway 192b
+127.0.0.1:49746: GET https://g.alicdn.com/aliww/web.ww.im/0.2.1/scripts/adap… HTTP/2.0
+     << HTTP/2.0 200 OK 756b
+[08:30:43.378][127.0.0.1:49799] client disconnect
+[08:30:43.379][127.0.0.1:49797] client disconnect
+[08:30:43.379][127.0.0.1:49799] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+[08:30:43.379][127.0.0.1:49797] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+127.0.0.1:49800: GET https://gm.mmstat.com/tbtrip.18.2.1?gmkey=&gokey=uidapl… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:49800: GET https://gm.mmstat.com/tbtrip.18.2.5?gmkey=&gokey=uidapl… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:49800: GET https://gm.mmstat.com/tbtrip.18.1.1?gmkey=&gokey=startE… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:49775: GET https://fcecore.fliggy.com/mget?rids=880713&callback=js… HTTP/2.0
+     << HTTP/2.0 200 OK 646b
+127.0.0.1:49800: GET https://gm.mmstat.com/wwgw.light.pv?cache=1847139&wwnic… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:49800: GET https://gm.mmstat.com/wwgw.1.38?cache=6919026&wwnick=cn… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:49800: GET https://gm.mmstat.com/fliggy-pc.iflight-search.child-an… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:49790: GET https://h5api.m.fliggy.com/h5/mtop.alitrip.ffatouch.mem… HTTP/2.0
+     << HTTP/2.0 200 OK 167b
+[08:30:43.407][127.0.0.1:49792] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for r.fliggy.com, this may indicate that the client does not trust the proxy's certificate.
+[08:30:43.409][127.0.0.1:49792] client disconnect
+[08:30:43.410][127.0.0.1:49792] server disconnect r.fliggy.com:443 (203.119.169.158:443)
+127.0.0.1:49774: GET https://img.alicdn.com/imgextra/i2/O1CN01ftzg1H1ZGXJ6Iw… HTTP/2.0
+     << HTTP/2.0 200 OK 306b
+127.0.0.1:49774: GET https://img.alicdn.com/imgextra/i3/O1CN01V1elel1wE027ju… HTTP/2.0
+     << HTTP/2.0 200 OK 23.9k
+[08:30:43.427][127.0.0.1:49807] client connect
+127.0.0.1:49754: GET https://gw.alicdn.com/imgextra/i4/O1CN01Cv2TV920gB5aVMM… HTTP/2.0
+     << HTTP/2.0 200 OK 17.6k
+127.0.0.1:49754: GET https://gw.alicdn.com/imgextra/i4/O1CN01BdPeo51nP9MKCw2… HTTP/2.0
+     << HTTP/2.0 200 OK 9.7k
+127.0.0.1:49754: GET https://gw.alicdn.com/imgextra/i1/O1CN01odf21S1kTK8LTty… HTTP/2.0
+     << HTTP/2.0 200 OK 3.8k
+127.0.0.1:49754: GET https://gw.alicdn.com/tfs/TB1.hdTrG61gK0jSZFlXXXDKFXa-6… HTTP/2.0
+     << HTTP/2.0 200 OK 1.5k
+127.0.0.1:49754: GET https://gw.alicdn.com/imgextra/i2/O1CN01NVxlKO1Gvm3YFcm… HTTP/2.0
+     << HTTP/2.0 200 OK 7.2k
+127.0.0.1:49754: GET https://gw.alicdn.com/imgextra/i2/O1CN015b5zFW24JVl1e9z… HTTP/2.0
+     << HTTP/2.0 200 OK 5.2k
+127.0.0.1:49754: GET https://gw.alicdn.com/imgextra/i4/O1CN01cqPfNB1WljDgkaX… HTTP/2.0
+     << HTTP/2.0 200 OK 9.8k
+127.0.0.1:49790: GET https://h5api.m.fliggy.com/h5/mtop.alitrip.ffatouch.mem… HTTP/2.0
+     << HTTP/2.0 200 OK 167b
+127.0.0.1:49754: GET https://gw.alicdn.com/imgextra/i4/O1CN014pBwCy1S3yvLsZb… HTTP/2.0
+     << HTTP/2.0 200 OK 4.7k
+127.0.0.1:49754: GET https://gw.alicdn.com/imgextra/i1/O1CN01SYYSFk1oEtuxHRC… HTTP/2.0
+     << HTTP/2.0 200 OK 4.7k
+127.0.0.1:49754: GET https://gw.alicdn.com/tfs/TB17Ss8ASBYBeNjy0FeXXbnmFXa-2… HTTP/2.0
+     << HTTP/2.0 200 OK 518b
+127.0.0.1:49742: GET https://sijipiao.fliggy.com/sop/alert/listing?_ksTS=179… HTTP/2.0
+     << HTTP/2.0 200 OK 2.9k
+127.0.0.1:49795: GET https://r.fliggy.com/recommend/inter/nearby?_ksTS=17964… HTTP/2.0
+     << HTTP/2.0 200 OK 189b
+127.0.0.1:49795: GET https://r.fliggy.com/recommend/inter/nearby?_ksTS=17964… HTTP/2.0
+     << HTTP/2.0 200 OK 188b
+127.0.0.1:49790: GET https://h5api.m.fliggy.com/h5/mtop.alitrip.ffatouch.mem… HTTP/2.0
+     << HTTP/2.0 200 OK 165b
+127.0.0.1:49790: GET https://h5api.m.fliggy.com/h5/mtop.alitrip.ffatouch.mem… HTTP/2.0
+     << HTTP/2.0 200 OK 323b
+[08:30:43.961][127.0.0.1:49767] server connect traveldetail.feizhu.com:443 (36.151.63.19:443)
+127.0.0.1:49767: GET https://traveldetail.feizhu.com/config/lazymap.json?_fl… HTTP/2.0
+     << HTTP/2.0 200 OK 594b
+127.0.0.1:49789: GET https://log.mmstat.com/eg.js?t=%3CREDACTED%3E HTTP/2.0
+     << HTTP/2.0 200 OK 91b
+127.0.0.1:49746: GET https://g.alicdn.com/tpi/tripbar/0.5.91/seed-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 1.2k
+127.0.0.1:49746: GET https://g.alicdn.com/tpi/tripbar/0.5.91/??main/expand-t… HTTP/2.0
+     << HTTP/2.0 200 OK 15.6k
+127.0.0.1:49746: GET https://g.alicdn.com/tpi/tripbar/0.5.91/??main/mallbar-… HTTP/2.0
+     << HTTP/2.0 200 OK 25.2k
+127.0.0.1:49746: GET https://g.alicdn.com/kissy/k/1.4.14/??swf-min.js?t=1.js HTTP/2.0
+     << HTTP/2.0 200 OK 2.3k
+[08:30:45.468][127.0.0.1:49814] client connect
+[08:30:45.473][127.0.0.1:49815] client connect
+[08:30:45.493][127.0.0.1:49815] server connect tce.alicdn.com:443 (117.184.249.4:443)
+[08:30:45.523][127.0.0.1:49814] server connect ffa.fliggy.com:443 (203.119.169.44:443)
+127.0.0.1:49815: GET https://tce.alicdn.com/api/data.htm?callback=__mallbarG… HTTP/2.0
+     << HTTP/2.0 200 OK 877b
+[08:30:45.572][127.0.0.1:49818] client connect
+[08:30:45.572][127.0.0.1:49819] client connect
+[08:30:45.572][127.0.0.1:49820] client connect
+[08:30:45.580][127.0.0.1:49821] client connect
+127.0.0.1:49774: GET https://img.alicdn.com/tps/TB1sug.LVXXXXXOapXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 4.3k
+127.0.0.1:49774: GET https://img.alicdn.com/tps/i1/TB1aUI8FFXXXXatXXXX5dqQ4X… HTTP/2.0
+     << HTTP/2.0 200 OK 5.9k
+127.0.0.1:49774: GET https://img.alicdn.com/tps/i3/TB1Do93GVXXXXb0XpXX7WcCNV… HTTP/2.0
+     << HTTP/2.0 200 OK 6.7k
+[08:30:45.600][127.0.0.1:49821] server connect at.alicdn.com:443 (117.184.249.4:443)
+[08:30:45.618][127.0.0.1:49820] server connect ffa.fliggy.com:443 (203.119.169.44:443)
+[08:30:45.618][127.0.0.1:49819] server connect ffa.fliggy.com:443 (203.119.169.44:443)
+[08:30:45.622][127.0.0.1:49818] server connect ffa.fliggy.com:443 (203.119.169.44:443)
+127.0.0.1:49821: GET https://at.alicdn.com/t/font_yr6gpnb0q0p8ehfr.woff HTTP/2.0
+     << HTTP/2.0 200 OK 4.5k
+127.0.0.1:49814: GET https://ffa.fliggy.com/userInfo.htm?_ksTS=1796430645571… HTTP/2.0
+     << HTTP/2.0 200 OK 185b
+127.0.0.1:49814: GET https://ffa.fliggy.com/userInfo.htm?_ksTS=1796430645571… HTTP/2.0
+     << HTTP/2.0 200 OK 185b
+127.0.0.1:49814: GET https://ffa.fliggy.com/userInfo.htm?_ksTS=1796430645571… HTTP/2.0
+     << HTTP/2.0 200 OK 185b
+[08:30:45.715][127.0.0.1:49826] client connect
+127.0.0.1:49814: GET https://ffa.fliggy.com/userInfo.htm?_ksTS=1796430645466… HTTP/2.0
+     << HTTP/2.0 200 OK 185b
+[08:30:45.740][127.0.0.1:49820] client disconnect
+[08:30:45.740][127.0.0.1:49820] server disconnect ffa.fliggy.com:443 (203.119.169.44:443)
+127.0.0.1:49746: GET https://g.alicdn.com/tpi/tripbar/0.5.91/??mods/hongbao/… HTTP/2.0
+     << HTTP/2.0 200 OK 4.0k
+[08:30:45.745][127.0.0.1:49826] server connect wwc.alicdn.com:443 (117.184.249.4:443)
+127.0.0.1:49746: GET https://g.alicdn.com/tpi/tripbar/0.5.91/??mods/hongbao/… HTTP/2.0
+     << HTTP/2.0 200 OK 2.5k
+[08:30:45.764][127.0.0.1:49819] client disconnect
+[08:30:45.765][127.0.0.1:49819] server disconnect ffa.fliggy.com:443 (203.119.169.44:443)
+[08:30:45.834][127.0.0.1:49818] client disconnect
+[08:30:45.834][127.0.0.1:49818] server disconnect ffa.fliggy.com:443 (203.119.169.44:443)
+127.0.0.1:49800: GET https://gm.mmstat.com/tbtrip.4417.1?cache=[.*]4324854 HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:49826: GET https://wwc.alicdn.com/avatar/getAvatar.do?userId=52918… HTTP/2.0
+     << HTTP/2.0 200 OK 14.6k
+127.0.0.1:49742: GET https://sijipiao.fliggy.com/ie/flight_search_result_pol… HTTP/2.0
+     << HTTP/2.0 200 OK 14.4k
+127.0.0.1:49774: GET https://img.alicdn.com/tps/i3/T1oNSVXc4dXXXXXXXX-50-50.… HTTP/2.0
+     << HTTP/2.0 200 OK 566b
+127.0.0.1:49774: GET https://img.alicdn.com/tps/TB1CvldKpXXXXcLXpXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 328b
+127.0.0.1:49774: GET https://img.alicdn.com/tps/TB17vrIPpXXXXahXXXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 604b
+127.0.0.1:49774: GET https://img.alicdn.com/imgextra/i4/O1CN01peQULP20GWvN1E… HTTP/2.0
+     << HTTP/2.0 200 OK 366b
+127.0.0.1:49774: GET https://img.alicdn.com/tfs/TB1qKPIprj1gK0jSZFOXXc7GpXa-… HTTP/2.0
+     << HTTP/2.0 200 OK 588b
+127.0.0.1:49774: GET https://img.alicdn.com/imgextra/i1/O1CN01MGbYZy28Qcfur2… HTTP/2.0
+     << HTTP/2.0 200 OK 666b
+127.0.0.1:49754: GET https://gw.alicdn.com/tfs/TB1KP4DFNv1gK0jSZFFXXb0sXXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 1.4k
+127.0.0.1:49754: GET https://gw.alicdn.com/tfs/TB1kLBwFGL7gK0jSZFBXXXZZpXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 1.2k
+127.0.0.1:49754: GET https://gw.alicdn.com/imgextra/i1/O1CN01IQMEeG1riAQCsdP… HTTP/2.0
+     << HTTP/2.0 200 OK 648b
+127.0.0.1:49754: GET https://gw.alicdn.com/tfs/TB1xARyFLb2gK0jSZK9XXaEgFXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 994b
+127.0.0.1:49754: GET https://gw.alicdn.com/tfs/TB15EXDFHY1gK0jSZTEXXXDQVXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 1.2k
+127.0.0.1:49754: GET https://gw.alicdn.com/tps/TB1m3p4QXXXXXa2XFXXXXXXXXXX-7… HTTP/2.0
+     << HTTP/2.0 200 OK 104b
+127.0.0.1:49754: GET https://gw.alicdn.com/tfs/TB12fJAFHr1gK0jSZR0XXbP8XXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 1.0k
+127.0.0.1:49754: GET https://gw.alicdn.com/tfs/TB1FkRyFLb2gK0jSZK9XXaEgFXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 986b
+[08:30:46.503][127.0.0.1:49835] client connect
+[08:30:46.505][127.0.0.1:49836] client connect
+[08:30:46.505][127.0.0.1:49837] client connect
+[08:30:46.505][127.0.0.1:49838] client connect
+127.0.0.1:49774: GET https://img.alicdn.com/tps/i1/T1e5C5Ff4dXXaY1rfd-32-32.… HTTP/2.0
+     << HTTP/2.0 200 OK 1.7k
+127.0.0.1:49754: GET https://gw.alicdn.com/imgextra/i1/O1CN01slrMA71vpGs90Sp… HTTP/2.0
+     << HTTP/2.0 200 OK 16.6k
+127.0.0.1:49753: GET https://o.alicdn.com/baxia/baxia-entry-gray/index.js HTTP/2.0
+     << HTTP/2.0 200 OK 9.3k
+127.0.0.1:49750: GET https://g.alicdn.com/AWSC/AWSC/awsc.js HTTP/2.0
+     << HTTP/2.0 200 OK 5.0k
+127.0.0.1:49750: GET https://g.alicdn.com/sd/baxia/2.5.38/baxiaCommon.js HTTP/2.0
+     << HTTP/2.0 200 OK 14.3k
+[08:30:46.562][127.0.0.1:49837] server connect retcode.taobao.com:443 (59.82.121.163:443)
+[08:30:46.562][127.0.0.1:49836] server connect retcode.taobao.com:443 (59.82.121.163:443)
+127.0.0.1:49746: GET https://g.alicdn.com/AWSC/et/1.83.41/et_f.js HTTP/2.0
+     << HTTP/2.0 200 OK 109k
+[08:30:46.578][127.0.0.1:49838] server connect resource.fliggy.com:443 (203.119.145.40:443)
+[08:30:46.578][127.0.0.1:49835] server connect login.taobao.com:443 (59.82.29.204:443)
+[08:30:46.617][127.0.0.1:49836] client disconnect
+[08:30:46.618][127.0.0.1:49836] server disconnect retcode.taobao.com:443 (59.82.121.163:443)
+127.0.0.1:49837: GET https://retcode.taobao.com/r.png?uid=54c3c6fe-29bc-4bff… HTTP/2.0
+     << HTTP/2.0 200 OK 183b
+127.0.0.1:49837: GET https://retcode.taobao.com/r.png?uid=54c3c6fe-29bc-4bff… HTTP/2.0
+     << HTTP/2.0 200 OK 183b
+127.0.0.1:49835: GET https://login.taobao.com/favicon.ico HTTP/2.0
+     << HTTP/2.0 302 Found 337b
+[08:30:46.774][127.0.0.1:49843] client connect
+[08:30:46.852][127.0.0.1:49843] server connect err.taobao.com:443 (112.48.172.132:443)
+127.0.0.1:49838: GET https://resource.fliggy.com/getResource?spm=7310117&cal… HTTP/2.0
+     << HTTP/2.0 200 OK 115b
+127.0.0.1:49843: GET https://err.taobao.com/error1.html HTTP/2.0
+     << HTTP/2.0 302 Found 242b
+[08:30:46.969][127.0.0.1:49845] client connect
+[08:30:47.008][127.0.0.1:49845] server connect error.taobao.com:443 (112.48.172.131:443)
+127.0.0.1:49845: GET https://error.taobao.com/app/tbhome/common/error.html HTTP/2.0
+     << HTTP/2.0 302 Found 242b
+127.0.0.1:49845: GET https://error.taobao.com/tbpc/error.html HTTP/2.0
+     << HTTP/2.0 200 OK 1.1k
+127.0.0.1:49742: GET https://sijipiao.fliggy.com/ie/flight_search_result_pol… HTTP/2.0
+     << HTTP/2.0 200 OK 17.4k
+127.0.0.1:49774: GET https://img.alicdn.com/tps/TB1JU2aLpXXXXaOXXXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 516b
+127.0.0.1:49774: GET https://img.alicdn.com/tfs/TB1BUjgpbr1gK0jSZR0XXbP8XXa-… HTTP/2.0
+     << HTTP/2.0 200 OK 856b
+[08:30:52.987][127.0.0.1:49859] client connect
+[08:30:53.735][127.0.0.1:49861] client connect
+[08:30:56.221][127.0.0.1:49875] client connect
+127.0.0.1:49742: GET https://sijipiao.fliggy.com/ie/flight_search_result_pol… HTTP/2.0
+ << stream reset by client (CANCEL)
+[08:30:58.034][127.0.0.1:49887] client connect
+[08:30:58.074][127.0.0.1:49742] client disconnect
+[08:30:58.074][127.0.0.1:49742] server disconnect sijipiao.fliggy.com:443 (203.119.169.158:443)
+[08:30:58.075][127.0.0.1:49815] client disconnect
+[08:30:58.076][127.0.0.1:49815] server disconnect tce.alicdn.com:443 (117.184.249.4:443)
+[08:30:58.076][127.0.0.1:49750] client disconnect
+[08:30:58.076][127.0.0.1:49754] client disconnect
+[08:30:58.076][127.0.0.1:49753] client disconnect
+[08:30:58.076][127.0.0.1:49746] client disconnect
+[08:30:58.076][127.0.0.1:49750] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:30:58.077][127.0.0.1:49754] server disconnect gw.alicdn.com:443 (183.194.210.6:443)
+[08:30:58.077][127.0.0.1:49753] server disconnect o.alicdn.com:443 (112.13.108.40:443)
+[08:30:58.077][127.0.0.1:49746] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:30:58.077][127.0.0.1:49777] client disconnect
+[08:30:58.077][127.0.0.1:49774] client disconnect
+[08:30:58.077][127.0.0.1:49770] client disconnect
+[08:30:58.077][127.0.0.1:49789] client disconnect
+[08:30:58.077][127.0.0.1:49767] client disconnect
+[08:30:58.077][127.0.0.1:49790] client disconnect
+[08:30:58.077][127.0.0.1:49775] client disconnect
+[08:30:58.078][127.0.0.1:49777] server disconnect s.tbcdn.cn:443 (117.184.249.4:443)
+[08:30:58.078][127.0.0.1:49774] server disconnect img.alicdn.com:443 (117.184.249.5:443)
+[08:30:58.078][127.0.0.1:49770] server disconnect api.trip.taobao.com:443 (59.82.122.61:443)
+[08:30:58.078][127.0.0.1:49789] server disconnect log.mmstat.com:443 (140.205.151.6:443)
+[08:30:58.078][127.0.0.1:49767] server disconnect traveldetail.feizhu.com:443 (36.151.63.19:443)
+[08:30:58.078][127.0.0.1:49790] server disconnect h5api.m.fliggy.com:443 (203.119.213.150:443)
+[08:30:58.079][127.0.0.1:49775] server disconnect fcecore.fliggy.com:443 (203.119.169.158:443)
+[08:30:58.079][127.0.0.1:49800] client disconnect
+[08:30:58.079][127.0.0.1:49795] client disconnect
+[08:30:58.079][127.0.0.1:49826] client disconnect
+[08:30:58.079][127.0.0.1:49821] client disconnect
+[08:30:58.079][127.0.0.1:49814] client disconnect
+[08:30:58.079][127.0.0.1:49835] client disconnect
+[08:30:58.079][127.0.0.1:49838] client disconnect
+[08:30:58.079][127.0.0.1:49837] client disconnect
+[08:30:58.079][127.0.0.1:49843] client disconnect
+[08:30:58.079][127.0.0.1:49845] client disconnect
+[08:30:58.080][127.0.0.1:49800] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+[08:30:58.080][127.0.0.1:49795] server disconnect r.fliggy.com:443 (203.119.169.158:443)
+[08:30:58.080][127.0.0.1:49826] server disconnect wwc.alicdn.com:443 (117.184.249.4:443)
+[08:30:58.080][127.0.0.1:49821] server disconnect at.alicdn.com:443 (117.184.249.4:443)
+[08:30:58.080][127.0.0.1:49814] server disconnect ffa.fliggy.com:443 (203.119.169.44:443)
+[08:30:58.080][127.0.0.1:49835] server disconnect login.taobao.com:443 (59.82.29.204:443)
+[08:30:58.081][127.0.0.1:49838] server disconnect resource.fliggy.com:443 (203.119.145.40:443)
+[08:30:58.081][127.0.0.1:49837] server disconnect retcode.taobao.com:443 (59.82.121.163:443)
+[08:30:58.081][127.0.0.1:49843] server disconnect err.taobao.com:443 (112.48.172.132:443)
+[08:30:58.081][127.0.0.1:49845] server disconnect error.taobao.com:443 (112.48.172.131:443)
+[08:30:58.081][127.0.0.1:49778] client disconnect
+[08:30:58.081][127.0.0.1:49807] client disconnect
+[08:30:58.081][127.0.0.1:49859] client disconnect
+[08:30:58.081][127.0.0.1:49861] client disconnect
+[08:30:58.081][127.0.0.1:49875] client disconnect
+[08:30:58.081][127.0.0.1:49887] client disconnect
+[08:30:58.082][127.0.0.1:49778] error establishing server connection: client disconnected
+127.0.0.1:49778: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:30:58.083][127.0.0.1:49807] error establishing server connection: client disconnected
+127.0.0.1:49807: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:30:58.083][127.0.0.1:49859] error establishing server connection: client disconnected
+127.0.0.1:49859: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:30:58.083][127.0.0.1:49861] error establishing server connection: client disconnected
+127.0.0.1:49861: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:30:58.084][127.0.0.1:49875] error establishing server connection: client disconnected
+127.0.0.1:49875: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:30:58.084][127.0.0.1:49887] error establishing server connection: client disconnected
+127.0.0.1:49887: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:30:58.086][127.0.0.1:49738] client disconnect
+[08:30:58.086][127.0.0.1:49738] server disconnect www.gstatic.com:443 (120.253.253.226:443)
+[08:34:55.434][127.0.0.1:50724] client connect
+[08:34:55.490][127.0.0.1:50724] server connect www.gstatic.com:443 (223.106.89.226:443)
+[08:34:55.862][127.0.0.1:50730] client connect
+[08:34:55.954][127.0.0.1:50730] server connect sijipiao.fliggy.com:443 (203.119.169.44:443)
+127.0.0.1:50724: GET https://www.gstatic.com/ohttp_gateway/hpke_public_keys/… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:50730: GET https://sijipiao.fliggy.com/ie/flight_search_result.htm… HTTP/2.0
+     << HTTP/2.0 200 OK 19.3k
+[08:34:56.418][127.0.0.1:50733] client connect
+[08:34:56.423][127.0.0.1:50734] client connect
+[08:34:56.424][127.0.0.1:50735] client connect
+[08:34:56.424][127.0.0.1:50736] client connect
+[08:34:56.425][127.0.0.1:50737] client connect
+[08:34:56.426][127.0.0.1:50738] client connect
+[08:34:56.426][127.0.0.1:50739] client connect
+[08:34:56.426][127.0.0.1:50740] client connect
+[08:34:56.427][127.0.0.1:50741] client connect
+[08:34:56.427][127.0.0.1:50742] client connect
+[08:34:56.428][127.0.0.1:50743] client connect
+[08:34:56.498][127.0.0.1:50735] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:34:56.499][127.0.0.1:50738] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:34:56.506][127.0.0.1:50734] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:34:56.510][127.0.0.1:50739] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:34:56.512][127.0.0.1:50737] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:34:56.512][127.0.0.1:50740] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:34:56.513][127.0.0.1:50736] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:34:56.514][127.0.0.1:50743] server connect gw.alicdn.com:443 (183.194.210.6:443)
+[08:34:56.516][127.0.0.1:50733] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:34:56.565][127.0.0.1:50742] server connect o.alicdn.com:443 (120.226.18.250:443)
+[08:34:56.567][127.0.0.1:50738] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for g.alicdn.com, this may indicate that the client does not trust the proxy's certificate.
+[08:34:56.573][127.0.0.1:50741] server connect o.alicdn.com:443 (120.226.18.250:443)
+[08:34:56.611][127.0.0.1:50738] client disconnect
+[08:34:56.637][127.0.0.1:50738] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:34:56.707][127.0.0.1:50740] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for g.alicdn.com, this may indicate that the client does not trust the proxy's certificate.
+[08:34:56.708][127.0.0.1:50734] client disconnect
+[08:34:56.711][127.0.0.1:50734] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:34:56.724][127.0.0.1:50737] client disconnect
+[08:34:56.724][127.0.0.1:50736] client disconnect
+[08:34:56.724][127.0.0.1:50733] client disconnect
+[08:34:56.725][127.0.0.1:50740] client disconnect
+[08:34:56.738][127.0.0.1:50737] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:34:56.738][127.0.0.1:50736] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:34:56.738][127.0.0.1:50733] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:34:56.739][127.0.0.1:50740] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:34:56.753][127.0.0.1:50741] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for o.alicdn.com, this may indicate that the client does not trust the proxy's certificate.
+127.0.0.1:50739: GET https://g.alicdn.com/tpi/trip-retcode/index.js HTTP/2.0
+     << HTTP/2.0 200 OK 5.8k
+[08:34:56.812][127.0.0.1:50741] client disconnect
+[08:34:56.816][127.0.0.1:50741] server disconnect o.alicdn.com:443 (120.226.18.250:443)
+127.0.0.1:50743: GET https://gw.alicdn.com/tps/TB1dnmpQXXXXXXwXXXXXXXXXXXX-1… HTTP/2.0
+     << HTTP/2.0 200 OK 288b
+127.0.0.1:50739: GET https://g.alicdn.com/trip/rx-flight-service/1.11.7/page… HTTP/2.0
+     << HTTP/2.0 200 OK 114k
+127.0.0.1:50735: GET https://g.alicdn.com/trip/rx-flight-service/1.11.7/page… HTTP/2.0
+     << HTTP/2.0 200 OK 751b
+127.0.0.1:50735: GET https://g.alicdn.com/tpi/pi/1.2.78/??base/index-min.css… HTTP/2.0
+     << HTTP/2.0 200 OK 2.9k
+127.0.0.1:50735: GET https://g.alicdn.com/??tpi/pi/1.2.78/base/index-min.css… HTTP/2.0
+     << HTTP/2.0 200 OK 9.6k
+127.0.0.1:50735: GET https://g.alicdn.com/tb/global/3.5.34/global-min.css HTTP/2.0
+     << HTTP/2.0 200 OK 5.5k
+127.0.0.1:50735: GET https://g.alicdn.com//trip/iflight-search/1.10.94/??mod… HTTP/2.0
+     << HTTP/2.0 200 OK 10.1k
+127.0.0.1:50735: GET https://g.alicdn.com//trip/iflight-search/1.10.94/widge… HTTP/2.0
+     << HTTP/2.0 200 OK 61b
+127.0.0.1:50735: GET https://g.alicdn.com/??kissy/k/1.4.14/seed-min.js,tb/gl… HTTP/2.0
+     << HTTP/2.0 200 OK 32.1k
+127.0.0.1:50735: GET https://g.alicdn.com/alilog/mlog/aplus_v2.js HTTP/2.0
+     << HTTP/2.0 200 OK 6.6k
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/mods/b… HTTP/2.0
+     << HTTP/2.0 200 OK 1.0k
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/mods/b… HTTP/2.0
+     << HTTP/2.0 200 OK 1.2k
+127.0.0.1:50735: GET https://g.alicdn.com/??tpi/pi/1.2.83/seed-min.js,tpi/he… HTTP/2.0
+     << HTTP/2.0 200 OK 16.0k
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/config… HTTP/2.0
+     << HTTP/2.0 200 OK 2.6k
+127.0.0.1:50735: GET https://g.alicdn.com/sd/sufei/0.3.112/app/common/sufei-… HTTP/2.0
+     << HTTP/2.0 200 OK 7.2k
+127.0.0.1:50742: GET https://o.alicdn.com/tpi/pc-header-footer/menu-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 6.6k
+[08:34:56.946][127.0.0.1:50755] client connect
+127.0.0.1:50735: GET https://g.alicdn.com/kissy/k/1.4.14/??node-min.js,dom/b… HTTP/2.0
+     << HTTP/2.0 200 OK 31.7k
+127.0.0.1:50735: GET https://g.alicdn.com/kissy/k/1.4.14/??io-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 7.1k
+127.0.0.1:50742: GET https://o.alicdn.com/tpi/pc-header-footer/top-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 13.3k
+127.0.0.1:50739: GET https://g.alicdn.com/alilog/??s/8.15.25/plugin/aplus_cl… HTTP/2.0
+     << HTTP/2.0 200 OK 44.2k
+127.0.0.1:50742: GET https://o.alicdn.com/tpi/pc-header-footer/footer-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 7.4k
+[08:34:56.989][127.0.0.1:50757] client connect
+127.0.0.1:50735: GET https://g.alicdn.com/mpi/mtop/1.28.28/index-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 25.9k
+127.0.0.1:50743: GET https://gw.alicdn.com/imgextra/i3/O1CN01jrdhJC25uts1iRI… HTTP/2.0
+     << HTTP/2.0 200 OK 188b
+[08:34:57.012][127.0.0.1:50755] server connect traveldetail.feizhu.com:443 (111.32.209.169:443)
+[08:34:57.013][127.0.0.1:50759] client connect
+[08:34:57.013][127.0.0.1:50760] client connect
+[08:34:57.018][127.0.0.1:50757] server connect img.alicdn.com:443 (117.184.249.4:443)
+[08:34:57.029][127.0.0.1:50762] client connect
+[08:34:57.030][127.0.0.1:50763] client connect
+[08:34:57.033][127.0.0.1:50760] server connect img.alicdn.com:443 (117.184.249.4:443)
+[08:34:57.065][127.0.0.1:50766] client connect
+[08:34:57.071][127.0.0.1:50762] client disconnect
+[08:34:57.071][127.0.0.1:50763] client disconnect
+[08:34:57.075][127.0.0.1:50760] client disconnect
+[08:34:57.075][127.0.0.1:50762] error establishing server connection: client disconnected
+127.0.0.1:50762: CONNECT img.alicdn.com:443
+              << 502 Bad Gateway 193b
+[08:34:57.078][127.0.0.1:50763] error establishing server connection: client disconnected
+127.0.0.1:50763: CONNECT img.alicdn.com:443
+              << 502 Bad Gateway 193b
+[08:34:57.081][127.0.0.1:50760] server disconnect img.alicdn.com:443 (117.184.249.4:443)
+[08:34:57.084][127.0.0.1:50759] server connect api.trip.taobao.com:443 (59.82.121.179:443)
+[08:34:57.084][127.0.0.1:50769] client connect
+127.0.0.1:50743: GET https://gw.alicdn.com/tps/TB1cZ4.QXXXXXa1XpXXXXXXXXXX-1… HTTP/2.0
+     << HTTP/2.0 200 OK 170b
+127.0.0.1:50743: GET https://gw.alicdn.com/imgextra/i1/O1CN01BfkKUW1FEtXHSZx… HTTP/2.0
+     << HTTP/2.0 200 OK 3.4k
+127.0.0.1:50743: GET https://gw.alicdn.com/tfs/TB1tthN48r0gK0jSZFnXXbRRXXa-2… HTTP/2.0
+     << HTTP/2.0 200 OK 886b
+[08:34:57.094][127.0.0.1:50771] client connect
+[08:34:57.094][127.0.0.1:50772] client connect
+[08:34:57.095][127.0.0.1:50773] client connect
+127.0.0.1:50743: GET https://gw.alicdn.com/imgextra/i1/O1CN01ZPHxYj28iTzR0F8… HTTP/2.0
+     << HTTP/2.0 200 OK 4.1k
+127.0.0.1:50757: GET https://img.alicdn.com/tps/TB1D5koKVXXXXa5apXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 128b
+127.0.0.1:50757: GET https://img.alicdn.com/imgextra/i1/O1CN01gjTU3l1Zm8azDq… HTTP/2.0
+     << HTTP/2.0 200 OK 7.6k
+127.0.0.1:50743: GET https://gw.alicdn.com/tps/TB1zcWeQXXXXXcuXXXXXXXXXXXX-2… HTTP/2.0
+     << HTTP/2.0 200 OK 254b
+127.0.0.1:50757: GET https://img.alicdn.com/imgextra/i2/O1CN0117AaDG1xnYaucZ… HTTP/2.0
+     << HTTP/2.0 200 OK 4.2k
+127.0.0.1:50743: GET https://gw.alicdn.com/imgextra/i2/O1CN01YXxnPA27uYou8vH… HTTP/2.0
+     << HTTP/2.0 200 OK 4.6k
+127.0.0.1:50743: GET https://gw.alicdn.com/imgextra/i4/O1CN01sfA8kT1H2eAyEAz… HTTP/2.0
+     << HTTP/2.0 200 OK 4.2k
+127.0.0.1:50757: GET https://img.alicdn.com/imgextra/i2/O1CN01CVqGAy1oj8EbNc… HTTP/2.0
+     << HTTP/2.0 200 OK 396b
+127.0.0.1:50755: GET https://traveldetail.feizhu.com/config/lazymap.json?_fl… HTTP/2.0
+     << HTTP/2.0 200 OK 594b
+127.0.0.1:50743: GET https://gw.alicdn.com/imgextra/i1/O1CN017kmiU827qthkDTf… HTTP/2.0
+     << HTTP/2.0 200 OK 3.9k
+127.0.0.1:50735: GET https://g.alicdn.com/tpi/pi/1.2.78/??autocomplete/autoc… HTTP/2.0
+     << HTTP/2.0 200 OK 5.2k
+127.0.0.1:50757: GET https://img.alicdn.com/imgextra/i1/O1CN01elRJXZ1jN54vu4… HTTP/2.0
+     << HTTP/2.0 200 OK 142b
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 1.1k
+127.0.0.1:50757: GET https://img.alicdn.com/imgextra/i4/O1CN01ReZ9yD1ov2WydQ… HTTP/2.0
+     << HTTP/2.0 200 OK 356b
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 2.8k
+127.0.0.1:50757: GET https://img.alicdn.com/imgextra/i2/O1CN01n0AFKW28poKCSy… HTTP/2.0
+     << HTTP/2.0 200 OK 308b
+[08:34:57.149][127.0.0.1:50772] server connect s.tbcdn.cn:443 (117.184.249.5:443)
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 262b
+127.0.0.1:50757: GET https://img.alicdn.com/tps/TB1nO.mKVXXXXX7XFXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 108b
+[08:34:57.149][127.0.0.1:50773] server connect log.mmstat.com:443 (140.205.151.4:443)
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 366b
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 2.0k
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 372b
+[08:34:57.159][127.0.0.1:50769] server connect h5api.m.fliggy.com:443 (59.82.132.251:443)
+[08:34:57.168][127.0.0.1:50771] server connect fcecore.fliggy.com:443 (203.119.175.203:443)
+127.0.0.1:50735: GET https://g.alicdn.com/tpi/pi/1.2.78/??searcher/index-min… HTTP/2.0
+     << HTTP/2.0 200 OK 40.9k
+127.0.0.1:50735: GET https://g.alicdn.com/kissy/k/1.4.14/??base-min.js,attri… HTTP/2.0
+     << HTTP/2.0 200 OK 31.2k
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??glob… HTTP/2.0
+     << HTTP/2.0 200 OK 4.3k
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 20.2k
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 3.8k
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 839b
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 2.2k
+127.0.0.1:50757: GET https://img.alicdn.com/tps/TB1_5K4KVXXXXcjXpXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 150b
+127.0.0.1:50735: GET https://g.alicdn.com/kissy/k/1.4.14/??cookie-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 474b
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 7.1k
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 551b
+127.0.0.1:50735: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 33.1k
+127.0.0.1:50735: GET https://g.alicdn.com/kg/??juicer/2.0.0/index-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 2.9k
+[08:34:57.312][127.0.0.1:50779] client connect
+127.0.0.1:50735: GET https://g.alicdn.com/kg/??offline/3.0.1/index-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 1.5k
+127.0.0.1:50772: GET https://s.tbcdn.cn/s/kissy/gallery/??juicer/1.3/index-m… HTTP/2.0
+     << HTTP/2.0 200 OK 4.4k
+[08:34:57.343][127.0.0.1:50781] client connect
+127.0.0.1:50759: GET https://api.trip.taobao.com/login-api?0.001863119676064… HTTP/2.0
+     << HTTP/2.0 502 Bad Gateway 650b
+[08:34:57.354][127.0.0.1:50783] client connect
+[08:34:57.354][127.0.0.1:50784] client connect
+[08:34:57.357][127.0.0.1:50785] client connect
+[08:34:57.358][127.0.0.1:50786] client connect
+127.0.0.1:50769: GET https://h5api.m.fliggy.com/h5/mtop.alitrip.ffatouch.mem… HTTP/2.0
+     << HTTP/2.0 200 OK 167b
+127.0.0.1:50773: GET https://log.mmstat.com/v.gif?logtype=1&title=%E5%8C%97%… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:50757: GET https://img.alicdn.com/tps/i2/T1wju6FalbXXaHNz_X-16-16.… HTTP/2.0
+     << HTTP/2.0 200 OK 1.5k
+127.0.0.1:50735: GET https://g.alicdn.com/aliww/web.ww/scripts/webww.js HTTP/2.0
+     << HTTP/2.0 200 OK 10.1k
+127.0.0.1:50757: GET https://img.alicdn.com/tps/i1/T1Fgv9FjNXXXc_3rHg-20-100… HTTP/2.0
+     << HTTP/2.0 200 OK 618b
+[08:34:57.406][127.0.0.1:50779] server connect r.fliggy.com:443 (203.119.175.203:443)
+[08:34:57.409][127.0.0.1:50781] server connect r.fliggy.com:443 (203.119.175.203:443)
+[08:34:57.411][127.0.0.1:50788] client connect
+[08:34:57.411][127.0.0.1:50789] client connect
+127.0.0.1:50730: GET https://sijipiao.fliggy.com/ie/timeZoneQuery.do?_ksTS=1… HTTP/2.0
+     << HTTP/2.0 200 OK 56b
+127.0.0.1:50757: GET https://img.alicdn.com/tps/i1/T141f6FcxbXXc_3rHg-20-100… HTTP/2.0
+     << HTTP/2.0 200 OK 404b
+127.0.0.1:50735: GET https://g.alicdn.com/aliww/web.ww.im/0.2.1/scripts/adap… HTTP/2.0
+     << HTTP/2.0 200 OK 756b
+[08:34:57.434][127.0.0.1:50789] server connect gm.mmstat.com:443 (223.109.195.138:443)
+[08:34:57.434][127.0.0.1:50785] server connect gm.mmstat.com:443 (223.109.195.138:443)
+[08:34:57.435][127.0.0.1:50786] server connect gm.mmstat.com:443 (223.109.195.138:443)
+[08:34:57.438][127.0.0.1:50783] server connect gm.mmstat.com:443 (223.109.195.138:443)
+[08:34:57.439][127.0.0.1:50784] server connect gm.mmstat.com:443 (223.109.195.138:443)
+[08:34:57.439][127.0.0.1:50788] server connect gm.mmstat.com:443 (223.109.195.138:443)
+127.0.0.1:50769: GET https://h5api.m.fliggy.com/h5/mtop.alitrip.ffatouch.mem… HTTP/2.0
+     << HTTP/2.0 200 OK 167b
+127.0.0.1:50757: GET https://img.alicdn.com/tps/i3/T1upvrXbFdXXbRt4oj-57-106… HTTP/2.0
+     << HTTP/2.0 200 OK 769b
+127.0.0.1:50757: GET https://img.alicdn.com/tps/i1/T1MwfeXdFsXXcLztbA-149-29… HTTP/2.0
+     << HTTP/2.0 200 OK 4.7k
+127.0.0.1:50771: GET https://fcecore.fliggy.com/mget?rids=880713&callback=js… HTTP/2.0
+     << HTTP/2.0 200 OK 646b
+127.0.0.1:50757: GET https://img.alicdn.com/imgextra/i2/O1CN01ftzg1H1ZGXJ6Iw… HTTP/2.0
+     << HTTP/2.0 200 OK 306b
+127.0.0.1:50757: GET https://img.alicdn.com/imgextra/i3/O1CN01V1elel1wE027ju… HTTP/2.0
+     << HTTP/2.0 200 OK 23.9k
+[08:34:57.506][127.0.0.1:50785] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for gm.mmstat.com, this may indicate that the client does not trust the proxy's certificate.
+[08:34:57.506][127.0.0.1:50786] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for gm.mmstat.com, this may indicate that the client does not trust the proxy's certificate.
+127.0.0.1:50730: GET https://sijipiao.fliggy.com/sop/alert/listing?_ksTS=179… HTTP/2.0
+     << HTTP/2.0 200 OK 2.9k
+127.0.0.1:50769: GET https://h5api.m.fliggy.com/h5/mtop.alitrip.ffatouch.mem… HTTP/2.0
+     << HTTP/2.0 200 OK 165b
+[08:34:57.511][127.0.0.1:50785] client disconnect
+[08:34:57.512][127.0.0.1:50786] client disconnect
+[08:34:57.513][127.0.0.1:50783] client disconnect
+[08:34:57.514][127.0.0.1:50785] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+[08:34:57.515][127.0.0.1:50786] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+[08:34:57.515][127.0.0.1:50784] client disconnect
+[08:34:57.515][127.0.0.1:50788] client disconnect
+[08:34:57.516][127.0.0.1:50783] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+[08:34:57.516][127.0.0.1:50784] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+[08:34:57.516][127.0.0.1:50788] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+127.0.0.1:50743: GET https://gw.alicdn.com/imgextra/i4/O1CN01Cv2TV920gB5aVMM… HTTP/2.0
+     << HTTP/2.0 200 OK 17.6k
+127.0.0.1:50743: GET https://gw.alicdn.com/imgextra/i1/O1CN01odf21S1kTK8LTty… HTTP/2.0
+     << HTTP/2.0 200 OK 3.8k
+127.0.0.1:50743: GET https://gw.alicdn.com/imgextra/i4/O1CN01BdPeo51nP9MKCw2… HTTP/2.0
+     << HTTP/2.0 200 OK 9.7k
+127.0.0.1:50743: GET https://gw.alicdn.com/imgextra/i2/O1CN01NVxlKO1Gvm3YFcm… HTTP/2.0
+     << HTTP/2.0 200 OK 7.2k
+127.0.0.1:50743: GET https://gw.alicdn.com/tfs/TB1.hdTrG61gK0jSZFlXXXDKFXa-6… HTTP/2.0
+     << HTTP/2.0 200 OK 1.5k
+127.0.0.1:50743: GET https://gw.alicdn.com/imgextra/i4/O1CN01cqPfNB1WljDgkaX… HTTP/2.0
+     << HTTP/2.0 200 OK 9.8k
+127.0.0.1:50789: GET https://gm.mmstat.com/tbtrip.18.2.1?gmkey=&gokey=uidapl… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:50743: GET https://gw.alicdn.com/imgextra/i1/O1CN01SYYSFk1oEtuxHRC… HTTP/2.0
+     << HTTP/2.0 200 OK 4.7k
+127.0.0.1:50789: GET https://gm.mmstat.com/tbtrip.18.1.1?gmkey=&gokey=startE… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:50743: GET https://gw.alicdn.com/tfs/TB17Ss8ASBYBeNjy0FeXXbnmFXa-2… HTTP/2.0
+     << HTTP/2.0 200 OK 518b
+127.0.0.1:50789: GET https://gm.mmstat.com/wwgw.light.pv?cache=5452986&wwnic… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+[08:34:57.548][127.0.0.1:50796] client connect
+127.0.0.1:50743: GET https://gw.alicdn.com/imgextra/i2/O1CN015b5zFW24JVl1e9z… HTTP/2.0
+     << HTTP/2.0 200 OK 5.2k
+127.0.0.1:50789: GET https://gm.mmstat.com/fliggy-pc.iflight-search.child-an… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:50743: GET https://gw.alicdn.com/imgextra/i4/O1CN014pBwCy1S3yvLsZb… HTTP/2.0
+     << HTTP/2.0 200 OK 4.7k
+127.0.0.1:50789: GET https://gm.mmstat.com/tbtrip.18.2.5?gmkey=&gokey=uidapl… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:50789: GET https://gm.mmstat.com/wwgw.1.38?cache=2396689&wwnick=cn… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+[08:34:57.552][127.0.0.1:50779] client disconnect
+[08:34:57.553][127.0.0.1:50779] server disconnect r.fliggy.com:443 (203.119.175.203:443)
+127.0.0.1:50769: GET https://h5api.m.fliggy.com/h5/mtop.alitrip.ffatouch.mem… HTTP/2.0
+     << HTTP/2.0 200 OK 323b
+127.0.0.1:50781: GET https://r.fliggy.com/recommend/inter/nearby?_ksTS=17964… HTTP/2.0
+     << HTTP/2.0 200 OK 189b
+127.0.0.1:50781: GET https://r.fliggy.com/recommend/inter/nearby?_ksTS=17964… HTTP/2.0
+     << HTTP/2.0 200 OK 189b
+127.0.0.1:50773: GET https://log.mmstat.com/eg.js?t=%3CREDACTED%3E HTTP/2.0
+     << HTTP/2.0 200 OK 91b
+127.0.0.1:50735: GET https://g.alicdn.com/tpi/tripbar/0.5.91/seed-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 1.2k
+127.0.0.1:50735: GET https://g.alicdn.com/tpi/tripbar/0.5.91/??main/expand-t… HTTP/2.0
+     << HTTP/2.0 200 OK 15.6k
+127.0.0.1:50735: GET https://g.alicdn.com/tpi/tripbar/0.5.91/??main/mallbar-… HTTP/2.0
+     << HTTP/2.0 200 OK 25.2k
+127.0.0.1:50735: GET https://g.alicdn.com/kissy/k/1.4.14/??swf-min.js?t=1.js HTTP/2.0
+     << HTTP/2.0 200 OK 2.3k
+[08:34:59.446][127.0.0.1:50809] client connect
+[08:34:59.453][127.0.0.1:50810] client connect
+[08:34:59.476][127.0.0.1:50810] server connect tce.alicdn.com:443 (117.184.249.4:443)
+[08:34:59.503][127.0.0.1:50809] server connect ffa.fliggy.com:443 (203.119.175.203:443)
+127.0.0.1:50810: GET https://tce.alicdn.com/api/data.htm?callback=__mallbarG… HTTP/2.0
+     << HTTP/2.0 200 OK 877b
+[08:34:59.516][127.0.0.1:50813] client connect
+[08:34:59.516][127.0.0.1:50814] client connect
+[08:34:59.517][127.0.0.1:50815] client connect
+[08:34:59.525][127.0.0.1:50817] client connect
+127.0.0.1:50757: GET https://img.alicdn.com/tps/i1/TB1aUI8FFXXXXatXXXX5dqQ4X… HTTP/2.0
+     << HTTP/2.0 200 OK 5.9k
+127.0.0.1:50757: GET https://img.alicdn.com/tps/TB1sug.LVXXXXXOapXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 4.3k
+127.0.0.1:50757: GET https://img.alicdn.com/tps/i3/TB1Do93GVXXXXb0XpXX7WcCNV… HTTP/2.0
+     << HTTP/2.0 200 OK 6.7k
+[08:34:59.550][127.0.0.1:50817] server connect at.alicdn.com:443 (117.184.249.4:443)
+[08:34:59.560][127.0.0.1:50814] server connect ffa.fliggy.com:443 (203.119.175.203:443)
+[08:34:59.567][127.0.0.1:50815] server connect ffa.fliggy.com:443 (203.119.175.203:443)
+[08:34:59.567][127.0.0.1:50813] server connect ffa.fliggy.com:443 (203.119.175.203:443)
+127.0.0.1:50817: GET https://at.alicdn.com/t/font_yr6gpnb0q0p8ehfr.woff HTTP/2.0
+     << HTTP/2.0 200 OK 4.5k
+127.0.0.1:50789: GET https://gm.mmstat.com/tbtrip.4417.1?cache=[.*]1496837 HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+[08:34:59.786][127.0.0.1:50813] client disconnect
+[08:34:59.786][127.0.0.1:50813] server disconnect ffa.fliggy.com:443 (203.119.175.203:443)
+127.0.0.1:50809: GET https://ffa.fliggy.com/userInfo.htm?_ksTS=1796430899515… HTTP/2.0
+     << HTTP/2.0 200 OK 185b
+127.0.0.1:50809: GET https://ffa.fliggy.com/userInfo.htm?_ksTS=1796430899515… HTTP/2.0
+     << HTTP/2.0 200 OK 185b
+127.0.0.1:50809: GET https://ffa.fliggy.com/userInfo.htm?_ksTS=1796430899444… HTTP/2.0
+     << HTTP/2.0 200 OK 185b
+[08:34:59.820][127.0.0.1:50821] client connect
+127.0.0.1:50809: GET https://ffa.fliggy.com/userInfo.htm?_ksTS=1796430899516… HTTP/2.0
+     << HTTP/2.0 200 OK 185b
+127.0.0.1:50735: GET https://g.alicdn.com/tpi/tripbar/0.5.91/??mods/hongbao/… HTTP/2.0
+     << HTTP/2.0 200 OK 4.0k
+127.0.0.1:50735: GET https://g.alicdn.com/tpi/tripbar/0.5.91/??mods/hongbao/… HTTP/2.0
+     << HTTP/2.0 200 OK 2.5k
+[08:34:59.930][127.0.0.1:50821] server connect wwc.alicdn.com:443 (117.184.249.4:443)
+127.0.0.1:50821: GET https://wwc.alicdn.com/avatar/getAvatar.do?userId=52918… HTTP/2.0
+     << HTTP/2.0 200 OK 14.6k
+[08:35:00.090][127.0.0.1:50815] client disconnect
+[08:35:00.090][127.0.0.1:50815] server disconnect ffa.fliggy.com:443 (203.119.175.203:443)
+[08:35:00.096][127.0.0.1:50814] client disconnect
+[08:35:00.096][127.0.0.1:50814] server disconnect ffa.fliggy.com:443 (203.119.175.203:443)
+127.0.0.1:50730: GET https://sijipiao.fliggy.com/ie/flight_search_result_pol… HTTP/2.0
+     << HTTP/2.0 200 OK 14.7k
+127.0.0.1:50743: GET https://gw.alicdn.com/tfs/TB15EXDFHY1gK0jSZTEXXXDQVXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 1.2k
+127.0.0.1:50743: GET https://gw.alicdn.com/tfs/TB1KP4DFNv1gK0jSZFFXXb0sXXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 1.4k
+127.0.0.1:50757: GET https://img.alicdn.com/tps/i3/T1oNSVXc4dXXXXXXXX-50-50.… HTTP/2.0
+     << HTTP/2.0 200 OK 566b
+127.0.0.1:50757: GET https://img.alicdn.com/tps/TB1CvldKpXXXXcLXpXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 328b
+127.0.0.1:50743: GET https://gw.alicdn.com/tfs/TB1kLBwFGL7gK0jSZFBXXXZZpXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 1.2k
+127.0.0.1:50757: GET https://img.alicdn.com/tfs/TB1qKPIprj1gK0jSZFOXXc7GpXa-… HTTP/2.0
+     << HTTP/2.0 200 OK 588b
+127.0.0.1:50743: GET https://gw.alicdn.com/imgextra/i1/O1CN01IQMEeG1riAQCsdP… HTTP/2.0
+     << HTTP/2.0 200 OK 648b
+127.0.0.1:50757: GET https://img.alicdn.com/tps/TB17vrIPpXXXXahXXXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 604b
+127.0.0.1:50743: GET https://gw.alicdn.com/tfs/TB1xARyFLb2gK0jSZK9XXaEgFXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 994b
+127.0.0.1:50757: GET https://img.alicdn.com/imgextra/i1/O1CN01MGbYZy28Qcfur2… HTTP/2.0
+     << HTTP/2.0 200 OK 666b
+127.0.0.1:50743: GET https://gw.alicdn.com/tfs/TB1FkRyFLb2gK0jSZK9XXaEgFXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 986b
+127.0.0.1:50757: GET https://img.alicdn.com/imgextra/i4/O1CN01peQULP20GWvN1E… HTTP/2.0
+     << HTTP/2.0 200 OK 366b
+127.0.0.1:50743: GET https://gw.alicdn.com/tfs/TB12fJAFHr1gK0jSZR0XXbP8XXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 1.0k
+127.0.0.1:50743: GET https://gw.alicdn.com/tps/TB1m3p4QXXXXXa2XFXXXXXXXXXX-7… HTTP/2.0
+     << HTTP/2.0 200 OK 104b
+[08:35:00.918][127.0.0.1:50824] client connect
+[08:35:00.920][127.0.0.1:50825] client connect
+[08:35:00.920][127.0.0.1:50826] client connect
+[08:35:00.920][127.0.0.1:50827] client connect
+127.0.0.1:50757: GET https://img.alicdn.com/tps/i1/T1e5C5Ff4dXXaY1rfd-32-32.… HTTP/2.0
+     << HTTP/2.0 200 OK 1.7k
+127.0.0.1:50743: GET https://gw.alicdn.com/imgextra/i1/O1CN01slrMA71vpGs90Sp… HTTP/2.0
+     << HTTP/2.0 200 OK 16.6k
+127.0.0.1:50742: GET https://o.alicdn.com/baxia/baxia-entry-gray/index.js HTTP/2.0
+     << HTTP/2.0 200 OK 9.3k
+[08:35:00.964][127.0.0.1:50827] server connect resource.fliggy.com:443 (203.119.175.203:443)
+127.0.0.1:50739: GET https://g.alicdn.com/AWSC/AWSC/awsc.js HTTP/2.0
+     << HTTP/2.0 200 OK 5.0k
+127.0.0.1:50739: GET https://g.alicdn.com/sd/baxia/2.5.38/baxiaCommon.js HTTP/2.0
+     << HTTP/2.0 200 OK 14.3k
+[08:35:00.976][127.0.0.1:50826] server connect retcode.taobao.com:443 (59.82.122.145:443)
+[08:35:00.983][127.0.0.1:50825] server connect retcode.taobao.com:443 (59.82.122.145:443)
+[08:35:00.983][127.0.0.1:50824] server connect login.taobao.com:443 (59.82.60.16:443)
+127.0.0.1:50735: GET https://g.alicdn.com/AWSC/et/1.83.41/et_f.js HTTP/2.0
+     << HTTP/2.0 200 OK 109k
+[08:35:01.032][127.0.0.1:50825] client disconnect
+[08:35:01.032][127.0.0.1:50825] server disconnect retcode.taobao.com:443 (59.82.122.145:443)
+127.0.0.1:50826: GET https://retcode.taobao.com/r.png?uid=c15c8713-337e-41de… HTTP/2.0
+     << HTTP/2.0 200 OK 183b
+127.0.0.1:50826: GET https://retcode.taobao.com/r.png?uid=c15c8713-337e-41de… HTTP/2.0
+     << HTTP/2.0 200 OK 183b
+127.0.0.1:50827: GET https://resource.fliggy.com/getResource?spm=7310117&cal… HTTP/2.0
+     << HTTP/2.0 200 OK 115b
+127.0.0.1:50824: GET https://login.taobao.com/favicon.ico HTTP/2.0
+     << HTTP/2.0 302 Found 337b
+[08:35:01.128][127.0.0.1:50833] client connect
+[08:35:01.173][127.0.0.1:50833] server connect err.taobao.com:443 (112.48.172.131:443)
+127.0.0.1:50833: GET https://err.taobao.com/error1.html HTTP/2.0
+     << HTTP/2.0 302 Found 242b
+[08:35:01.243][127.0.0.1:50835] client connect
+[08:35:01.284][127.0.0.1:50835] server connect error.taobao.com:443 (112.48.172.131:443)
+127.0.0.1:50835: GET https://error.taobao.com/app/tbhome/common/error.html HTTP/2.0
+     << HTTP/2.0 302 Found 242b
+127.0.0.1:50835: GET https://error.taobao.com/tbpc/error.html HTTP/2.0
+     << HTTP/2.0 200 OK 1.1k
+127.0.0.1:50730: GET https://sijipiao.fliggy.com/ie/flight_search_result_pol… HTTP/2.0
+     << HTTP/2.0 200 OK 17.4k
+127.0.0.1:50757: GET https://img.alicdn.com/tps/TB1JU2aLpXXXXaOXXXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 516b
+127.0.0.1:50757: GET https://img.alicdn.com/tfs/TB1BUjgpbr1gK0jSZR0XXbP8XXa-… HTTP/2.0
+     << HTTP/2.0 200 OK 856b
+[08:35:07.054][127.0.0.1:50857] client connect
+[08:35:08.042][127.0.0.1:50867] client connect
+[08:35:10.458][127.0.0.1:50873] client connect
+127.0.0.1:50730: GET https://sijipiao.fliggy.com/ie/flight_search_result_pol… HTTP/2.0
+ << stream reset by client (CANCEL)
+[08:35:12.088][127.0.0.1:50885] client connect
+[08:35:12.130][127.0.0.1:50730] client disconnect
+[08:35:12.131][127.0.0.1:50730] server disconnect sijipiao.fliggy.com:443 (203.119.169.44:443)
+[08:35:12.132][127.0.0.1:50755] client disconnect
+[08:35:12.132][127.0.0.1:50742] client disconnect
+[08:35:12.132][127.0.0.1:50739] client disconnect
+[08:35:12.132][127.0.0.1:50757] client disconnect
+[08:35:12.133][127.0.0.1:50755] server disconnect traveldetail.feizhu.com:443 (111.32.209.169:443)
+[08:35:12.133][127.0.0.1:50742] server disconnect o.alicdn.com:443 (120.226.18.250:443)
+[08:35:12.133][127.0.0.1:50739] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:35:12.133][127.0.0.1:50757] server disconnect img.alicdn.com:443 (117.184.249.4:443)
+[08:35:12.133][127.0.0.1:50743] client disconnect
+[08:35:12.133][127.0.0.1:50735] client disconnect
+[08:35:12.134][127.0.0.1:50772] client disconnect
+[08:35:12.134][127.0.0.1:50759] client disconnect
+[08:35:12.134][127.0.0.1:50743] server disconnect gw.alicdn.com:443 (183.194.210.6:443)
+[08:35:12.135][127.0.0.1:50735] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:35:12.135][127.0.0.1:50772] server disconnect s.tbcdn.cn:443 (117.184.249.5:443)
+[08:35:12.135][127.0.0.1:50759] server disconnect api.trip.taobao.com:443 (59.82.121.179:443)
+[08:35:12.135][127.0.0.1:50769] client disconnect
+[08:35:12.135][127.0.0.1:50773] client disconnect
+[08:35:12.135][127.0.0.1:50771] client disconnect
+[08:35:12.135][127.0.0.1:50810] client disconnect
+[08:35:12.136][127.0.0.1:50781] client disconnect
+[08:35:12.136][127.0.0.1:50789] client disconnect
+[08:35:12.136][127.0.0.1:50821] client disconnect
+[08:35:12.136][127.0.0.1:50817] client disconnect
+[08:35:12.136][127.0.0.1:50809] client disconnect
+[08:35:12.136][127.0.0.1:50824] client disconnect
+[08:35:12.136][127.0.0.1:50827] client disconnect
+[08:35:12.136][127.0.0.1:50826] client disconnect
+[08:35:12.136][127.0.0.1:50833] client disconnect
+[08:35:12.136][127.0.0.1:50835] client disconnect
+[08:35:12.136][127.0.0.1:50766] client disconnect
+[08:35:12.136][127.0.0.1:50796] client disconnect
+[08:35:12.136][127.0.0.1:50857] client disconnect
+[08:35:12.136][127.0.0.1:50867] client disconnect
+[08:35:12.136][127.0.0.1:50873] client disconnect
+[08:35:12.137][127.0.0.1:50885] client disconnect
+[08:35:12.137][127.0.0.1:50769] server disconnect h5api.m.fliggy.com:443 (59.82.132.251:443)
+[08:35:12.137][127.0.0.1:50773] server disconnect log.mmstat.com:443 (140.205.151.4:443)
+[08:35:12.137][127.0.0.1:50771] server disconnect fcecore.fliggy.com:443 (203.119.175.203:443)
+[08:35:12.137][127.0.0.1:50810] server disconnect tce.alicdn.com:443 (117.184.249.4:443)
+[08:35:12.138][127.0.0.1:50781] server disconnect r.fliggy.com:443 (203.119.175.203:443)
+[08:35:12.138][127.0.0.1:50789] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+[08:35:12.138][127.0.0.1:50821] server disconnect wwc.alicdn.com:443 (117.184.249.4:443)
+[08:35:12.138][127.0.0.1:50817] server disconnect at.alicdn.com:443 (117.184.249.4:443)
+[08:35:12.138][127.0.0.1:50809] server disconnect ffa.fliggy.com:443 (203.119.175.203:443)
+[08:35:12.138][127.0.0.1:50824] server disconnect login.taobao.com:443 (59.82.60.16:443)
+[08:35:12.138][127.0.0.1:50827] server disconnect resource.fliggy.com:443 (203.119.175.203:443)
+[08:35:12.139][127.0.0.1:50826] server disconnect retcode.taobao.com:443 (59.82.122.145:443)
+[08:35:12.139][127.0.0.1:50833] server disconnect err.taobao.com:443 (112.48.172.131:443)
+[08:35:12.139][127.0.0.1:50835] server disconnect error.taobao.com:443 (112.48.172.131:443)
+[08:35:12.139][127.0.0.1:50766] error establishing server connection: client disconnected
+127.0.0.1:50766: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:35:12.140][127.0.0.1:50796] error establishing server connection: client disconnected
+127.0.0.1:50796: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:35:12.140][127.0.0.1:50857] error establishing server connection: client disconnected
+127.0.0.1:50857: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:35:12.140][127.0.0.1:50867] error establishing server connection: client disconnected
+127.0.0.1:50867: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:35:12.140][127.0.0.1:50873] error establishing server connection: client disconnected
+127.0.0.1:50873: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:35:12.141][127.0.0.1:50885] error establishing server connection: client disconnected
+127.0.0.1:50885: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:35:12.142][127.0.0.1:50724] client disconnect
+[08:35:12.142][127.0.0.1:50724] server disconnect www.gstatic.com:443 (223.106.89.226:443)
+[08:35:16.510][127.0.0.1:50897] client connect
+[08:35:16.535][127.0.0.1:50897] server connect www.gstatic.com:443 (223.106.89.226:443)
+[08:35:16.677][127.0.0.1:50900] client connect
+[08:35:16.715][127.0.0.1:50900] server connect sijipiao.fliggy.com:443 (203.119.175.203:443)
+127.0.0.1:50897: GET https://www.gstatic.com/ohttp_gateway/hpke_public_keys/… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:50900: GET https://sijipiao.fliggy.com/ie/flight_search_result.htm… HTTP/2.0
+     << HTTP/2.0 200 OK 19.3k
+[08:35:16.985][127.0.0.1:50903] client connect
+[08:35:16.985][127.0.0.1:50904] client connect
+[08:35:16.986][127.0.0.1:50905] client connect
+[08:35:16.986][127.0.0.1:50906] client connect
+[08:35:16.987][127.0.0.1:50907] client connect
+[08:35:16.987][127.0.0.1:50908] client connect
+[08:35:16.987][127.0.0.1:50909] client connect
+[08:35:16.987][127.0.0.1:50910] client connect
+[08:35:16.987][127.0.0.1:50911] client connect
+[08:35:16.987][127.0.0.1:50912] client connect
+[08:35:16.987][127.0.0.1:50913] client connect
+[08:35:16.999][127.0.0.1:50903] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:35:17.000][127.0.0.1:50907] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:35:17.121][127.0.0.1:50913] server connect gw.alicdn.com:443 (183.194.210.6:443)
+[08:35:17.122][127.0.0.1:50904] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:35:17.124][127.0.0.1:50910] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:35:17.140][127.0.0.1:50906] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:35:17.141][127.0.0.1:50909] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:35:17.141][127.0.0.1:50908] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:35:17.142][127.0.0.1:50907] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for g.alicdn.com, this may indicate that the client does not trust the proxy's certificate.
+[08:35:17.145][127.0.0.1:50905] client disconnect
+[08:35:17.145][127.0.0.1:50911] server connect o.alicdn.com:443 (120.226.18.250:443)
+[08:35:17.146][127.0.0.1:50912] server connect o.alicdn.com:443 (120.226.18.250:443)
+[08:35:17.146][127.0.0.1:50905] error establishing server connection: client disconnected
+127.0.0.1:50905: CONNECT g.alicdn.com:443
+              << 502 Bad Gateway 191b
+[08:35:17.146][127.0.0.1:50906] client disconnect
+[08:35:17.147][127.0.0.1:50908] client disconnect
+[08:35:17.148][127.0.0.1:50906] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:35:17.148][127.0.0.1:50908] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:35:17.149][127.0.0.1:50907] client disconnect
+[08:35:17.152][127.0.0.1:50907] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:35:17.164][127.0.0.1:50904] client disconnect
+[08:35:17.166][127.0.0.1:50904] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:35:17.169][127.0.0.1:50909] client disconnect
+[08:35:17.170][127.0.0.1:50909] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+127.0.0.1:50910: GET https://g.alicdn.com/tpi/trip-retcode/index.js HTTP/2.0
+     << HTTP/2.0 200 OK 5.8k
+127.0.0.1:50903: GET https://g.alicdn.com/trip/rx-flight-service/1.11.7/page… HTTP/2.0
+     << HTTP/2.0 200 OK 751b
+127.0.0.1:50913: GET https://gw.alicdn.com/tps/TB1dnmpQXXXXXXwXXXXXXXXXXXX-1… HTTP/2.0
+     << HTTP/2.0 200 OK 288b
+127.0.0.1:50903: GET https://g.alicdn.com/??tpi/pi/1.2.78/base/index-min.css… HTTP/2.0
+     << HTTP/2.0 200 OK 9.6k
+127.0.0.1:50903: GET https://g.alicdn.com/tb/global/3.5.34/global-min.css HTTP/2.0
+     << HTTP/2.0 200 OK 5.5k
+[08:35:17.200][127.0.0.1:50912] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for o.alicdn.com, this may indicate that the client does not trust the proxy's certificate.
+127.0.0.1:50903: GET https://g.alicdn.com//trip/iflight-search/1.10.94/??mod… HTTP/2.0
+     << HTTP/2.0 200 OK 10.1k
+127.0.0.1:50903: GET https://g.alicdn.com/tpi/pi/1.2.78/??base/index-min.css… HTTP/2.0
+     << HTTP/2.0 200 OK 2.9k
+127.0.0.1:50903: GET https://g.alicdn.com//trip/iflight-search/1.10.94/widge… HTTP/2.0
+     << HTTP/2.0 200 OK 61b
+[08:35:17.202][127.0.0.1:50912] client disconnect
+[08:35:17.203][127.0.0.1:50912] server disconnect o.alicdn.com:443 (120.226.18.250:443)
+127.0.0.1:50910: GET https://g.alicdn.com/trip/rx-flight-service/1.11.7/page… HTTP/2.0
+     << HTTP/2.0 200 OK 114k
+127.0.0.1:50903: GET https://g.alicdn.com/??kissy/k/1.4.14/seed-min.js,tb/gl… HTTP/2.0
+     << HTTP/2.0 200 OK 32.1k
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/config… HTTP/2.0
+     << HTTP/2.0 200 OK 2.6k
+127.0.0.1:50903: GET https://g.alicdn.com/alilog/mlog/aplus_v2.js HTTP/2.0
+     << HTTP/2.0 200 OK 6.6k
+127.0.0.1:50903: GET https://g.alicdn.com/sd/sufei/0.3.112/app/common/sufei-… HTTP/2.0
+     << HTTP/2.0 200 OK 7.2k
+127.0.0.1:50903: GET https://g.alicdn.com/??tpi/pi/1.2.83/seed-min.js,tpi/he… HTTP/2.0
+     << HTTP/2.0 200 OK 16.0k
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/mods/b… HTTP/2.0
+     << HTTP/2.0 200 OK 1.0k
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/mods/b… HTTP/2.0
+     << HTTP/2.0 200 OK 1.2k
+[08:35:17.227][127.0.0.1:50927] client connect
+127.0.0.1:50903: GET https://g.alicdn.com/kissy/k/1.4.14/??node-min.js,dom/b… HTTP/2.0
+     << HTTP/2.0 200 OK 31.7k
+127.0.0.1:50910: GET https://g.alicdn.com/alilog/??s/8.15.25/plugin/aplus_cl… HTTP/2.0
+     << HTTP/2.0 200 OK 44.2k
+127.0.0.1:50903: GET https://g.alicdn.com/kissy/k/1.4.14/??io-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 7.1k
+[08:35:17.262][127.0.0.1:50929] client connect
+127.0.0.1:50911: GET https://o.alicdn.com/tpi/pc-header-footer/top-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 13.4k
+[08:35:17.263][127.0.0.1:50927] server connect traveldetail.feizhu.com:443 (111.32.209.169:443)
+[08:35:17.268][127.0.0.1:50931] client connect
+127.0.0.1:50903: GET https://g.alicdn.com/mpi/mtop/1.28.28/index-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 25.9k
+[08:35:17.277][127.0.0.1:50929] server connect log.mmstat.com:443 (140.205.151.4:443)
+[08:35:17.277][127.0.0.1:50933] client connect
+127.0.0.1:50911: GET https://o.alicdn.com/tpi/pc-header-footer/menu-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 6.6k
+127.0.0.1:50911: GET https://o.alicdn.com/tpi/pc-header-footer/footer-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 7.3k
+[08:35:17.281][127.0.0.1:50931] server connect img.alicdn.com:443 (117.184.249.4:443)
+127.0.0.1:50913: GET https://gw.alicdn.com/imgextra/i3/O1CN01jrdhJC25uts1iRI… HTTP/2.0
+     << HTTP/2.0 200 OK 188b
+[08:35:17.284][127.0.0.1:50935] client connect
+[08:35:17.286][127.0.0.1:50936] client connect
+[08:35:17.287][127.0.0.1:50937] client connect
+[08:35:17.287][127.0.0.1:50938] client connect
+[08:35:17.287][127.0.0.1:50939] client connect
+[08:35:17.287][127.0.0.1:50940] client connect
+[08:35:17.295][127.0.0.1:50941] client connect
+[08:35:17.295][127.0.0.1:50943] client connect
+[08:35:17.309][127.0.0.1:50944] client connect
+[08:35:17.318][127.0.0.1:50936] client disconnect
+[08:35:17.318][127.0.0.1:50937] client disconnect
+[08:35:17.319][127.0.0.1:50938] client disconnect
+[08:35:17.319][127.0.0.1:50939] client disconnect
+[08:35:17.319][127.0.0.1:50940] client disconnect
+[08:35:17.319][127.0.0.1:50936] error establishing server connection: client disconnected
+127.0.0.1:50936: CONNECT img.alicdn.com:443
+              << 502 Bad Gateway 193b
+[08:35:17.320][127.0.0.1:50937] error establishing server connection: client disconnected
+127.0.0.1:50937: CONNECT img.alicdn.com:443
+              << 502 Bad Gateway 193b
+[08:35:17.320][127.0.0.1:50938] error establishing server connection: client disconnected
+127.0.0.1:50938: CONNECT img.alicdn.com:443
+              << 502 Bad Gateway 193b
+[08:35:17.320][127.0.0.1:50939] error establishing server connection: client disconnected
+127.0.0.1:50939: CONNECT img.alicdn.com:443
+              << 502 Bad Gateway 193b
+[08:35:17.320][127.0.0.1:50940] error establishing server connection: client disconnected
+127.0.0.1:50940: CONNECT img.alicdn.com:443
+              << 502 Bad Gateway 193b
+[08:35:17.324][127.0.0.1:50933] server connect api.trip.taobao.com:443 (59.82.121.179:443)
+[08:35:17.327][127.0.0.1:50935] server connect h5api.m.fliggy.com:443 (59.82.132.251:443)
+[08:35:17.334][127.0.0.1:50943] server connect s.tbcdn.cn:443 (117.184.249.5:443)
+127.0.0.1:50931: GET https://img.alicdn.com/tps/TB1D5koKVXXXXa5apXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 128b
+127.0.0.1:50931: GET https://img.alicdn.com/imgextra/i1/O1CN01gjTU3l1Zm8azDq… HTTP/2.0
+     << HTTP/2.0 200 OK 7.6k
+127.0.0.1:50903: GET https://g.alicdn.com/tpi/pi/1.2.78/??autocomplete/autoc… HTTP/2.0
+     << HTTP/2.0 200 OK 5.2k
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 1.1k
+127.0.0.1:50931: GET https://img.alicdn.com/imgextra/i2/O1CN0117AaDG1xnYaucZ… HTTP/2.0
+     << HTTP/2.0 200 OK 4.2k
+127.0.0.1:50931: GET https://img.alicdn.com/imgextra/i1/O1CN01elRJXZ1jN54vu4… HTTP/2.0
+     << HTTP/2.0 200 OK 142b
+127.0.0.1:50931: GET https://img.alicdn.com/imgextra/i2/O1CN01CVqGAy1oj8EbNc… HTTP/2.0
+     << HTTP/2.0 200 OK 396b
+127.0.0.1:50903: GET https://g.alicdn.com/tpi/pi/1.2.78/??searcher/index-min… HTTP/2.0
+     << HTTP/2.0 200 OK 40.9k
+127.0.0.1:50903: GET https://g.alicdn.com/kissy/k/1.4.14/??base-min.js,attri… HTTP/2.0
+     << HTTP/2.0 200 OK 31.2k
+127.0.0.1:50931: GET https://img.alicdn.com/imgextra/i4/O1CN01ReZ9yD1ov2WydQ… HTTP/2.0
+     << HTTP/2.0 200 OK 356b
+127.0.0.1:50913: GET https://gw.alicdn.com/imgextra/i2/O1CN01YXxnPA27uYou8vH… HTTP/2.0
+     << HTTP/2.0 200 OK 4.6k
+127.0.0.1:50931: GET https://img.alicdn.com/imgextra/i2/O1CN01n0AFKW28poKCSy… HTTP/2.0
+     << HTTP/2.0 200 OK 308b
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??glob… HTTP/2.0
+     << HTTP/2.0 200 OK 4.3k
+127.0.0.1:50913: GET https://gw.alicdn.com/imgextra/i1/O1CN01ZPHxYj28iTzR0F8… HTTP/2.0
+     << HTTP/2.0 200 OK 4.1k
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 2.8k
+127.0.0.1:50913: GET https://gw.alicdn.com/imgextra/i4/O1CN01sfA8kT1H2eAyEAz… HTTP/2.0
+     << HTTP/2.0 200 OK 4.2k
+127.0.0.1:50913: GET https://gw.alicdn.com/imgextra/i1/O1CN017kmiU827qthkDTf… HTTP/2.0
+     << HTTP/2.0 200 OK 3.9k
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 20.2k
+127.0.0.1:50927: GET https://traveldetail.feizhu.com/config/lazymap.json?_fl… HTTP/2.0
+     << HTTP/2.0 200 OK 594b
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 262b
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 3.8k
+127.0.0.1:50913: GET https://gw.alicdn.com/tps/TB1zcWeQXXXXXcuXXXXXXXXXXXX-2… HTTP/2.0
+     << HTTP/2.0 200 OK 254b
+[08:35:17.402][127.0.0.1:50941] server connect fcecore.fliggy.com:443 (203.119.175.203:443)
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 839b
+127.0.0.1:50913: GET https://gw.alicdn.com/tfs/TB1tthN48r0gK0jSZFnXXbRRXXa-2… HTTP/2.0
+     << HTTP/2.0 200 OK 886b
+127.0.0.1:50929: GET https://log.mmstat.com/v.gif?logtype=1&title=%E5%8C%97%… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:50931: GET https://img.alicdn.com/tps/TB1nO.mKVXXXXX7XFXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 108b
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 366b
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 2.2k
+127.0.0.1:50943: GET https://s.tbcdn.cn/s/kissy/gallery/??juicer/1.3/index-m… HTTP/2.0
+     << HTTP/2.0 200 OK 4.4k
+127.0.0.1:50903: GET https://g.alicdn.com/kissy/k/1.4.14/??cookie-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 474b
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 2.0k
+127.0.0.1:50913: GET https://gw.alicdn.com/tps/TB1cZ4.QXXXXXa1XpXXXXXXXXXX-1… HTTP/2.0
+     << HTTP/2.0 200 OK 170b
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 372b
+127.0.0.1:50913: GET https://gw.alicdn.com/imgextra/i1/O1CN01BfkKUW1FEtXHSZx… HTTP/2.0
+     << HTTP/2.0 200 OK 3.4k
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 551b
+127.0.0.1:50903: GET https://g.alicdn.com/kg/??juicer/2.0.0/index-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 2.9k
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 7.1k
+127.0.0.1:50903: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 33.1k
+[08:35:17.437][127.0.0.1:50953] client connect
+127.0.0.1:50903: GET https://g.alicdn.com/kg/??offline/3.0.1/index-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 1.5k
+[08:35:17.450][127.0.0.1:50955] client connect
+127.0.0.1:50935: GET https://h5api.m.fliggy.com/h5/mtop.alitrip.ffatouch.mem… HTTP/2.0
+     << HTTP/2.0 200 OK 167b
+127.0.0.1:50931: GET https://img.alicdn.com/tps/TB1_5K4KVXXXXcjXpXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 150b
+127.0.0.1:50933: GET https://api.trip.taobao.com/login-api?0.067338571273035… HTTP/2.0
+     << HTTP/2.0 502 Bad Gateway 648b
+[08:35:17.463][127.0.0.1:50956] client connect
+[08:35:17.465][127.0.0.1:50957] client connect
+[08:35:17.465][127.0.0.1:50958] client connect
+[08:35:17.466][127.0.0.1:50959] client connect
+127.0.0.1:50900: GET https://sijipiao.fliggy.com/ie/timeZoneQuery.do?_ksTS=1… HTTP/2.0
+     << HTTP/2.0 200 OK 55b
+[08:35:17.479][127.0.0.1:50953] server connect r.fliggy.com:443 (203.119.175.203:443)
+127.0.0.1:50903: GET https://g.alicdn.com/aliww/web.ww/scripts/webww.js HTTP/2.0
+     << HTTP/2.0 200 OK 10.1k
+127.0.0.1:50931: GET https://img.alicdn.com/tps/i2/T1wju6FalbXXaHNz_X-16-16.… HTTP/2.0
+     << HTTP/2.0 200 OK 1.5k
+127.0.0.1:50931: GET https://img.alicdn.com/tps/i1/T1Fgv9FjNXXXc_3rHg-20-100… HTTP/2.0
+     << HTTP/2.0 200 OK 618b
+127.0.0.1:50931: GET https://img.alicdn.com/tps/i1/T141f6FcxbXXc_3rHg-20-100… HTTP/2.0
+     << HTTP/2.0 200 OK 404b
+[08:35:17.495][127.0.0.1:50955] server connect r.fliggy.com:443 (203.119.175.203:443)
+[08:35:17.500][127.0.0.1:50957] server connect gm.mmstat.com:443 (223.109.195.138:443)
+[08:35:17.501][127.0.0.1:50958] server connect gm.mmstat.com:443 (223.109.195.138:443)
+[08:35:17.503][127.0.0.1:50959] server connect gm.mmstat.com:443 (223.109.195.138:443)
+[08:35:17.506][127.0.0.1:50965] client connect
+[08:35:17.506][127.0.0.1:50966] client connect
+127.0.0.1:50931: GET https://img.alicdn.com/tps/i3/T1upvrXbFdXXbRt4oj-57-106… HTTP/2.0
+     << HTTP/2.0 200 OK 769b
+[08:35:17.508][127.0.0.1:50956] server connect gm.mmstat.com:443 (223.109.195.138:443)
+127.0.0.1:50931: GET https://img.alicdn.com/tps/i1/T1MwfeXdFsXXcLztbA-149-29… HTTP/2.0
+     << HTTP/2.0 200 OK 4.7k
+127.0.0.1:50935: GET https://h5api.m.fliggy.com/h5/mtop.alitrip.ffatouch.mem… HTTP/2.0
+     << HTTP/2.0 200 OK 167b
+127.0.0.1:50903: GET https://g.alicdn.com/aliww/web.ww.im/0.2.1/scripts/adap… HTTP/2.0
+     << HTTP/2.0 200 OK 756b
+[08:35:17.529][127.0.0.1:50965] server connect gm.mmstat.com:443 (223.109.195.138:443)
+[08:35:17.533][127.0.0.1:50966] server connect gm.mmstat.com:443 (223.109.195.138:443)
+127.0.0.1:50935: GET https://h5api.m.fliggy.com/h5/mtop.alitrip.ffatouch.mem… HTTP/2.0
+     << HTTP/2.0 200 OK 165b
+[08:35:17.566][127.0.0.1:50958] client disconnect
+[08:35:17.566][127.0.0.1:50959] client disconnect
+[08:35:17.567][127.0.0.1:50958] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+[08:35:17.567][127.0.0.1:50959] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+[08:35:17.571][127.0.0.1:50956] client disconnect
+[08:35:17.571][127.0.0.1:50956] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+127.0.0.1:50957: GET https://gm.mmstat.com/tbtrip.18.2.1?gmkey=&gokey=uidapl… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:50957: GET https://gm.mmstat.com/wwgw.light.pv?cache=4305410&wwnic… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+[08:35:17.581][127.0.0.1:50965] client disconnect
+[08:35:17.581][127.0.0.1:50965] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+127.0.0.1:50957: GET https://gm.mmstat.com/fliggy-pc.iflight-search.child-an… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:50957: GET https://gm.mmstat.com/tbtrip.18.1.1?gmkey=&gokey=startE… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:50957: GET https://gm.mmstat.com/wwgw.1.38?cache=2282036&wwnick=cn… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:50957: GET https://gm.mmstat.com/tbtrip.18.2.5?gmkey=&gokey=uidapl… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+[08:35:17.590][127.0.0.1:50966] client disconnect
+[08:35:17.590][127.0.0.1:50966] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+[08:35:17.598][127.0.0.1:50971] client connect
+127.0.0.1:50935: GET https://h5api.m.fliggy.com/h5/mtop.alitrip.ffatouch.mem… HTTP/2.0
+     << HTTP/2.0 200 OK 323b
+[08:35:17.610][127.0.0.1:50955] client disconnect
+[08:35:17.610][127.0.0.1:50955] server disconnect r.fliggy.com:443 (203.119.175.203:443)
+127.0.0.1:50900: GET https://sijipiao.fliggy.com/sop/alert/listing?_ksTS=179… HTTP/2.0
+     << HTTP/2.0 200 OK 2.9k
+127.0.0.1:50941: GET https://fcecore.fliggy.com/mget?rids=880713&callback=js… HTTP/2.0
+     << HTTP/2.0 200 OK 645b
+127.0.0.1:50931: GET https://img.alicdn.com/imgextra/i2/O1CN01ftzg1H1ZGXJ6Iw… HTTP/2.0
+     << HTTP/2.0 200 OK 306b
+127.0.0.1:50931: GET https://img.alicdn.com/imgextra/i3/O1CN01V1elel1wE027ju… HTTP/2.0
+     << HTTP/2.0 200 OK 23.9k
+127.0.0.1:50913: GET https://gw.alicdn.com/imgextra/i4/O1CN01Cv2TV920gB5aVMM… HTTP/2.0
+     << HTTP/2.0 200 OK 17.6k
+127.0.0.1:50913: GET https://gw.alicdn.com/imgextra/i1/O1CN01odf21S1kTK8LTty… HTTP/2.0
+     << HTTP/2.0 200 OK 3.8k
+127.0.0.1:50913: GET https://gw.alicdn.com/imgextra/i4/O1CN01BdPeo51nP9MKCw2… HTTP/2.0
+     << HTTP/2.0 200 OK 9.7k
+127.0.0.1:50913: GET https://gw.alicdn.com/tfs/TB1.hdTrG61gK0jSZFlXXXDKFXa-6… HTTP/2.0
+     << HTTP/2.0 200 OK 1.5k
+127.0.0.1:50953: GET https://r.fliggy.com/recommend/inter/nearby?_ksTS=17964… HTTP/2.0
+     << HTTP/2.0 200 OK 189b
+127.0.0.1:50913: GET https://gw.alicdn.com/imgextra/i2/O1CN01NVxlKO1Gvm3YFcm… HTTP/2.0
+     << HTTP/2.0 200 OK 7.2k
+127.0.0.1:50913: GET https://gw.alicdn.com/imgextra/i2/O1CN015b5zFW24JVl1e9z… HTTP/2.0
+     << HTTP/2.0 200 OK 5.2k
+127.0.0.1:50953: GET https://r.fliggy.com/recommend/inter/nearby?_ksTS=17964… HTTP/2.0
+     << HTTP/2.0 200 OK 189b
+127.0.0.1:50913: GET https://gw.alicdn.com/imgextra/i4/O1CN01cqPfNB1WljDgkaX… HTTP/2.0
+     << HTTP/2.0 200 OK 9.8k
+127.0.0.1:50913: GET https://gw.alicdn.com/imgextra/i1/O1CN01SYYSFk1oEtuxHRC… HTTP/2.0
+     << HTTP/2.0 200 OK 4.7k
+127.0.0.1:50913: GET https://gw.alicdn.com/tfs/TB17Ss8ASBYBeNjy0FeXXbnmFXa-2… HTTP/2.0
+     << HTTP/2.0 200 OK 518b
+127.0.0.1:50913: GET https://gw.alicdn.com/imgextra/i4/O1CN014pBwCy1S3yvLsZb… HTTP/2.0
+     << HTTP/2.0 200 OK 4.7k
+127.0.0.1:50929: GET https://log.mmstat.com/eg.js?t=%3CREDACTED%3E HTTP/2.0
+     << HTTP/2.0 200 OK 91b
+127.0.0.1:50903: GET https://g.alicdn.com/tpi/tripbar/0.5.91/seed-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 1.2k
+127.0.0.1:50903: GET https://g.alicdn.com/tpi/tripbar/0.5.91/??main/expand-t… HTTP/2.0
+     << HTTP/2.0 200 OK 15.6k
+127.0.0.1:50903: GET https://g.alicdn.com/tpi/tripbar/0.5.91/??main/mallbar-… HTTP/2.0
+     << HTTP/2.0 200 OK 25.2k
+127.0.0.1:50903: GET https://g.alicdn.com/kissy/k/1.4.14/??swf-min.js?t=1.js HTTP/2.0
+     << HTTP/2.0 200 OK 2.3k
+[08:35:19.516][127.0.0.1:50982] client connect
+[08:35:19.522][127.0.0.1:50984] client connect
+[08:35:19.533][127.0.0.1:50984] server connect tce.alicdn.com:443 (117.184.249.4:443)
+[08:35:19.553][127.0.0.1:50982] server connect ffa.fliggy.com:443 (203.119.175.203:443)
+127.0.0.1:50984: GET https://tce.alicdn.com/api/data.htm?callback=__mallbarG… HTTP/2.0
+     << HTTP/2.0 200 OK 877b
+[08:35:19.564][127.0.0.1:50986] client connect
+[08:35:19.565][127.0.0.1:50987] client connect
+[08:35:19.565][127.0.0.1:50988] client connect
+[08:35:19.570][127.0.0.1:50989] client connect
+127.0.0.1:50931: GET https://img.alicdn.com/tps/TB1sug.LVXXXXXOapXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 4.3k
+127.0.0.1:50931: GET https://img.alicdn.com/tps/i1/TB1aUI8FFXXXXatXXXX5dqQ4X… HTTP/2.0
+     << HTTP/2.0 200 OK 5.9k
+[08:35:19.584][127.0.0.1:50989] server connect at.alicdn.com:443 (117.184.249.4:443)
+127.0.0.1:50931: GET https://img.alicdn.com/tps/i3/TB1Do93GVXXXXb0XpXX7WcCNV… HTTP/2.0
+     << HTTP/2.0 200 OK 6.7k
+[08:35:19.604][127.0.0.1:50987] server connect ffa.fliggy.com:443 (203.119.175.203:443)
+[08:35:19.611][127.0.0.1:50988] server connect ffa.fliggy.com:443 (203.119.175.203:443)
+[08:35:19.611][127.0.0.1:50986] server connect ffa.fliggy.com:443 (203.119.175.203:443)
+127.0.0.1:50989: GET https://at.alicdn.com/t/font_yr6gpnb0q0p8ehfr.woff HTTP/2.0
+     << HTTP/2.0 200 OK 4.5k
+[08:35:19.708][127.0.0.1:50987] client disconnect
+[08:35:19.708][127.0.0.1:50987] server disconnect ffa.fliggy.com:443 (203.119.175.203:443)
+[08:35:19.721][127.0.0.1:50988] client disconnect
+[08:35:19.721][127.0.0.1:50988] server disconnect ffa.fliggy.com:443 (203.119.175.203:443)
+127.0.0.1:50982: GET https://ffa.fliggy.com/userInfo.htm?_ksTS=1796430919564… HTTP/2.0
+     << HTTP/2.0 200 OK 185b
+127.0.0.1:50982: GET https://ffa.fliggy.com/userInfo.htm?_ksTS=1796430919515… HTTP/2.0
+     << HTTP/2.0 200 OK 185b
+[08:35:19.733][127.0.0.1:50986] client disconnect
+[08:35:19.733][127.0.0.1:50986] server disconnect ffa.fliggy.com:443 (203.119.175.203:443)
+127.0.0.1:50982: GET https://ffa.fliggy.com/userInfo.htm?_ksTS=1796430919564… HTTP/2.0
+     << HTTP/2.0 200 OK 185b
+127.0.0.1:50982: GET https://ffa.fliggy.com/userInfo.htm?_ksTS=1796430919563… HTTP/2.0
+     << HTTP/2.0 200 OK 185b
+[08:35:19.740][127.0.0.1:50994] client connect
+[08:35:19.750][127.0.0.1:50994] server connect wwc.alicdn.com:443 (117.184.249.4:443)
+127.0.0.1:50903: GET https://g.alicdn.com/tpi/tripbar/0.5.91/??mods/hongbao/… HTTP/2.0
+     << HTTP/2.0 200 OK 4.0k
+127.0.0.1:50903: GET https://g.alicdn.com/tpi/tripbar/0.5.91/??mods/hongbao/… HTTP/2.0
+     << HTTP/2.0 200 OK 2.5k
+127.0.0.1:50957: GET https://gm.mmstat.com/tbtrip.4417.1?cache=[.*]7367742 HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:50994: GET https://wwc.alicdn.com/avatar/getAvatar.do?userId=52918… HTTP/2.0
+     << HTTP/2.0 200 OK 14.6k
+127.0.0.1:50900: GET https://sijipiao.fliggy.com/ie/flight_search_result_pol… HTTP/2.0
+     << HTTP/2.0 200 OK 14.7k
+127.0.0.1:50931: GET https://img.alicdn.com/tps/i3/T1oNSVXc4dXXXXXXXX-50-50.… HTTP/2.0
+     << HTTP/2.0 200 OK 566b
+127.0.0.1:50931: GET https://img.alicdn.com/tps/TB1CvldKpXXXXcLXpXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 328b
+127.0.0.1:50931: GET https://img.alicdn.com/tfs/TB1qKPIprj1gK0jSZFOXXc7GpXa-… HTTP/2.0
+     << HTTP/2.0 200 OK 588b
+127.0.0.1:50931: GET https://img.alicdn.com/tps/TB17vrIPpXXXXahXXXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 604b
+127.0.0.1:50931: GET https://img.alicdn.com/imgextra/i4/O1CN01peQULP20GWvN1E… HTTP/2.0
+     << HTTP/2.0 200 OK 366b
+127.0.0.1:50931: GET https://img.alicdn.com/imgextra/i1/O1CN01MGbYZy28Qcfur2… HTTP/2.0
+     << HTTP/2.0 200 OK 666b
+127.0.0.1:50913: GET https://gw.alicdn.com/tfs/TB12fJAFHr1gK0jSZR0XXbP8XXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 1.0k
+127.0.0.1:50913: GET https://gw.alicdn.com/tfs/TB1KP4DFNv1gK0jSZFFXXb0sXXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 1.4k
+127.0.0.1:50913: GET https://gw.alicdn.com/tfs/TB15EXDFHY1gK0jSZTEXXXDQVXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 1.2k
+127.0.0.1:50913: GET https://gw.alicdn.com/tfs/TB1kLBwFGL7gK0jSZFBXXXZZpXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 1.2k
+127.0.0.1:50913: GET https://gw.alicdn.com/imgextra/i1/O1CN01IQMEeG1riAQCsdP… HTTP/2.0
+     << HTTP/2.0 200 OK 648b
+127.0.0.1:50913: GET https://gw.alicdn.com/tfs/TB1xARyFLb2gK0jSZK9XXaEgFXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 994b
+127.0.0.1:50913: GET https://gw.alicdn.com/tfs/TB1FkRyFLb2gK0jSZK9XXaEgFXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 986b
+127.0.0.1:50913: GET https://gw.alicdn.com/tps/TB1m3p4QXXXXXa2XFXXXXXXXXXX-7… HTTP/2.0
+     << HTTP/2.0 200 OK 104b
+[08:35:20.430][127.0.0.1:50996] client connect
+[08:35:20.431][127.0.0.1:50997] client connect
+[08:35:20.431][127.0.0.1:50998] client connect
+127.0.0.1:50931: GET https://img.alicdn.com/tps/i1/T1e5C5Ff4dXXaY1rfd-32-32.… HTTP/2.0
+     << HTTP/2.0 200 OK 1.7k
+[08:35:20.444][127.0.0.1:51000] client connect
+127.0.0.1:50913: GET https://gw.alicdn.com/imgextra/i1/O1CN01slrMA71vpGs90Sp… HTTP/2.0
+     << HTTP/2.0 200 OK 16.6k
+127.0.0.1:50911: GET https://o.alicdn.com/baxia/baxia-entry-gray/index.js HTTP/2.0
+     << HTTP/2.0 200 OK 9.2k
+[08:35:20.473][127.0.0.1:50996] server connect login.taobao.com:443 (59.82.60.16:443)
+127.0.0.1:50910: GET https://g.alicdn.com/AWSC/AWSC/awsc.js HTTP/2.0
+     << HTTP/2.0 200 OK 5.0k
+127.0.0.1:50910: GET https://g.alicdn.com/sd/baxia/2.5.38/baxiaCommon.js HTTP/2.0
+     << HTTP/2.0 200 OK 14.3k
+[08:35:20.482][127.0.0.1:51000] server connect retcode.taobao.com:443 (59.82.120.37:443)
+[08:35:20.484][127.0.0.1:50997] server connect retcode.taobao.com:443 (59.82.120.37:443)
+[08:35:20.487][127.0.0.1:50998] server connect resource.fliggy.com:443 (203.119.175.203:443)
+127.0.0.1:50903: GET https://g.alicdn.com/AWSC/et/1.83.41/et_f.js HTTP/2.0
+     << HTTP/2.0 200 OK 109k
+[08:35:20.530][127.0.0.1:50997] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for retcode.taobao.com, this may indicate that the client does not trust the proxy's certificate.
+[08:35:20.532][127.0.0.1:50997] client disconnect
+[08:35:20.532][127.0.0.1:50997] server disconnect retcode.taobao.com:443 (59.82.120.37:443)
+127.0.0.1:51000: GET https://retcode.taobao.com/r.png?uid=9459c73b-4a3b-497d… HTTP/2.0
+     << HTTP/2.0 200 OK 183b
+127.0.0.1:51000: GET https://retcode.taobao.com/r.png?uid=9459c73b-4a3b-497d… HTTP/2.0
+     << HTTP/2.0 200 OK 183b
+127.0.0.1:50996: GET https://login.taobao.com/favicon.ico HTTP/2.0
+     << HTTP/2.0 302 Found 337b
+[08:35:20.606][127.0.0.1:51004] client connect
+[08:35:20.632][127.0.0.1:51004] server connect err.taobao.com:443 (112.48.172.131:443)
+127.0.0.1:50998: GET https://resource.fliggy.com/getResource?spm=7310117&cal… HTTP/2.0
+     << HTTP/2.0 200 OK 115b
+127.0.0.1:51004: GET https://err.taobao.com/error1.html HTTP/2.0
+     << HTTP/2.0 302 Found 242b
+[08:35:20.692][127.0.0.1:51006] client connect
+[08:35:20.722][127.0.0.1:51006] server connect error.taobao.com:443 (112.48.172.131:443)
+127.0.0.1:51006: GET https://error.taobao.com/app/tbhome/common/error.html HTTP/2.0
+     << HTTP/2.0 302 Found 242b
+127.0.0.1:51006: GET https://error.taobao.com/tbpc/error.html HTTP/2.0
+     << HTTP/2.0 200 OK 1.0k
+127.0.0.1:50900: GET https://sijipiao.fliggy.com/ie/flight_search_result_pol… HTTP/2.0
+ << stream reset by client (CANCEL)
+[08:35:26.316][127.0.0.1:51023] client connect
+[08:35:26.333][127.0.0.1:50900] client disconnect
+[08:35:26.334][127.0.0.1:50911] client disconnect
+[08:35:26.334][127.0.0.1:50910] client disconnect
+[08:35:26.334][127.0.0.1:50913] client disconnect
+[08:35:26.334][127.0.0.1:50903] client disconnect
+[08:35:26.334][127.0.0.1:50900] server disconnect sijipiao.fliggy.com:443 (203.119.175.203:443)
+[08:35:26.334][127.0.0.1:50911] server disconnect o.alicdn.com:443 (120.226.18.250:443)
+[08:35:26.335][127.0.0.1:50910] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:35:26.335][127.0.0.1:50913] server disconnect gw.alicdn.com:443 (183.194.210.6:443)
+[08:35:26.335][127.0.0.1:50903] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:35:26.335][127.0.0.1:50933] client disconnect
+[08:35:26.335][127.0.0.1:50935] client disconnect
+[08:35:26.335][127.0.0.1:50943] client disconnect
+[08:35:26.335][127.0.0.1:50929] client disconnect
+[08:35:26.335][127.0.0.1:50927] client disconnect
+[08:35:26.335][127.0.0.1:50931] client disconnect
+[08:35:26.335][127.0.0.1:50984] client disconnect
+[08:35:26.335][127.0.0.1:50953] client disconnect
+[08:35:26.336][127.0.0.1:50994] client disconnect
+[08:35:26.336][127.0.0.1:50941] client disconnect
+[08:35:26.336][127.0.0.1:50957] client disconnect
+[08:35:26.336][127.0.0.1:50989] client disconnect
+[08:35:26.336][127.0.0.1:50982] client disconnect
+[08:35:26.336][127.0.0.1:50996] client disconnect
+[08:35:26.336][127.0.0.1:51000] client disconnect
+[08:35:26.336][127.0.0.1:50998] client disconnect
+[08:35:26.336][127.0.0.1:51004] client disconnect
+[08:35:26.336][127.0.0.1:51006] client disconnect
+[08:35:26.336][127.0.0.1:50944] client disconnect
+[08:35:26.336][127.0.0.1:50971] client disconnect
+[08:35:26.336][127.0.0.1:51023] client disconnect
+[08:35:26.337][127.0.0.1:50933] server disconnect api.trip.taobao.com:443 (59.82.121.179:443)
+[08:35:26.337][127.0.0.1:50935] server disconnect h5api.m.fliggy.com:443 (59.82.132.251:443)
+[08:35:26.337][127.0.0.1:50943] server disconnect s.tbcdn.cn:443 (117.184.249.5:443)
+[08:35:26.337][127.0.0.1:50929] server disconnect log.mmstat.com:443 (140.205.151.4:443)
+[08:35:26.337][127.0.0.1:50927] server disconnect traveldetail.feizhu.com:443 (111.32.209.169:443)
+[08:35:26.338][127.0.0.1:50931] server disconnect img.alicdn.com:443 (117.184.249.4:443)
+[08:35:26.338][127.0.0.1:50984] server disconnect tce.alicdn.com:443 (117.184.249.4:443)
+[08:35:26.338][127.0.0.1:50953] server disconnect r.fliggy.com:443 (203.119.175.203:443)
+[08:35:26.338][127.0.0.1:50994] server disconnect wwc.alicdn.com:443 (117.184.249.4:443)
+[08:35:26.338][127.0.0.1:50941] server disconnect fcecore.fliggy.com:443 (203.119.175.203:443)
+[08:35:26.338][127.0.0.1:50957] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+[08:35:26.338][127.0.0.1:50989] server disconnect at.alicdn.com:443 (117.184.249.4:443)
+[08:35:26.338][127.0.0.1:50982] server disconnect ffa.fliggy.com:443 (203.119.175.203:443)
+[08:35:26.339][127.0.0.1:50996] server disconnect login.taobao.com:443 (59.82.60.16:443)
+[08:35:26.339][127.0.0.1:51000] server disconnect retcode.taobao.com:443 (59.82.120.37:443)
+[08:35:26.339][127.0.0.1:50998] server disconnect resource.fliggy.com:443 (203.119.175.203:443)
+[08:35:26.339][127.0.0.1:51004] server disconnect err.taobao.com:443 (112.48.172.131:443)
+[08:35:26.339][127.0.0.1:51006] server disconnect error.taobao.com:443 (112.48.172.131:443)
+[08:35:26.339][127.0.0.1:50944] error establishing server connection: client disconnected
+127.0.0.1:50944: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:35:26.340][127.0.0.1:50971] error establishing server connection: client disconnected
+127.0.0.1:50971: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:35:26.341][127.0.0.1:51023] error establishing server connection: client disconnected
+127.0.0.1:51023: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:35:26.341][127.0.0.1:50897] client disconnect
+[08:35:26.342][127.0.0.1:50897] server disconnect www.gstatic.com:443 (223.106.89.226:443)
+[08:36:39.423][127.0.0.1:51249] client connect
+[08:36:39.488][127.0.0.1:51249] server connect www.gstatic.com:443 (223.106.89.226:443)
+[08:36:39.578][127.0.0.1:51251] client connect
+[08:36:39.618][127.0.0.1:51251] server connect sijipiao.fliggy.com:443 (203.119.169.44:443)
+127.0.0.1:51249: GET https://www.gstatic.com/ohttp_gateway/hpke_public_keys/… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:51251: GET https://sijipiao.fliggy.com/ie/flight_search_result.htm… HTTP/2.0
+     << HTTP/2.0 200 OK 19.3k
+[08:36:39.849][127.0.0.1:51253] client connect
+[08:36:39.849][127.0.0.1:51254] client connect
+[08:36:39.850][127.0.0.1:51255] client connect
+[08:36:39.850][127.0.0.1:51256] client connect
+[08:36:39.850][127.0.0.1:51257] client connect
+[08:36:39.850][127.0.0.1:51258] client connect
+[08:36:39.851][127.0.0.1:51259] client connect
+[08:36:39.851][127.0.0.1:51260] client connect
+[08:36:39.851][127.0.0.1:51261] client connect
+[08:36:39.851][127.0.0.1:51262] client connect
+[08:36:39.851][127.0.0.1:51263] client connect
+[08:36:39.886][127.0.0.1:51254] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:36:39.886][127.0.0.1:51259] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:36:39.886][127.0.0.1:51263] server connect gw.alicdn.com:443 (183.194.210.7:443)
+[08:36:39.888][127.0.0.1:51260] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:36:39.888][127.0.0.1:51256] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:36:39.889][127.0.0.1:51257] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:36:39.889][127.0.0.1:51258] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:36:39.889][127.0.0.1:51253] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:36:39.889][127.0.0.1:51255] server connect g.alicdn.com:443 (117.184.249.5:443)
+[08:36:39.894][127.0.0.1:51262] server connect o.alicdn.com:443 (39.185.246.10:443)
+[08:36:39.896][127.0.0.1:51261] server connect o.alicdn.com:443 (39.185.246.10:443)
+[08:36:39.922][127.0.0.1:51260] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for g.alicdn.com, this may indicate that the client does not trust the proxy's certificate.
+[08:36:39.932][127.0.0.1:51260] client disconnect
+[08:36:39.933][127.0.0.1:51256] client disconnect
+[08:36:39.933][127.0.0.1:51257] client disconnect
+[08:36:39.933][127.0.0.1:51258] client disconnect
+[08:36:39.933][127.0.0.1:51253] client disconnect
+[08:36:39.933][127.0.0.1:51255] client disconnect
+[08:36:39.933][127.0.0.1:51260] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:36:39.934][127.0.0.1:51253] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:36:39.934][127.0.0.1:51255] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:36:39.934][127.0.0.1:51256] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:36:39.934][127.0.0.1:51257] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:36:39.934][127.0.0.1:51258] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:36:39.935][127.0.0.1:51262] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for o.alicdn.com, this may indicate that the client does not trust the proxy's certificate.
+[08:36:39.937][127.0.0.1:51262] client disconnect
+[08:36:39.937][127.0.0.1:51262] server disconnect o.alicdn.com:443 (39.185.246.10:443)
+127.0.0.1:51259: GET https://g.alicdn.com/tpi/trip-retcode/index.js HTTP/2.0
+     << HTTP/2.0 200 OK 5.8k
+127.0.0.1:51254: GET https://g.alicdn.com/trip/rx-flight-service/1.11.7/page… HTTP/2.0
+     << HTTP/2.0 200 OK 751b
+127.0.0.1:51263: GET https://gw.alicdn.com/tps/TB1dnmpQXXXXXXwXXXXXXXXXXXX-1… HTTP/2.0
+     << HTTP/2.0 200 OK 288b
+127.0.0.1:51254: GET https://g.alicdn.com/??tpi/pi/1.2.78/base/index-min.css… HTTP/2.0
+     << HTTP/2.0 200 OK 9.6k
+127.0.0.1:51254: GET https://g.alicdn.com/tb/global/3.5.34/global-min.css HTTP/2.0
+     << HTTP/2.0 200 OK 5.5k
+127.0.0.1:51254: GET https://g.alicdn.com//trip/iflight-search/1.10.94/??mod… HTTP/2.0
+     << HTTP/2.0 200 OK 10.1k
+127.0.0.1:51254: GET https://g.alicdn.com/tpi/pi/1.2.78/??base/index-min.css… HTTP/2.0
+     << HTTP/2.0 200 OK 2.9k
+127.0.0.1:51254: GET https://g.alicdn.com//trip/iflight-search/1.10.94/widge… HTTP/2.0
+     << HTTP/2.0 200 OK 61b
+127.0.0.1:51254: GET https://g.alicdn.com/??tpi/pi/1.2.83/seed-min.js,tpi/he… HTTP/2.0
+     << HTTP/2.0 200 OK 16.0k
+127.0.0.1:51259: GET https://g.alicdn.com/trip/rx-flight-service/1.11.7/page… HTTP/2.0
+     << HTTP/2.0 200 OK 114k
+127.0.0.1:51254: GET https://g.alicdn.com/??kissy/k/1.4.14/seed-min.js,tb/gl… HTTP/2.0
+     << HTTP/2.0 200 OK 32.1k
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/config… HTTP/2.0
+     << HTTP/2.0 200 OK 2.6k
+127.0.0.1:51254: GET https://g.alicdn.com/alilog/mlog/aplus_v2.js HTTP/2.0
+     << HTTP/2.0 200 OK 6.6k
+127.0.0.1:51254: GET https://g.alicdn.com/sd/sufei/0.3.112/app/common/sufei-… HTTP/2.0
+     << HTTP/2.0 200 OK 7.2k
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/mods/b… HTTP/2.0
+     << HTTP/2.0 200 OK 1.0k
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/mods/b… HTTP/2.0
+     << HTTP/2.0 200 OK 1.2k
+[08:36:39.988][127.0.0.1:51275] client connect
+127.0.0.1:51254: GET https://g.alicdn.com/kissy/k/1.4.14/??node-min.js,dom/b… HTTP/2.0
+     << HTTP/2.0 200 OK 31.7k
+127.0.0.1:51254: GET https://g.alicdn.com/kissy/k/1.4.14/??io-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 7.1k
+127.0.0.1:51261: GET https://o.alicdn.com/tpi/pc-header-footer/menu-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 6.6k
+127.0.0.1:51259: GET https://g.alicdn.com/alilog/??s/8.15.25/plugin/aplus_cl… HTTP/2.0
+     << HTTP/2.0 200 OK 44.2k
+[08:36:40.015][127.0.0.1:51277] client connect
+127.0.0.1:51261: GET https://o.alicdn.com/tpi/pc-header-footer/top-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 13.4k
+127.0.0.1:51261: GET https://o.alicdn.com/tpi/pc-header-footer/footer-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 7.4k
+[08:36:40.024][127.0.0.1:51279] client connect
+[08:36:40.031][127.0.0.1:51275] server connect traveldetail.feizhu.com:443 (111.32.202.188:443)
+[08:36:40.032][127.0.0.1:51280] client connect
+[08:36:40.035][127.0.0.1:51281] client connect
+[08:36:40.035][127.0.0.1:51282] client connect
+[08:36:40.035][127.0.0.1:51283] client connect
+[08:36:40.036][127.0.0.1:51284] client connect
+[08:36:40.036][127.0.0.1:51285] client connect
+[08:36:40.037][127.0.0.1:51286] client connect
+[08:36:40.042][127.0.0.1:51287] client connect
+[08:36:40.052][127.0.0.1:51288] client connect
+127.0.0.1:51254: GET https://g.alicdn.com/mpi/mtop/1.28.28/index-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 25.9k
+127.0.0.1:51254: GET https://g.alicdn.com/tpi/pi/1.2.78/??autocomplete/autoc… HTTP/2.0
+     << HTTP/2.0 200 OK 5.2k
+[08:36:40.074][127.0.0.1:51277] server connect log.mmstat.com:443 (140.205.151.4:443)
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 1.1k
+127.0.0.1:51254: GET https://g.alicdn.com/tpi/pi/1.2.78/??searcher/index-min… HTTP/2.0
+     << HTTP/2.0 200 OK 40.9k
+[08:36:40.085][127.0.0.1:51299] client connect
+127.0.0.1:51254: GET https://g.alicdn.com/kissy/k/1.4.14/??base-min.js,attri… HTTP/2.0
+     << HTTP/2.0 200 OK 31.2k
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??glob… HTTP/2.0
+     << HTTP/2.0 200 OK 4.3k
+127.0.0.1:51263: GET https://gw.alicdn.com/imgextra/i3/O1CN01jrdhJC25uts1iRI… HTTP/2.0
+     << HTTP/2.0 200 OK 188b
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 2.8k
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 20.2k
+127.0.0.1:51263: GET https://gw.alicdn.com/imgextra/i2/O1CN01YXxnPA27uYou8vH… HTTP/2.0
+     << HTTP/2.0 200 OK 4.6k
+127.0.0.1:51263: GET https://gw.alicdn.com/imgextra/i1/O1CN01ZPHxYj28iTzR0F8… HTTP/2.0
+     << HTTP/2.0 200 OK 4.1k
+127.0.0.1:51263: GET https://gw.alicdn.com/imgextra/i4/O1CN01sfA8kT1H2eAyEAz… HTTP/2.0
+     << HTTP/2.0 200 OK 4.2k
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 262b
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 3.8k
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 839b
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 366b
+[08:36:40.103][127.0.0.1:51281] server connect img.alicdn.com:443 (117.184.249.5:443)
+[08:36:40.103][127.0.0.1:51286] server connect s.tbcdn.cn:443 (117.184.249.5:443)
+[08:36:40.103][127.0.0.1:51284] server connect img.alicdn.com:443 (117.184.249.5:443)
+[08:36:40.103][127.0.0.1:51282] server connect img.alicdn.com:443 (117.184.249.5:443)
+[08:36:40.103][127.0.0.1:51283] server connect img.alicdn.com:443 (117.184.249.5:443)
+[08:36:40.103][127.0.0.1:51279] server connect img.alicdn.com:443 (117.184.249.5:443)
+[08:36:40.104][127.0.0.1:51287] server connect img.alicdn.com:443 (117.184.249.5:443)
+127.0.0.1:51254: GET https://g.alicdn.com/kissy/k/1.4.14/??cookie-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 474b
+127.0.0.1:51263: GET https://gw.alicdn.com/imgextra/i1/O1CN017kmiU827qthkDTf… HTTP/2.0
+     << HTTP/2.0 200 OK 3.9k
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 372b
+127.0.0.1:51263: GET https://gw.alicdn.com/imgextra/i1/O1CN01BfkKUW1FEtXHSZx… HTTP/2.0
+     << HTTP/2.0 200 OK 3.4k
+127.0.0.1:51263: GET https://gw.alicdn.com/tps/TB1zcWeQXXXXXcuXXXXXXXXXXXX-2… HTTP/2.0
+     << HTTP/2.0 200 OK 254b
+127.0.0.1:51263: GET https://gw.alicdn.com/tfs/TB1tthN48r0gK0jSZFnXXbRRXXa-2… HTTP/2.0
+     << HTTP/2.0 200 OK 886b
+127.0.0.1:51263: GET https://gw.alicdn.com/tps/TB1cZ4.QXXXXXa1XpXXXXXXXXXX-1… HTTP/2.0
+     << HTTP/2.0 200 OK 170b
+127.0.0.1:51275: GET https://traveldetail.feizhu.com/config/lazymap.json?_fl… HTTP/2.0
+     << HTTP/2.0 200 OK 594b
+[08:36:40.164][127.0.0.1:51280] server connect api.trip.taobao.com:443 (59.82.121.163:443)
+[08:36:40.164][127.0.0.1:51285] server connect fcecore.fliggy.com:443 (203.119.169.44:443)
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 7.1k
+127.0.0.1:51254: GET https://g.alicdn.com/kg/??juicer/2.0.0/index-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 2.9k
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 551b
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??widg… HTTP/2.0
+     << HTTP/2.0 200 OK 2.0k
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 2.2k
+127.0.0.1:51254: GET https://g.alicdn.com/kg/??offline/3.0.1/index-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 1.5k
+127.0.0.1:51254: GET https://g.alicdn.com/trip/iflight-search/1.10.94/??mods… HTTP/2.0
+     << HTTP/2.0 200 OK 33.1k
+[08:36:40.193][127.0.0.1:51301] client connect
+[08:36:40.202][127.0.0.1:51279] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for img.alicdn.com, this may indicate that the client does not trust the proxy's certificate.
+[08:36:40.202][127.0.0.1:51287] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for img.alicdn.com, this may indicate that the client does not trust the proxy's certificate.
+[08:36:40.202][127.0.0.1:51282] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for img.alicdn.com, this may indicate that the client does not trust the proxy's certificate.
+[08:36:40.202][127.0.0.1:51283] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for img.alicdn.com, this may indicate that the client does not trust the proxy's certificate.
+[08:36:40.203][127.0.0.1:51284] Client TLS handshake failed. The client disconnected during the handshake. If this happens consistently for img.alicdn.com, this may indicate that the client does not trust the proxy's certificate.
+[08:36:40.206][127.0.0.1:51282] client disconnect
+[08:36:40.206][127.0.0.1:51283] client disconnect
+[08:36:40.207][127.0.0.1:51299] server connect h5api.m.fliggy.com:443 (59.82.132.251:443)
+[08:36:40.207][127.0.0.1:51279] client disconnect
+[08:36:40.208][127.0.0.1:51282] server disconnect img.alicdn.com:443 (117.184.249.5:443)
+[08:36:40.208][127.0.0.1:51283] server disconnect img.alicdn.com:443 (117.184.249.5:443)
+[08:36:40.208][127.0.0.1:51287] client disconnect
+[08:36:40.208][127.0.0.1:51287] server disconnect img.alicdn.com:443 (117.184.249.5:443)
+[08:36:40.210][127.0.0.1:51279] server disconnect img.alicdn.com:443 (117.184.249.5:443)
+[08:36:40.210][127.0.0.1:51284] client disconnect
+[08:36:40.212][127.0.0.1:51284] server disconnect img.alicdn.com:443 (117.184.249.5:443)
+127.0.0.1:51286: GET https://s.tbcdn.cn/s/kissy/gallery/??juicer/1.3/index-m… HTTP/2.0
+     << HTTP/2.0 200 OK 4.4k
+127.0.0.1:51277: GET https://log.mmstat.com/v.gif?logtype=1&title=%E5%8C%97%… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+[08:36:40.230][127.0.0.1:51303] client connect
+[08:36:40.239][127.0.0.1:51305] client connect
+[08:36:40.239][127.0.0.1:51306] client connect
+127.0.0.1:51281: GET https://img.alicdn.com/tps/TB1D5koKVXXXXa5apXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 128b
+127.0.0.1:51281: GET https://img.alicdn.com/imgextra/i1/O1CN01gjTU3l1Zm8azDq… HTTP/2.0
+     << HTTP/2.0 200 OK 7.6k
+127.0.0.1:51281: GET https://img.alicdn.com/tps/TB1_5K4KVXXXXcjXpXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 150b
+127.0.0.1:51281: GET https://img.alicdn.com/imgextra/i2/O1CN0117AaDG1xnYaucZ… HTTP/2.0
+     << HTTP/2.0 200 OK 4.2k
+127.0.0.1:51281: GET https://img.alicdn.com/imgextra/i2/O1CN01CVqGAy1oj8EbNc… HTTP/2.0
+     << HTTP/2.0 200 OK 396b
+127.0.0.1:51281: GET https://img.alicdn.com/imgextra/i4/O1CN01ReZ9yD1ov2WydQ… HTTP/2.0
+     << HTTP/2.0 200 OK 356b
+127.0.0.1:51281: GET https://img.alicdn.com/imgextra/i2/O1CN01n0AFKW28poKCSy… HTTP/2.0
+     << HTTP/2.0 200 OK 308b
+127.0.0.1:51281: GET https://img.alicdn.com/tps/TB1nO.mKVXXXXX7XFXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 108b
+127.0.0.1:51281: GET https://img.alicdn.com/imgextra/i1/O1CN01elRJXZ1jN54vu4… HTTP/2.0
+     << HTTP/2.0 200 OK 142b
+[08:36:40.247][127.0.0.1:51301] server connect r.fliggy.com:443 (203.119.169.44:443)
+[08:36:40.249][127.0.0.1:51307] client connect
+127.0.0.1:51281: GET https://img.alicdn.com/tps/i2/T1wju6FalbXXaHNz_X-16-16.… HTTP/2.0
+     << HTTP/2.0 200 OK 1.5k
+[08:36:40.251][127.0.0.1:51308] client connect
+127.0.0.1:51281: GET https://img.alicdn.com/tps/i1/T1Fgv9FjNXXXc_3rHg-20-100… HTTP/2.0
+     << HTTP/2.0 200 OK 618b
+127.0.0.1:51281: GET https://img.alicdn.com/tps/i1/T141f6FcxbXXc_3rHg-20-100… HTTP/2.0
+     << HTTP/2.0 200 OK 404b
+127.0.0.1:51280: GET https://api.trip.taobao.com/login-api?0.410012755636326… HTTP/2.0
+     << HTTP/2.0 502 Bad Gateway 648b
+[08:36:40.264][127.0.0.1:51305] server connect gm.mmstat.com:443 (223.109.195.138:443)
+[08:36:40.265][127.0.0.1:51306] server connect gm.mmstat.com:443 (223.109.195.138:443)
+[08:36:40.268][127.0.0.1:51303] server connect r.fliggy.com:443 (203.119.169.44:443)
+[08:36:40.271][127.0.0.1:51307] server connect gm.mmstat.com:443 (223.109.195.138:443)
+127.0.0.1:51254: GET https://g.alicdn.com/aliww/web.ww/scripts/webww.js HTTP/2.0
+     << HTTP/2.0 200 OK 10.1k
+[08:36:40.275][127.0.0.1:51308] server connect gm.mmstat.com:443 (223.109.195.138:443)
+[08:36:40.279][127.0.0.1:51313] client connect
+[08:36:40.279][127.0.0.1:51314] client connect
+127.0.0.1:51251: GET https://sijipiao.fliggy.com/ie/timeZoneQuery.do?_ksTS=1… HTTP/2.0
+     << HTTP/2.0 200 OK 56b
+127.0.0.1:51254: GET https://g.alicdn.com/aliww/web.ww.im/0.2.1/scripts/adap… HTTP/2.0
+     << HTTP/2.0 200 OK 756b
+[08:36:40.303][127.0.0.1:51314] server connect gm.mmstat.com:443 (223.109.195.138:443)
+[08:36:40.303][127.0.0.1:51313] server connect gm.mmstat.com:443 (223.109.195.138:443)
+127.0.0.1:51299: GET https://h5api.m.fliggy.com/h5/mtop.alitrip.ffatouch.mem… HTTP/2.0
+     << HTTP/2.0 200 OK 167b
+127.0.0.1:51281: GET https://img.alicdn.com/tps/i3/T1upvrXbFdXXbRt4oj-57-106… HTTP/2.0
+     << HTTP/2.0 200 OK 769b
+127.0.0.1:51281: GET https://img.alicdn.com/tps/i1/T1MwfeXdFsXXcLztbA-149-29… HTTP/2.0
+     << HTTP/2.0 200 OK 4.7k
+[08:36:40.324][127.0.0.1:51306] client disconnect
+[08:36:40.325][127.0.0.1:51306] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+[08:36:40.329][127.0.0.1:51308] client disconnect
+[08:36:40.330][127.0.0.1:51308] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+127.0.0.1:51285: GET https://fcecore.fliggy.com/mget?rids=880713&callback=js… HTTP/2.0
+     << HTTP/2.0 200 OK 645b
+127.0.0.1:51305: GET https://gm.mmstat.com/tbtrip.18.2.1?gmkey=&gokey=uidapl… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:51305: GET https://gm.mmstat.com/tbtrip.18.1.1?gmkey=&gokey=startE… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:51305: GET https://gm.mmstat.com/fliggy-pc.iflight-search.child-an… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:51305: GET https://gm.mmstat.com/wwgw.1.38?cache=6461391&wwnick=cn… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:51305: GET https://gm.mmstat.com/tbtrip.18.2.5?gmkey=&gokey=uidapl… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:51305: GET https://gm.mmstat.com/wwgw.light.pv?cache=4715033&wwnic… HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+[08:36:40.353][127.0.0.1:51314] client disconnect
+[08:36:40.354][127.0.0.1:51314] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+[08:36:40.354][127.0.0.1:51307] client disconnect
+[08:36:40.355][127.0.0.1:51307] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+127.0.0.1:51281: GET https://img.alicdn.com/imgextra/i2/O1CN01ftzg1H1ZGXJ6Iw… HTTP/2.0
+     << HTTP/2.0 200 OK 306b
+127.0.0.1:51281: GET https://img.alicdn.com/imgextra/i3/O1CN01V1elel1wE027ju… HTTP/2.0
+     << HTTP/2.0 200 OK 23.9k
+[08:36:40.370][127.0.0.1:51313] client disconnect
+[08:36:40.370][127.0.0.1:51313] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+127.0.0.1:51299: GET https://h5api.m.fliggy.com/h5/mtop.alitrip.ffatouch.mem… HTTP/2.0
+     << HTTP/2.0 200 OK 167b
+127.0.0.1:51251: GET https://sijipiao.fliggy.com/sop/alert/listing?_ksTS=179… HTTP/2.0
+     << HTTP/2.0 200 OK 2.9k
+127.0.0.1:51263: GET https://gw.alicdn.com/imgextra/i4/O1CN01Cv2TV920gB5aVMM… HTTP/2.0
+     << HTTP/2.0 200 OK 17.6k
+127.0.0.1:51263: GET https://gw.alicdn.com/imgextra/i1/O1CN01odf21S1kTK8LTty… HTTP/2.0
+     << HTTP/2.0 200 OK 3.8k
+[08:36:40.387][127.0.0.1:51303] client disconnect
+127.0.0.1:51263: GET https://gw.alicdn.com/tfs/TB1.hdTrG61gK0jSZFlXXXDKFXa-6… HTTP/2.0
+     << HTTP/2.0 200 OK 1.5k
+[08:36:40.388][127.0.0.1:51303] server disconnect r.fliggy.com:443 (203.119.169.44:443)
+127.0.0.1:51263: GET https://gw.alicdn.com/imgextra/i2/O1CN01NVxlKO1Gvm3YFcm… HTTP/2.0
+     << HTTP/2.0 200 OK 7.2k
+127.0.0.1:51263: GET https://gw.alicdn.com/imgextra/i2/O1CN015b5zFW24JVl1e9z… HTTP/2.0
+     << HTTP/2.0 200 OK 5.2k
+127.0.0.1:51263: GET https://gw.alicdn.com/imgextra/i4/O1CN01BdPeo51nP9MKCw2… HTTP/2.0
+     << HTTP/2.0 200 OK 9.7k
+127.0.0.1:51263: GET https://gw.alicdn.com/imgextra/i4/O1CN01cqPfNB1WljDgkaX… HTTP/2.0
+     << HTTP/2.0 200 OK 9.8k
+127.0.0.1:51263: GET https://gw.alicdn.com/imgextra/i4/O1CN014pBwCy1S3yvLsZb… HTTP/2.0
+     << HTTP/2.0 200 OK 4.7k
+127.0.0.1:51263: GET https://gw.alicdn.com/imgextra/i1/O1CN01SYYSFk1oEtuxHRC… HTTP/2.0
+     << HTTP/2.0 200 OK 4.7k
+127.0.0.1:51263: GET https://gw.alicdn.com/tfs/TB17Ss8ASBYBeNjy0FeXXbnmFXa-2… HTTP/2.0
+     << HTTP/2.0 200 OK 518b
+[08:36:40.415][127.0.0.1:51317] client connect
+127.0.0.1:51299: GET https://h5api.m.fliggy.com/h5/mtop.alitrip.ffatouch.mem… HTTP/2.0
+     << HTTP/2.0 200 OK 165b
+127.0.0.1:51301: GET https://r.fliggy.com/recommend/inter/nearby?_ksTS=17964… HTTP/2.0
+     << HTTP/2.0 200 OK 189b
+127.0.0.1:51301: GET https://r.fliggy.com/recommend/inter/nearby?_ksTS=17964… HTTP/2.0
+     << HTTP/2.0 200 OK 188b
+127.0.0.1:51299: GET https://h5api.m.fliggy.com/h5/mtop.alitrip.ffatouch.mem… HTTP/2.0
+     << HTTP/2.0 200 OK 323b
+127.0.0.1:51277: GET https://log.mmstat.com/eg.js?t=%3CREDACTED%3E HTTP/2.0
+     << HTTP/2.0 200 OK 91b
+127.0.0.1:51254: GET https://g.alicdn.com/tpi/tripbar/0.5.91/seed-min.js HTTP/2.0
+     << HTTP/2.0 200 OK 1.2k
+127.0.0.1:51254: GET https://g.alicdn.com/tpi/tripbar/0.5.91/??main/expand-t… HTTP/2.0
+     << HTTP/2.0 200 OK 15.6k
+127.0.0.1:51254: GET https://g.alicdn.com/tpi/tripbar/0.5.91/??main/mallbar-… HTTP/2.0
+     << HTTP/2.0 200 OK 25.2k
+127.0.0.1:51254: GET https://g.alicdn.com/kissy/k/1.4.14/??swf-min.js?t=1.js HTTP/2.0
+     << HTTP/2.0 200 OK 2.3k
+[08:36:42.312][127.0.0.1:51326] client connect
+[08:36:42.315][127.0.0.1:51327] client connect
+[08:36:42.342][127.0.0.1:51327] server connect tce.alicdn.com:443 (117.184.249.4:443)
+[08:36:42.367][127.0.0.1:51326] server connect ffa.fliggy.com:443 (203.119.169.158:443)
+127.0.0.1:51327: GET https://tce.alicdn.com/api/data.htm?callback=__mallbarG… HTTP/2.0
+     << HTTP/2.0 200 OK 877b
+[08:36:42.378][127.0.0.1:51330] client connect
+[08:36:42.379][127.0.0.1:51331] client connect
+[08:36:42.379][127.0.0.1:51332] client connect
+[08:36:42.384][127.0.0.1:51333] client connect
+127.0.0.1:51281: GET https://img.alicdn.com/tps/TB1sug.LVXXXXXOapXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 4.3k
+127.0.0.1:51281: GET https://img.alicdn.com/tps/i1/TB1aUI8FFXXXXatXXXX5dqQ4X… HTTP/2.0
+     << HTTP/2.0 200 OK 5.9k
+127.0.0.1:51281: GET https://img.alicdn.com/tps/i3/TB1Do93GVXXXXb0XpXX7WcCNV… HTTP/2.0
+     << HTTP/2.0 200 OK 6.7k
+[08:36:42.408][127.0.0.1:51333] server connect at.alicdn.com:443 (117.184.249.5:443)
+[08:36:42.425][127.0.0.1:51331] server connect ffa.fliggy.com:443 (203.119.169.158:443)
+[08:36:42.426][127.0.0.1:51330] server connect ffa.fliggy.com:443 (203.119.169.158:443)
+[08:36:42.433][127.0.0.1:51332] server connect ffa.fliggy.com:443 (203.119.169.158:443)
+127.0.0.1:51333: GET https://at.alicdn.com/t/font_yr6gpnb0q0p8ehfr.woff HTTP/2.0
+     << HTTP/2.0 200 OK 4.5k
+127.0.0.1:51326: GET https://ffa.fliggy.com/userInfo.htm?_ksTS=1796431002378… HTTP/2.0
+     << HTTP/2.0 200 OK 185b
+127.0.0.1:51326: GET https://ffa.fliggy.com/userInfo.htm?_ksTS=1796431002378… HTTP/2.0
+     << HTTP/2.0 200 OK 185b
+127.0.0.1:51326: GET https://ffa.fliggy.com/userInfo.htm?_ksTS=1796431002377… HTTP/2.0
+     << HTTP/2.0 200 OK 185b
+[08:36:42.559][127.0.0.1:51331] client disconnect
+[08:36:42.560][127.0.0.1:51331] server disconnect ffa.fliggy.com:443 (203.119.169.158:443)
+[08:36:42.560][127.0.0.1:51330] client disconnect
+[08:36:42.561][127.0.0.1:51330] server disconnect ffa.fliggy.com:443 (203.119.169.158:443)
+127.0.0.1:51326: GET https://ffa.fliggy.com/userInfo.htm?_ksTS=1796431002310… HTTP/2.0
+     << HTTP/2.0 200 OK 185b
+[08:36:42.565][127.0.0.1:51339] client connect
+127.0.0.1:51254: GET https://g.alicdn.com/tpi/tripbar/0.5.91/??mods/hongbao/… HTTP/2.0
+     << HTTP/2.0 200 OK 4.0k
+127.0.0.1:51254: GET https://g.alicdn.com/tpi/tripbar/0.5.91/??mods/hongbao/… HTTP/2.0
+     << HTTP/2.0 200 OK 2.5k
+[08:36:42.581][127.0.0.1:51332] client disconnect
+[08:36:42.582][127.0.0.1:51332] server disconnect ffa.fliggy.com:443 (203.119.169.158:443)
+[08:36:42.588][127.0.0.1:51339] server connect wwc.alicdn.com:443 (117.184.249.4:443)
+127.0.0.1:51305: GET https://gm.mmstat.com/tbtrip.4417.1?cache=[.*]7167708 HTTP/2.0
+     << HTTP/2.0 200 OK 43b
+127.0.0.1:51339: GET https://wwc.alicdn.com/avatar/getAvatar.do?userId=52918… HTTP/2.0
+     << HTTP/2.0 200 OK 14.6k
+127.0.0.1:51251: GET https://sijipiao.fliggy.com/ie/flight_search_result_pol… HTTP/2.0
+     << HTTP/2.0 200 OK 14.7k
+127.0.0.1:51281: GET https://img.alicdn.com/tps/i3/T1oNSVXc4dXXXXXXXX-50-50.… HTTP/2.0
+     << HTTP/2.0 200 OK 566b
+127.0.0.1:51281: GET https://img.alicdn.com/tps/TB1CvldKpXXXXcLXpXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 328b
+127.0.0.1:51263: GET https://gw.alicdn.com/tfs/TB15EXDFHY1gK0jSZTEXXXDQVXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 1.2k
+127.0.0.1:51281: GET https://img.alicdn.com/tfs/TB1qKPIprj1gK0jSZFOXXc7GpXa-… HTTP/2.0
+     << HTTP/2.0 200 OK 588b
+127.0.0.1:51263: GET https://gw.alicdn.com/tfs/TB12fJAFHr1gK0jSZR0XXbP8XXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 1.0k
+127.0.0.1:51281: GET https://img.alicdn.com/tps/TB17vrIPpXXXXahXXXXXXXXXXXX-… HTTP/2.0
+     << HTTP/2.0 200 OK 604b
+127.0.0.1:51263: GET https://gw.alicdn.com/tfs/TB1KP4DFNv1gK0jSZFFXXb0sXXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 1.4k
+127.0.0.1:51281: GET https://img.alicdn.com/imgextra/i4/O1CN01peQULP20GWvN1E… HTTP/2.0
+     << HTTP/2.0 200 OK 366b
+127.0.0.1:51263: GET https://gw.alicdn.com/tfs/TB1kLBwFGL7gK0jSZFBXXXZZpXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 1.2k
+127.0.0.1:51263: GET https://gw.alicdn.com/imgextra/i1/O1CN01IQMEeG1riAQCsdP… HTTP/2.0
+     << HTTP/2.0 200 OK 648b
+127.0.0.1:51263: GET https://gw.alicdn.com/tfs/TB1xARyFLb2gK0jSZK9XXaEgFXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 994b
+127.0.0.1:51263: GET https://gw.alicdn.com/tfs/TB1FkRyFLb2gK0jSZK9XXaEgFXa-4… HTTP/2.0
+     << HTTP/2.0 200 OK 986b
+127.0.0.1:51281: GET https://img.alicdn.com/imgextra/i1/O1CN01MGbYZy28Qcfur2… HTTP/2.0
+     << HTTP/2.0 200 OK 666b
+127.0.0.1:51263: GET https://gw.alicdn.com/tps/TB1m3p4QXXXXXa2XFXXXXXXXXXX-7… HTTP/2.0
+     << HTTP/2.0 200 OK 104b
+[08:36:42.921][127.0.0.1:51341] client connect
+[08:36:42.922][127.0.0.1:51342] client connect
+[08:36:42.923][127.0.0.1:51343] client connect
+127.0.0.1:51281: GET https://img.alicdn.com/tps/i1/T1e5C5Ff4dXXaY1rfd-32-32.… HTTP/2.0
+     << HTTP/2.0 200 OK 1.7k
+127.0.0.1:51263: GET https://gw.alicdn.com/imgextra/i1/O1CN01slrMA71vpGs90Sp… HTTP/2.0
+     << HTTP/2.0 200 OK 16.6k
+127.0.0.1:51261: GET https://o.alicdn.com/baxia/baxia-entry-gray/index.js HTTP/2.0
+     << HTTP/2.0 200 OK 9.3k
+[08:36:43.013][127.0.0.1:51343] server connect resource.fliggy.com:443 (203.119.169.158:443)
+[08:36:43.013][127.0.0.1:51341] server connect login.taobao.com:443 (203.119.169.39:443)
+127.0.0.1:51259: GET https://g.alicdn.com/AWSC/AWSC/awsc.js HTTP/2.0
+     << HTTP/2.0 200 OK 5.0k
+127.0.0.1:51259: GET https://g.alicdn.com/sd/baxia/2.5.38/baxiaCommon.js HTTP/2.0
+     << HTTP/2.0 200 OK 14.3k
+[08:36:43.021][127.0.0.1:51342] server connect retcode.taobao.com:443 (59.82.122.140:443)
+127.0.0.1:51254: GET https://g.alicdn.com/AWSC/et/1.83.41/et_f.js HTTP/2.0
+     << HTTP/2.0 200 OK 109k
+127.0.0.1:51342: GET https://retcode.taobao.com/r.png?uid=ddb6d2ba-0471-416c… HTTP/2.0
+     << HTTP/2.0 200 OK 183b
+127.0.0.1:51341: GET https://login.taobao.com/favicon.ico HTTP/2.0
+     << HTTP/2.0 302 Found 337b
+[08:36:43.204][127.0.0.1:51349] client connect
+127.0.0.1:51343: GET https://resource.fliggy.com/getResource?spm=7310117&cal… HTTP/2.0
+     << HTTP/2.0 200 OK 115b
+[08:36:43.245][127.0.0.1:51349] server connect err.taobao.com:443 (112.48.172.132:443)
+127.0.0.1:51342: GET https://retcode.taobao.com/r.png?uid=ddb6d2ba-0471-416c… HTTP/2.0
+     << HTTP/2.0 200 OK 183b
+127.0.0.1:51349: GET https://err.taobao.com/error1.html HTTP/2.0
+     << HTTP/2.0 302 Found 242b
+[08:36:43.422][127.0.0.1:51352] client connect
+[08:36:43.551][127.0.0.1:51352] server connect error.taobao.com:443 (112.48.172.132:443)
+127.0.0.1:51352: GET https://error.taobao.com/app/tbhome/common/error.html HTTP/2.0
+     << HTTP/2.0 302 Found 242b
+127.0.0.1:51352: GET https://error.taobao.com/tbpc/error.html HTTP/2.0
+     << HTTP/2.0 200 OK 1.0k
+127.0.0.1:51251: GET https://sijipiao.fliggy.com/ie/flight_search_result_pol… HTTP/2.0
+ << stream reset by client (CANCEL)
+[08:36:48.075][127.0.0.1:51365] client connect
+[08:36:48.097][127.0.0.1:51251] client disconnect
+[08:36:48.098][127.0.0.1:51251] server disconnect sijipiao.fliggy.com:443 (203.119.169.44:443)
+[08:36:48.100][127.0.0.1:51261] client disconnect
+[08:36:48.100][127.0.0.1:51259] client disconnect
+[08:36:48.100][127.0.0.1:51286] client disconnect
+[08:36:48.100][127.0.0.1:51263] client disconnect
+[08:36:48.101][127.0.0.1:51261] server disconnect o.alicdn.com:443 (39.185.246.10:443)
+[08:36:48.101][127.0.0.1:51259] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:36:48.101][127.0.0.1:51286] server disconnect s.tbcdn.cn:443 (117.184.249.5:443)
+[08:36:48.101][127.0.0.1:51263] server disconnect gw.alicdn.com:443 (183.194.210.7:443)
+[08:36:48.101][127.0.0.1:51254] client disconnect
+[08:36:48.101][127.0.0.1:51280] client disconnect
+[08:36:48.102][127.0.0.1:51277] client disconnect
+[08:36:48.102][127.0.0.1:51275] client disconnect
+[08:36:48.102][127.0.0.1:51281] client disconnect
+[08:36:48.102][127.0.0.1:51327] client disconnect
+[08:36:48.102][127.0.0.1:51299] client disconnect
+[08:36:48.102][127.0.0.1:51285] client disconnect
+[08:36:48.102][127.0.0.1:51301] client disconnect
+[08:36:48.102][127.0.0.1:51305] client disconnect
+[08:36:48.102][127.0.0.1:51333] client disconnect
+[08:36:48.102][127.0.0.1:51326] client disconnect
+[08:36:48.102][127.0.0.1:51339] client disconnect
+[08:36:48.102][127.0.0.1:51341] client disconnect
+[08:36:48.102][127.0.0.1:51342] client disconnect
+[08:36:48.102][127.0.0.1:51343] client disconnect
+[08:36:48.103][127.0.0.1:51349] client disconnect
+[08:36:48.103][127.0.0.1:51352] client disconnect
+[08:36:48.103][127.0.0.1:51288] client disconnect
+[08:36:48.103][127.0.0.1:51317] client disconnect
+[08:36:48.103][127.0.0.1:51365] client disconnect
+[08:36:48.103][127.0.0.1:51254] server disconnect g.alicdn.com:443 (117.184.249.5:443)
+[08:36:48.103][127.0.0.1:51280] server disconnect api.trip.taobao.com:443 (59.82.121.163:443)
+[08:36:48.104][127.0.0.1:51277] server disconnect log.mmstat.com:443 (140.205.151.4:443)
+[08:36:48.104][127.0.0.1:51275] server disconnect traveldetail.feizhu.com:443 (111.32.202.188:443)
+[08:36:48.104][127.0.0.1:51281] server disconnect img.alicdn.com:443 (117.184.249.5:443)
+[08:36:48.104][127.0.0.1:51327] server disconnect tce.alicdn.com:443 (117.184.249.4:443)
+[08:36:48.105][127.0.0.1:51299] server disconnect h5api.m.fliggy.com:443 (59.82.132.251:443)
+[08:36:48.105][127.0.0.1:51285] server disconnect fcecore.fliggy.com:443 (203.119.169.44:443)
+[08:36:48.105][127.0.0.1:51301] server disconnect r.fliggy.com:443 (203.119.169.44:443)
+[08:36:48.105][127.0.0.1:51305] server disconnect gm.mmstat.com:443 (223.109.195.138:443)
+[08:36:48.105][127.0.0.1:51333] server disconnect at.alicdn.com:443 (117.184.249.5:443)
+[08:36:48.105][127.0.0.1:51326] server disconnect ffa.fliggy.com:443 (203.119.169.158:443)
+[08:36:48.106][127.0.0.1:51339] server disconnect wwc.alicdn.com:443 (117.184.249.4:443)
+[08:36:48.106][127.0.0.1:51341] server disconnect login.taobao.com:443 (203.119.169.39:443)
+[08:36:48.106][127.0.0.1:51342] server disconnect retcode.taobao.com:443 (59.82.122.140:443)
+[08:36:48.106][127.0.0.1:51343] server disconnect resource.fliggy.com:443 (203.119.169.158:443)
+[08:36:48.106][127.0.0.1:51349] server disconnect err.taobao.com:443 (112.48.172.132:443)
+[08:36:48.106][127.0.0.1:51352] server disconnect error.taobao.com:443 (112.48.172.132:443)
+[08:36:48.107][127.0.0.1:51288] error establishing server connection: client disconnected
+127.0.0.1:51288: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:36:48.107][127.0.0.1:51317] error establishing server connection: client disconnected
+127.0.0.1:51317: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b
+[08:36:48.108][127.0.0.1:51365] error establishing server connection: client disconnected
+127.0.0.1:51365: CONNECT content-autofill.googleapis.com:443
+              << 502 Bad Gateway 210b

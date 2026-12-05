@@ -1,0 +1,2 @@
+
+<script>sessionStorage.x5referer = window.location.href;var url = window.location.protocol + "//sijipiao.fliggy.com//ie/flight_search_result_poller.do/_____tmd_____/punish?x5secdata=<REDACTED>&x5step=1";window.location.replace(url);window._config_ = {"action":"captcha","url":"https://sijipiao.fliggy.com//ie/flight_search_result_poller.do/_____tmd_____/punish?x5secdata=<REDACTED>&x5step=1"};</script><!--rgv587_flag:sm-->

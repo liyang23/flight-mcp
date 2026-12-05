@@ -1,0 +1,89 @@
+{
+  "suggest_beijing": {
+    "data": {
+      "suggestData": {
+        "places": [
+          {
+            "code": "PEK",
+            "type": 1,
+            "typeName": "城市",
+            "cityName": "北京（不限机场）",
+            "suggestSearch": {
+              "searchParam": "北京",
+              "isInter": false,
+              "displayName": "北京"
+            }
+          },
+          {
+            "code": "PEK",
+            "type": 7,
+            "typeName": "包含",
+            "airportName": "首都机场",
+            "suggestSearch": {
+              "searchParam": "北京",
+              "airportCode": "PEK"
+            }
+          },
+          {
+            "code": "PKX",
+            "type": 7,
+            "typeName": "包含",
+            "airportName": "大兴机场",
+            "suggestSearch": {
+              "searchParam": "北京",
+              "airportCode": "PKX"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "suggest_shanghai": {
+    "data": {
+      "suggestData": {
+        "places": [
+          {
+            "code": "SHA",
+            "type": 1,
+            "typeName": "城市",
+            "cityName": "上海（不限机场）",
+            "suggestSearch": {"searchParam": "上海", "isInter": false}
+          },
+          {
+            "code": "PVG",
+            "type": 7,
+            "typeName": "包含",
+            "airportName": "浦东机场",
+            "suggestSearch": {"searchParam": "上海", "airportCode": "PVG"}
+          },
+          {
+            "code": "SHA",
+            "type": 7,
+            "typeName": "包含",
+            "airportName": "虹桥机场",
+            "suggestSearch": {"searchParam": "上海", "airportCode": "SHA"}
+          }
+        ]
+      }
+    }
+  },
+  "price_two": {
+    "data": {
+      "asyncResultMap": {
+        "PEK_HGH_2026-12-21": {
+          "flightCode": "PEK_HGH_2026-12-21",
+          "price": "310"
+        },
+        "SHA_CAN_2026-12-21": {
+          "flightCode": "SHA_CAN_2026-12-21",
+          "price": "360"
+        }
+      }
+    }
+  },
+  "price_empty": {
+    "data": {
+      "asyncResultMap": {}
+    }
+  }
+}
