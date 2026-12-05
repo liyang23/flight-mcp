@@ -242,16 +242,22 @@ type ItineraryOption struct {
 
 // ComparedOption 是比价后的一个方案。
 type ComparedOption struct {
-	Label             string         `json:"label"`
-	Legs              []ItineraryLeg `json:"legs"`
-	TotalPrice        *Money         `json:"totalPrice"`
-	TotalDurationMin  *int           `json:"totalDurationMin"`
-	TransferCount     int            `json:"transferCount"`
-	TransferCities    []string       `json:"transferCities"`
-	Saving            *Money         `json:"saving"`
-	MeetsConstraints  bool           `json:"meetsConstraints"`
-	Violations        []string       `json:"violations"`
-	Quotes            []Quote        `json:"quotes"`
+	Label            string         `json:"label"`
+	Legs             []ItineraryLeg `json:"legs"`
+	TotalPrice       *Money         `json:"totalPrice"`
+	TotalDurationMin *int           `json:"totalDurationMin"`
+	// DurationKnown 表示是否拿到了真实起降时刻：拿不到时 TotalDurationMin 为 null。
+	// 它是档位判定的唯一依据（PRD §5.5 / AC-8.14），不查城市属国。
+	DurationKnown    bool     `json:"durationKnown"`
+	TransferCount    int      `json:"transferCount"`
+	TransferCities   []string `json:"transferCities"`
+	Saving           *Money   `json:"saving"`
+	MeetsConstraints bool     `json:"meetsConstraints"`
+	Violations       []string `json:"violations"`
+	Quotes           []Quote  `json:"quotes"`
+	// NeedsUserConfirmation 对外字段名按 PRD §5.3 / AC-8.9：needsUserConfirm。
+	// Go 字段名保留 NeedsUserConfirmation，与 internal/suggest 的既有引用保持一致。
+	NeedsUserConfirmation bool `json:"needsUserConfirm"`
 }
 
 // CompareOptionsData 是 compare_itinerary_options 的数据体。
@@ -269,16 +275,22 @@ type TripInput struct {
 
 // SuggestedVariant 是一个候选行程变体。
 type SuggestedVariant struct {
-	Label                 string         `json:"label"`
-	Origin                string         `json:"origin"`
-	ChangeSummary         string         `json:"changeSummary"`
-	Legs                  []ItineraryLeg `json:"legs"`
-	TotalPrice            *Money         `json:"totalPrice"`
-	TotalDurationMin      *int           `json:"totalDurationMin"`
-	Saving                *Money         `json:"saving"`
-	MeetsConstraints      bool           `json:"meetsConstraints"`
-	Violations            []string       `json:"violations"`
-	NeedsUserConfirmation bool           `json:"needsUserConfirmation"`
+	Label            string         `json:"label"`
+	Origin           string         `json:"origin"`
+	ChangeSummary    string         `json:"changeSummary"`
+	Legs             []ItineraryLeg `json:"legs"`
+	TotalPrice       *Money         `json:"totalPrice"`
+	TotalDurationMin *int           `json:"totalDurationMin"`
+	// DurationKnown 表示是否拿到了真实起降时刻：拿不到时 TotalDurationMin 为 null。
+	// 它是档位判定的唯一依据（PRD §5.5 / AC-8.14），不查城市属国。
+	DurationKnown bool   `json:"durationKnown"`
+	Saving        *Money `json:"saving"`
+	// MeetsConstraints 表示是否满足全部硬约束。
+	MeetsConstraints bool     `json:"meetsConstraints"`
+	Violations       []string `json:"violations"`
+	// NeedsUserConfirmation 对外字段名按 PRD §5.3 / AC-8.9：needsUserConfirm。
+	// Go 字段名保留 NeedsUserConfirmation，与 internal/suggest 的既有引用保持一致。
+	NeedsUserConfirmation bool `json:"needsUserConfirm"`
 }
 
 // SuggestVariantsData 是 suggest_itinerary_variants 的数据体。

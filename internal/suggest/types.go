@@ -124,6 +124,14 @@ type Violation struct {
 	Detail string `json:"detail"`
 }
 
+// Cost 是一条代价说明（如「游玩顺序改变，需调整酒店与门票预订」）。
+type Cost struct {
+	// Kind 是代价的种类（如 order_changed / duration_added / date_shifted）。
+	Kind string `json:"kind"`
+	// Detail 是人类可读的说明。
+	Detail string `json:"detail"`
+}
+
 // Suggestion 是一条候选建议。
 type Suggestion struct {
 	// Label 是候选的标签。
@@ -132,8 +140,12 @@ type Suggestion struct {
 	Legs []Leg `json:"legs"`
 	// TotalCents 是候选总价（分）。
 	TotalCents int64 `json:"totalCents"`
-	// DurationMin 是候选总时长（分钟）。
+	// DurationMin 是候选总时长（分钟）；DurationKnown 为 false 时这个值无意义（对外出 null）。
 	DurationMin int `json:"durationMin"`
+	// DurationKnown 表示是否拿到了真实起降时刻。它是档位判定的唯一依据
+	// （PRD §5.5 / AC-8.14）：false 时 R-10 不通过、needsUserConfirm=true，
+	// 不查城市属国、不按金额另设门槛。
+	DurationKnown bool `json:"durationKnown"`
 	// SavingCents 相对基线省了多少分（正数表示更便宜）。
 	SavingCents int64 `json:"savingCents"`
 	// DurationDeltaMin 相对基线多花了多少分钟。
@@ -143,7 +155,11 @@ type Suggestion struct {
 	// Violations 是未满足的规则。
 	Violations []Violation `json:"violations"`
 	// NeedsUserConfirmation 表示需要用户确认才可采纳（R-10：无真实时刻 / 国际线）。
-	NeedsUserConfirmation bool `json:"needsUserConfirmation"`
+	// 对外字段名按 PRD §5.3 / AC-8.9：needsUserConfirm。
+	// Go 字段名保留 NeedsUserConfirmation，与 internal/suggest 现有引用保持一致。
+	NeedsUserConfirmation bool `json:"needsUserConfirm"`
+	// Costs 是这条建议的代价说明（如「游玩顺序改变，需调整酒店与门票预订」）。
+	Costs []Cost `json:"costs"`
 	// Origin 是候选由哪条规则生成：add_transfer / reorder / date_shift。
 	Origin string `json:"origin"`
 	// ChangeSummary 是人话描述。
