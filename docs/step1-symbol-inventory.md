@@ -2,7 +2,7 @@
 
 > **这份文档是谁写的**：李阳-项目经理**汇编**（研发那份「导出符号清单」迟迟未回，为了不让测试侧 L1/L2 空等，PM 先按代码现状机械生成）。**研发需核对并认领**；研发提交相关实现后，PM 会按新 commit 更新这份文档。
 > **它是什么**：**实现现状**的清单，不是口径。**口径一律以 `docs/spec/prd-flight-mcp.md`（PRD）为准**；本文只回答「现在代码里有什么、签名是什么、内部 kind 对外表现成什么」。
-> **快照基线**：commit `07c54b5`（HEAD）+ 下列**未提交的在途改动**（研发正在写，见 §4.2）。生成时间：2026-12-05 晚。
+> **快照基线**：commit `1076a5b`（HEAD）；§1 由 `go doc -all` 机械生成。生成时间：2026-12-05 晚。
 
 ## 0. 用法
 
@@ -156,7 +156,7 @@
 
 ### `internal/mcpserver`
 
-来源 commit（该包非测试文件的最近改动）：`345f8df`
+来源 commit（该包非测试文件的最近改动）：`420999b`
 
 - **const**：`ServerName`、`ServerTitle`、`ServerVersion` —— ServerName 是 MCP 服务名。
 - **const**：`ToolSearchFlightsMultiSource`、`ToolSearchFlightDetails`、`ToolSearchAirports`、`ToolSearchCheapestDates`、`ToolCompareItineraryOptions`、`ToolSuggestItineraryVariants`、`ToolCheckChannelHealth`、`ToolReauthChannel` —— ToolSearchFlightsMultiSource = "search_flights_multi_source"
@@ -295,7 +295,7 @@
 
 ### `internal/suggest`
 
-来源 commit（该包非测试文件的最近改动）：`345f8df`
+来源 commit（该包非测试文件的最近改动）：`420999b`
 
 - **const**：`DefaultMinSavingCents`、`DefaultMaxDurationDeltaMin`、`DefaultMinLayoverMin`、`DefaultMaxLayoverMin`、`DefaultMinStayHours`、`DefaultMaxDateShiftDays`、`DefaultAbsoluteMaxDateShiftDays` —— DefaultMinSavingCents 是 R-1 的省额门槛：100 元。
 - **const**：`RuleMinSaving`、`RuleMaxDurationDelta`、`RuleMinLayover`、`RuleMaxLayover`、`RuleMinStay`、`RuleNoFewerDays`、`RuleSameCountrySet`、`RuleKeepFirstLastCity`、`RuleDateShift`、`RuleNoAutoAdopt` —— RuleMinSaving         = "R-1"
@@ -380,14 +380,18 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 
 `Config` / `DefaultConfig()` / `Default*` 阈值常量 / `Rule*` 规则编号常量 / `Leg` / `IndexEntry` / `PriceIndex` / `Violation` / `Suggestion`（除 `Costs`）。
 
-### 4.2 在途改动（研发未提交，2026-12-05 晚的快照）
+### 4.2 已落地的契约对齐（commit `420999b`）
+
+研发已按 PM 裁定把对外字段名与档位字段落成：
 
 | 改动 | 内容 | 依据 |
 |---|---|---|
 | `Suggestion.DurationKnown bool`（`json:"durationKnown"`） | **新增**字段。档位判定的**唯一依据**；`false` 时 `DurationMin` 无意义（对外出 `null`） | PRD §5.5 拍板注、AC-8.14 |
 | `Suggestion.NeedsUserConfirmation` 的 JSON tag | 由 `needsUserConfirmation` 改为 **`needsUserConfirm`**（Go 字段名保留） | PRD §5.3 / AC-8.9 / AC-8.13、规格 §5.2、SP-13 |
 | `Suggestion.Costs []Cost` + `type Cost struct{ Kind, Detail string }` | **新增**代价说明列表 | SP-16、规格 §3.5 |
-| `internal/mcpserver/types.go` | 同步上面对外字段名 | 同上 |
+| `internal/mcpserver/types.go` | 同步上面对外字段名（`durationKnown` 与 `needsUserConfirm`） | 同上 |
+
+> ⚠️ **尚未看到的是「出参侧」的完整形状**：`durationKnown` 已在 DTO 上出现，但 `totalDurationMin` 拿不到时对外要出 **`null`** 而不是 `0`（PRD §7.5）——请研发确认映射层按 `DurationKnown=false → totalDurationMin=null` 处理。
 
 ### 4.3 仍缺（Step 2 待实现，21 个符号；归属 `internal/suggest`，一律导出）
 
