@@ -116,7 +116,7 @@ func NewWithOptions(cfg Config, opts Options) *Client {
 // Config 返回客户端当前配置。
 func (c *Client) Config() Config { return c.cfg }
 
-// Do 发起一次上游请求，含整体超时、退避重试与令牌桶节流。
+// Do 发起一次上游请求，含单渠道兜底预算、退避重试与令牌桶节流。
 //
 // 返回值约定：收到过响应就返回非 nil 的 *Response（即使伴随错误）；
 // 网络错误与超时返回 (nil, err)。
@@ -162,7 +162,7 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 		release()
 
 		if rerr != nil {
-			// 整体超时优先于传输层错误分类。
+			// 本渠道预算耗尽优先于传输层错误分类。
 			if ctxErr := totalCtx.Err(); ctxErr != nil {
 				return nil, c.contextError(ctxErr)
 			}
@@ -416,7 +416,7 @@ func (c *Client) waitBackoff(ctx context.Context, attempt int) error {
 	if d <= 0 {
 		return nil
 	}
-	// 剩余预算不够睡这一觉：直接判整体超时，不硬撑。
+	// 剩余预算不够睡这一觉：直接判本渠道预算耗尽，不硬撑。
 	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= d {
 		return context.DeadlineExceeded
 	}
@@ -473,7 +473,7 @@ func (c *Client) sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// withTotalTimeout 给整体流程（重试 + 退避）套上总超时。
+// withTotalTimeout 给本渠道（重试 + 退避）套上兜底预算。
 func (c *Client) withTotalTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
 	if c.cfg.TotalTimeout <= 0 {
 		return context.WithCancel(ctx)

@@ -22,10 +22,12 @@ const (
 	DefaultUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 	// DefaultTimeout 是单次请求超时。
 	DefaultTimeout = 10 * time.Second
-	// DefaultTotalTimeout 是**单渠道**的整体预算（含重试与退避）。
+	// DefaultTotalTimeout 是**单渠道**的兜底预算（含重试与退避）。
 	//
-	// 它必须 ≤ 工具级 15 秒墙钟（PRD：「任一工具的整体墙钟时间不超过 15 秒」）：
-	// 否则渠道级永远轮不到自己的超时，整体超时也永不触发。
+	// 约束（项目经理裁定）：渠道级兜底预算**不得低于**工具级 15 秒墙钟，**相等即可**——
+	// 聚合层的 deadline 起算更早、会先到，整体 Timeout 才可达；若渠道级反而更小，
+	// 每个渠道各自先报 ChannelUnavailable，整体会退化成 AllChannelsUnavailable，
+	// Timeout 就成了永不出现的枚举值。
 	DefaultTotalTimeout = 15 * time.Second
 	// DefaultRetries 是退避重试次数，恰好 2 次。
 	DefaultRetries = 2
@@ -39,7 +41,7 @@ const (
 type Config struct {
 	// Timeout 是单次请求超时。
 	Timeout time.Duration
-	// TotalTimeout 是整体超时（含重试与退避）。
+	// TotalTimeout 是**单渠道**的兜底预算（含重试与退避）；取值约束见 DefaultTotalTimeout。
 	TotalTimeout time.Duration
 	// Retries 是退避重试次数（只对 5xx/网络错误/超时生效）。
 	Retries int
