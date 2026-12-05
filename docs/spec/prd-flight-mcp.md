@@ -1,0 +1,1410 @@
+# 细化需求说明：flight-mcp —— Go 版多渠道比价 MCP 服务 + 行程票价建议 skill
+
+- 文档版本：**v1.2**
+- 日期：2026-12-05（v1.1 / v1.2 同日增补）
+- 作者：老四-产品
+- 需求方：李阳-项目经理（转 owner 2026-12-05 两句话需求 + 三条追加决定）
+- 实施： 大姐夫-研发　　测试： 老大-测试
+- 项目路径：规格正文在 `/Users/liyang129/code/flight-mcp/docs/spec/prd-flight-mcp.md`（迁移 worker 首个 commit 后并入仓库）；本文件是同源副本，产品侧继续维护到并入完成为止
+- 依据材料：`docs/fliggy-domestic-feasibility.md`、`docs/fliggy-international-feasibility.md`、`docs/qunar-flight-feasibility.md`、`docs/qunar-login-session.md`、`docs/qunar-auth-cookie-design.md`（鉴权渠道接入设计）、`reference/channel-facts.md`（接口事实清单）、`reference/python/qunar_flight/*`、`scripts/x5/poller_resps.jsonl`
+
+**v1.1 变更（owner 2026-12-05 决定）**：需要鉴权才能访问的接口**纳入范围**——最终用户可配合提供 cookie，这类渠道不再因「需要人工登录」被排除。本版新增/改动：§1.2 G-6、§2 凭证供给层、§3.1 渠道准入改为 A/B/C 三类、**§3.6 鉴权类渠道专章**（范围、能力差别、凭证流转与硬约束、降级与用户提示、交付形式对比与推荐）、§4.0 新增两个 errorType、§4.1 明确不接受凭证参数、§4.7 健康检查补凭证状态、§7.1/§7.2/§7.5/§7.6 补凭证类分支、§8 决策 ① 修订 + 新增决策 ⑤、§9 新增 AC-13、§10 非目标 ⑦ 修订、§11 Q2 修订 + 新增 Q7、§12 交付物补 2 条。
+
+**v1.2 变更**：
+
+1. **凭证获取方式换掉**：owner 追加决定——cookie 会经常变化，用户手贴会在使用中感到不可用；改成由 skill 驱动 **CDP 登录抓取**。新增 **§3.7「CDP 登录取凭证流程」**、**§4.8 新工具 `reauth_channel`**、§4.0 四个新错误类型（`browser_unavailable` / `login_abandoned` / `login_state_missing` / `credential_store_unwritable`）、§3.6.5 交付形式收敛为「CDP 抓取为主路径」。
+2. **报价对象字段定死**：新增四个 Quote 级字段 `kind`（报价粒度）/ `priceBasis`（含税口径枚举）/ `comparable` / `note`；`comparable` 恒等于 `(kind == "flight_detail" && priceBasis != "tax_unknown")`；`search_airports` 的 `kind` 改名 **`placeType`**（取值集合不变），避免同名不同义。文档里单条报价对象叫 **Quote**，**数组 JSON 字段名保持 `quotes` 不变**（测试侧 132 条用例与 §4.x 的引用都绑着它）。§3.2、§3.3、§3.4、§4.3、§9 同步。
+3. **飞猪国内含税口径改为「待实测确证」**（`priceBasis = tax_unknown`），确证前该渠道报价不参与跨渠道 cheapest 结论，只在列表里带固定 note 展示（Step 3 抓真响应后回填）。
+4. **owner 三条拍板写进正文**：国际线首批只做日期级比价（示例①在国际线只给「待你确认」、示例②在国内线可自动采纳）；先不建 GitHub 远端，验收条目改为本地可复现命令 / 本地 golden 比对；门槛「省 ≥100 元、多花 ≤180 分钟」是默认值且可覆盖。
+5. **§9 验收重排**：**AC-13 保持 v1.1 的 AC-13.1..13.10 不动**（测试侧已按它实现，TC-AC13-1..13 为等价实现；仅 AC-13.1 的断言位置按 v1.2 的 coverage 四集合从 `channelsFailed` 改到 `channelsSkipped`）；新增 **AC-14**（CDP 登录取凭证，测试侧 TC-G-1..9 为等价实现）；AC-1/AC-2/AC-3/AC-5/AC-8/AC-9/AC-12 按上述口径修订；**删除一切依赖 PR / CI 的前提**，改为本地可复现命令或本地 golden 比对。
+6. **§11 收敛**：Q6（默认门槛）、Q7（交付形式）、Q8（工具参数）、Q9（过期时间来源）全部关闭并写明结论；新增 Q10（Step 3 口径实测的负责人与回填口径）。
+
+---
+
+## 1. 背景与目标
+
+### 1.1 背景
+
+owner 要的是两件事：
+
+1. 一个 Go 语言写的 MCP 服务，能查**多渠道**指定航线的价格，**便宜的排前面**。
+2. 一个 skill，能基于行程规划结合机票价格给出航班建议；用户没给明确日期时，可以**微调行程**去拿更划算的价格。
+
+两个示例是这次需求的验收标尺：
+
+- ① 加一个合理的中转站，能便宜 500 元，仅增加 3 小时中转时长
+- ② 原计划「上海-首尔-釜山-上海」改成「上海-釜山-首尔-上海」，能便宜 100 元，只是游玩顺序要变
+
+### 1.2 目标（可测）
+
+| 编号 | 目标 | 度量方式 |
+|---|---|---|
+| G-1 | 同一条航线的多渠道报价能放在一张表里排序 | 报价按 `totalPrice` 升序返回，排序键唯一；口径是否可比由 `priceBasis` / `comparable` 声明，不可用时不得宣称跨渠道语义等价（见 §3.2、§3.4） |
+| G-2 | 比价结果能落到「一条可执行的行程建议」，而不是一堆价格 | 建议条目必须同时给出省多少钱、代价是什么、依据哪个渠道 |
+| G-3 | 用户没有明确日期时，服务能给出「换个日期更便宜」的结论 | 默认试算 7 天窗口，返回最便宜日期 + 次优日期 + 未覆盖说明 |
+| G-4 | 渠道不稳定时服务不崩、不空转、不误导 | 降级矩阵（§7）每种情形都有确定返回，用户能分辨「查不到」和「查询失败」 |
+| G-5 | A 类渠道（免凭证）可在无人值守下稳定运行 | A 类渠道全部免签名、免登录、免人机验证（见 §3.1） |
+| G-6 | 鉴权类渠道可用且不引入凭证风险 | 凭证就绪时 `qunar_list` 参与比价并给出明细级报价；无凭证/凭证失效时整体不崩、该渠道缺席且提示明确（见 §3.6、§7.1） |
+| G-7 | 凭证由 skill 引导登录获取，用户不用手贴 | `reauth_channel` 走 CDP 登录抓取；明文只落仓库外 0600 文件，不进对话/日志/响应（见 §3.7、§4.8） |
+| G-8 | 国际线首批只做日期级比价，边界说清楚 | 国际线无起降时刻 → 时长类建议一律「待你确认」，不自动采纳（见 §5.2 R-10、§7.6） |
+
+### 1.3 非目标（本次不做）
+
+见 §10。
+
+---
+
+## 2. 总体形态
+
+```
+用户（对话）
+   │
+   ├─ 行程票价建议 skill        ← 策略层：理解意图、套用取舍规则、把结构化结果翻译成人话
+   │      │
+   │      └─ MCP 工具调用
+   │
+   ▼
+flight-mcp（Go 服务，stdio）
+   ├─ 编排层：参数校验 → 渠道并发（渠道内串行）→ 归一化 → 排序/比价 → 缓存 → 组装响应
+   ├─ 凭证层（仅鉴权类渠道用；见 §3.6.3 / §3.7）
+   │    ├─ 凭证仓库：~/.config/flight-mcp/credentials.json（目录 0700 / 文件 0600，仓库外）
+   │    ├─ CDP 登录：拉起独立 profile 的浏览器 → 用户在浏览器里登录 → 抓 .qunar.com cookie
+   │    └─ 指纹化：只对外暴露 fingerprint + expiresAt，明文用后即弃
+   ├─ 渠道适配器
+   │    ├─ fliggy_domestic      飞猪国内列表（免签名，明细级）
+   │    ├─ qunar_lowprice       去哪儿低价库（免签名，航线级聚合价）
+   │    ├─ fliggy_intl_calendar 飞猪国际低价日历（票面+税，日期粒度）
+   │    └─ qunar_list           去哪儿登录态列表（鉴权类：CDP 凭证 + sidecar 算签名，明细级）
+   └─（二期）fliggy_intl_detail（x5 人机验证类，走 sidecar）
+```
+
+- **Go 负责**：取数、归一化（统一口径）、排序、生成候选行程、比价、算代价指标。
+- **skill 负责**：把用户的话翻译成工具参数、按用户偏好覆盖阈值、把结果翻译成对比表与代价说明、必要时反问用户。
+- **凭证由 skill 引导**（v1.2）：skill 检测到鉴权渠道「缺凭证 / 凭证失效」→ 调 `reauth_channel` 走 CDP 登录 → 成功后重试该渠道一次（§3.7、§4.8）。
+- 分层理由见 §8 决策 ④。
+
+---
+
+## 3. 渠道范围与价格口径
+
+### 3.1 首批渠道（A 类 3 个 + B 类 1 个）
+
+| 渠道 ID | 来源 | 认证 | 限流 | 报价粒度（`kind`） | 首批 |
+|---|---|---|---|---|---|
+| `fliggy_domestic` | 飞猪国内列表 `sjipiao.fliggy.com/searchow/search.htm` | 免签名、免登录 | 未观察到限流 | 明细级 `flight_detail`（航班号/时刻/航站楼/机型/经停/舱位）；**含税口径待实测确证**（§3.3） | ✅ |
+| `qunar_lowprice` | 去哪儿低价 `m.flight.qunar.com/lowFlightInterface/api/getAsyncPrice` | 免签名 | 分钟级频率建议 | 航线级聚合价 `route_min`（无航班号/时刻） | ✅ |
+| `fliggy_intl_calendar` | 飞猪国际日历 `r.fliggy.com/cheapestCalendar/pc`（`bizType=1`） | 免签名、免登录 | **约 5 分钟仅放行 1 次/航线**（令牌桶，按出口 IP 计） | 航线级聚合价 `route_min`（日期粒度，有票面/税拆分，无时刻） | ✅ |
+| `fliggy_intl_detail` | 飞猪国际 poller `sijipiao.fliggy.com/ie/flight_search_result_poller.do` | 强制阿里 x5 人机验证（**与 cookie 无关**，见 §3.6.1） | 连续请求触发风控 | 明细级 `flight_detail`，含平台自己的 `transferCity` 中转城市列表 | ❌ 二期（sidecar） |
+| `qunar_list` | 去哪儿登录态列表 `m.flight.qunar.com/flight/api/touchInnerList` | **B 类·鉴权类**：凭证由 skill 驱动 **CDP 登录抓取**（§3.7），用户不手贴；Bella 签名仍需浏览器上下文（sidecar） | 未验证（疑账号级 QPS 限流） | 明细级 `flight_detail`（航班号/时刻/航站楼/机型/经停/舱位/中转城市） | ✅ 纳入范围（凭证就绪即启用，见 §3.6） |
+
+> **国际线（owner 2026-12-05 拍板）**：首批**只做日期级比价**（日期粒度、无起降时刻）。国际线的行程变体一律「待你确认」，不自动采纳（§5.2 R-10、§7.6）。
+
+**准入判据（2026-12-05 owner 决定后修订，由三条改三类）**
+
+- **A 类·免凭证渠道**：① 免签名或签名稳定可复现；② 不依赖人工登录态；③ 无人值守下连续调用不触发人机验证。三条全中才进 A 类——`fliggy_domestic`、`qunar_lowprice`、`fliggy_intl_calendar`。**默认全开。**
+- **B 类·鉴权类渠道**：需要登录态/用户凭证，但 **owner 2026-12-05 决定：最终用户可以配合提供 cookie，因此这类渠道纳入范围，不再以「需要人工登录」为由排除**。首批的 B 类只有 `qunar_list`。**凭证就绪即启用，未就绪则安静缺席（属正常状态，不是故障）。**
+- **C 类·人机验证类渠道**：x5 滑块等浏览器挑战，给 cookie 也没用。`fliggy_intl_detail` 属此类，维持二期 sidecar，**不因 owner 的凭证决定而纳入**（实测结论：该接口对未登录用户强制人机验证，与请求方式、指纹、参数完整性、Cookie 均无关）。
+
+### 3.2 统一报价模型（Quote）
+
+所有渠道的报价归一化成同一个结构，这是**可比性的前提**。
+
+> **v1.2 命名（三方已对齐，照此实现与断言）**
+>
+> - **单条报价对象在本文档里叫 Quote**；四个新字段 `kind` / `priceBasis` / `comparable` / `note` 挂在 **Quote 级**（不放响应级）。
+> - **数组的 JSON 字段名保持 `quotes` 不变**（PRD §4.x 的 `cheapest` / `quotes[0]` / `data.channelsFailed` 等引用，以及测试侧 132 条用例都绑着它；研发方案 v2 里的 `offers` 不采纳——测试侧裁决 C3）。
+> - **Go 侧结构体名与本名一致即可**（`Quote`），但**文档与 JSON 输出必须一致**。
+> - `search_airports` 里表示城市/机场类型的字段改名为 **`placeType`**（取值集合不变：city / airport / other），避免与 Quote 级的 `kind`（报价粒度）同名不同义（§4.3、测试侧裁决 C2）。
+
+```json
+{
+  "channel": "fliggy_domestic",
+  "channelLabel": "飞猪国内",
+  "kind": "flight_detail",
+  "detailLevel": "list",
+  "priceBasis": "tax_unknown",
+  "comparable": false,
+  "note": "飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价",
+  "route": {
+    "depCity": "北京", "depCode": "BJS", "depAirport": "PKX",
+    "arrCity": "杭州", "arrCode": "HGH", "arrAirport": "HGH"
+  },
+  "date": "2026-12-20",
+  "totalPrice": 250.0,
+  "price": 250.0,
+  "tax": 0.0,
+  "priceBreakdownKnown": false,
+  "currency": "CNY",
+  "passenger": {"adult": 1, "child": 0, "infant": 0},
+  "cabin": "经济舱",
+  "flightNo": "MF8130",
+  "segments": [
+    {"flightNo": "MF8130", "depAirport": "PKX", "depTerminal": null,
+     "depTime": "2026-12-20 21:35", "arrAirport": "HGH", "arrTerminal": "T3",
+     "arrTime": "2026-12-20 23:55", "durationMin": null, "aircraft": "321",
+     "stops": 0}
+  ],
+  "stops": 0,
+  "totalDurationMin": 140,
+  "transferCities": [],
+  "buildPrice": 190.0,
+  "discount": 12,
+  "bookable": false,
+  "stale": false,
+  "observedAt": "2026-12-05T10:12:03+08:00",
+  "raw": {}
+}
+```
+
+字段语义（**研发照此实现，测试照此断言**）：
+
+| 字段 | 含义 | 约束 |
+|---|---|---|
+| `totalPrice` | **排序键**。成人 1 人单程总价（元）；其含税口径由 `priceBasis` 声明 | 任何渠道都必须能给出；无价时该条目不出现（不留 `null` 占位） |
+| `price` / `tax` | 票面价 / 税费（元）。渠道只给单值时 `tax=0` 且 `priceBreakdownKnown=false` | 两者之和必须 == `totalPrice`（误差 ≤ 0.01） |
+| `kind` | **报价粒度**：`flight_detail`（明细级，有航班号/时刻/中转城市）/ `route_min`（航线级聚合最低价，无明细）/ `unknown`（未归类） | 枚举。`unknown` **出现即视为 bug**，用例应断言不出现。**与 `search_airports` 的 `placeType` 不是一回事** |
+| `priceBasis` | **含税口径（枚举）**：`tax_included`（渠道直接给一个**已含税**的价）/ `tax_excluded`（票面价与税**分开给**，票面字段本身不含税；本服务的 `totalPrice` 仍按 `price + tax` 合成）/ `tax_unknown`（口径未实测确证） | 枚举，**每渠道一个常量**（同一渠道所有报价取值相同）。**人话说明放 `note`，不放 `priceBasis`** |
+| `comparable` | 该报价能否参与**跨渠道语义等价**比较 | 布尔，**恒等于** `(kind == "flight_detail" && priceBasis != "tax_unknown")`；不允许另行赋值。实现可追加额外判定条件（如 `currency == "CNY" && passenger == "adult"`），但**追加条件只能让 comparable 更容易为 false，不得让它更容易为 true** |
+| `note` | 该报价的口径提示（**按渠道的固定文案**，见下方表） | 必填，直接进 skill 输出。`comparable=false` 或 `kind=route_min` 时**必须非空** |
+| `priceBreakdownKnown` | 是否知道票面/税费拆分 | 与 `priceBasis` 是两个维度：`priceBasis` 说「含不含税」，它说「拆不拆分」 |
+| `detailLevel` | 信息粒度：`list`（有明细与时刻）/ `lowest`（仅价）/ `calendar`（仅日期粒度） | 决定该报价能否参与时长类比较 |
+| `cabin` | 舱位名（飞猪给 `经济舱` 等）；拿不到写 `null` | 不参与排序，仅展示 |
+| `bookable` | 是否为可出票报价 | **首批全部为 `false`**——低价库与日历价都是「当前报价，不保证可出票」 |
+| `stale` / `observedAt` | 是否来自缓存、数据观测时刻 | 缓存命中必须 `stale=true` |
+| `segments` | 分段明细 | 仅 `detailLevel=list` 时非空 |
+
+**各渠道的四个固定值（`kind` / `priceBasis` / `comparable` / `note`）**
+
+| 渠道 | `kind` | `priceBasis` | `comparable` | `note`（固定文案） |
+|---|---|---|---|---|
+| `fliggy_domestic` | `flight_detail` | **`tax_unknown`**（Step 3 实测确证前；确证后回填 `tax_included`） | `false`（由公式得出） | 「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」 |
+| `qunar_lowprice` | `route_min` | `tax_included`（已核实：广州→西安 329 与真实列表页一致） | `false`（`route_min` **恒不可比**） | 「去哪儿为航线级聚合参考价，新机场可能偏高」 |
+| `qunar_list` | `flight_detail` | `tax_unknown`（登录态列表的含税口径**未实测确证**） | `false` | 「来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低」**（PRD v1.2 新增固定文案，需测试补一条断言）** |
+| `fliggy_intl_calendar` | `route_min` | `tax_excluded`（票面与税分开给，`totalPrice = price + tax`） | `false`（`route_min` 恒不可比） | 「日期粒度最低价，无起降时刻，仅供国际线日期级比价」 |
+| `fliggy_intl_detail`（二期） | `flight_detail` | `tax_excluded`（成人价与税分开给，单位分，`totalPrice = adultPrice + adultTax`） | `true`（`flight_detail` 且口径非未知） | 「国际线明细级报价（fixture 回放口径）」 |
+
+**「不可比」时必须遵守的三条**
+
+1. 该报价**照常出现在 `quotes[]` 里**并按 `totalPrice` 升序排列——这是「价格高低」的展示。
+2. 该报价**不参与跨渠道 cheapest 结论**：响应里 `cheapest` 字段仅在 `comparable=true` 时才允许被 skill 说成「最便宜」；否则 skill 只能按价格高低列出并附该报价的 `note`。
+3. 任何「A 比 B 便宜 X 元且两者口径等价」的断言，在有 `comparable=false` 的报价参与时**不得出现**（AC-2.6 按此写）。
+
+### 3.3 各渠道口径对照（真实字段来源）
+
+| 渠道 | 原始字段 | 单位 | 是否含税 | 成人/儿童 | 舱位 | 时刻 |
+|---|---|---|---|---|---|---|
+| `fliggy_domestic` | `cabin.price`（回退 `cabin.ticketPrice`） | 元 | **待实测确证** ① | 仅成人 | `cabin.specialType`（如「经济舱」） | ✅ |
+| | `cabin.buildPrice` | 元 | 航司舱位基准价（不含附加费） | 仅成人 | 同上 | ✅ |
+| | `cabin.discount` | 折扣百分比（12 = 12% 折） | — | — | — | — |
+| `qunar_lowprice` | `data.asyncResultMap[flightCode].price` | 元（**字符串**，需转 int） | **含税**（已核实：广州→西安 329 与真实列表页一致） | 仅成人 | 拿不到 | ❌ |
+| `qunar_list` | 列表响应里的航班价字段（**字段名以 Step 3 抓真响应为准**） | 元 | **待实测确证** ② | 仅成人 | 待确证 | ✅ |
+| `fliggy_intl_calendar` | `result[].price` / `result[].tax` | 元（浮点） | **分开给**（票面不含税，`priceBasis = tax_excluded`），总价 = `price + tax` | 仅成人 | 拿不到 | ❌ |
+| `fliggy_intl_detail`（二期） | `adultPrice`/`adultTax`/`childPrice`/`childTax` | **分**（÷100） | **分开给**（票面不含税，`priceBasis = tax_excluded`），总价 = `adultPrice + adultTax` | 成人 + 儿童 | ✅ | ✅ |
+
+**脚注**
+
+① **飞猪国内的含税口径至今没有实测结论**——原先写的「含税（国内票面已并入民航发展基金与燃油附加费）」是**未验证假设**，本版撤回。Step 3 抓一次真实响应后回填到 `docs/fliggy-price-basis.md`，并同步更新本表与 §3.2 的 `priceBasis`。**确证前**：该渠道 `priceBasis = "tax_unknown"`、`comparable = false`，报价照常列出但带固定 note，**不参与跨渠道 cheapest 结论**（§3.4）。
+
+② 去哪儿**登录态列表**的含税口径同样未实测确证（`priceBasis = "tax_unknown"`）。它与去哪儿低价库不是一回事：低价库是航线级聚合价（`route_min`），登录态列表是明细级（`flight_detail`），两者金额口径可能不同——见 §3.4 的偏差表与 §3.6.2。
+
+**口径确证的回填流程（Step 3）**：抓一次真实响应 → 写 `docs/fliggy-price-basis.md`（含原始响应样本与结论）→ 回填本表 + §3.2 的 `priceBasis` → 改 `comparable`（由公式自动得出）→ 更新 AC-2.3 / AC-2.6 的期望值。**在回填之前，测试不得断言含税、不得断言跨渠道语义等价。**
+
+### 3.4 可比性：四个前提 + 五条已知偏差
+
+**前提（不满足则不得放在一起宣称「谁更便宜」）**
+
+1. **同一出行口径**：同一天、同一出发城市集合、同一到达城市集合、单程、成人 1 人、同一舱位档。跨日期比较只在 `search_cheapest_dates` 里做，跨行程比较只在 `compare_itinerary_options` 里做。
+2. **同一单位与金额口径**：一律换算成「元、成人 1 人单程总价」，`totalPrice` 为唯一排序键。**且税口径已实测确证**（`priceBasis != "tax_unknown"`）——口径未确证的渠道可以按价格高低列出，但**不得参与跨渠道 cheapest 结论**，也不得宣称跨渠道语义等价。
+3. **同一机场范围**：同城多机场（如北京 PEK+PKX）必须用 `allAirports=true` 展开所有机场组合，且响应里必须带出实际查了哪些机场码。
+4. **报价粒度一致**：只有 `comparable=true` 的报价之间才谈得上「谁更便宜」；`route_min`（航线级聚合价）与 `flight_detail`（明细级）之间的金额不可直接相减比较。
+
+**已知偏差（必须随报价一起暴露给用户，不得藏在内部）**
+
+| 偏差 | 影响 | 处理 |
+|---|---|---|
+| **飞猪国内含税口径未实测确证** | 该渠道金额与含税渠道的金额不可直接比较 | `priceBasis="tax_unknown"` + `comparable=false` + 固定 note；**不参与跨渠道 cheapest 结论**；Step 3 回填 `docs/fliggy-price-basis.md` 后解除 |
+| 去哪儿**登录态列表是明细级**（航班号/时刻/中转城市），**去哪儿低价库是航线级聚合价**且**不覆盖 PKX/PVG/TFU** | 登录态列表可能给出**低于**低价库的价格（新机场出发的航线尤其明显）；两者金额口径不同，不可直接相减 | 两种口径必须在 `Quote.note` 里区分：`qunar_list` =「来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低」，`qunar_lowprice` =「去哪儿为航线级聚合参考价，新机场可能偏高」；**V-1（登录态是否覆盖新机场）保留为上线前必验项** |
+| 去哪儿低价库**不覆盖新机场**（PKX 大兴、PVG 浦东、TFU 天府） | 含新机场的城市，去哪儿报价会**系统性偏高**（实测北京→杭州：真实最低 330，`PEK_HGH` 返回 380~420） | `coverage.partial=true` + `coverage.note` 写明「去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高」 |
+| 去哪儿 `flightCode` 必须用**机场三字码**（`<出发IATA>_<到达IATA>_<日期>`），传城市聚合码（BJS）或城市义 SHA 会全 MISS | 静默查不到价 | 渠道内部强制走 `resolve_primary`；并在 `search_airports` 同时暴露 IATA 与平台自有码 |
+| 飞猪城市码**与 IATA 不一致**（西安 = `SIA`，IATA = `XIY`） | 直接传 IATA 会报「查不到城市信息」 | 所有飞猪系调用必须先走 `city_search.do` 解析中文名 |
+
+### 3.5 缓存与新鲜度
+
+| 渠道 | TTL | 说明 |
+|---|---|---|
+| `fliggy_domestic` | 5 分钟 | 报价波动快，但同一次对话内不该反复打上游 |
+| `qunar_lowprice` | 15 分钟 | 分钟级频率是去哪儿侧的建议 |
+| `fliggy_intl_calendar` | 6 小时 | 配额极贵（5 分钟 1 次），且价格按天粒度变化慢 |
+| `qunar_list` | 5 分钟 | 与飞猪国内同量级；缓存值是**报价数据**，不含凭证 |
+
+- 命中缓存必须回填 `stale=true` + `observedAt`；**不得**把缓存价当成实时价展示。
+- 多渠道排序时，若某渠道是缓存价，输出里必须单独标注「缓存价（X 分钟前）」。
+- 缓存键 = (channel, 归一化后的查询指纹)。
+- **凭证永不进缓存**：缓存键与缓存值都不得包含 cookie、凭证指纹或任何可逆片段；缓存只存报价数据（v1.2 补）。
+
+---
+
+### 3.6 鉴权类渠道（B 类）：范围、能力差别、凭证流转与降级
+
+> 本节依据 owner 2026-12-05 决定新增：**需要鉴权才能访问的接口纳入范围，最终用户可配合提供 cookie**，这类渠道不再因「需要人工登录」被排除。
+> **硬约束（不可放宽）：凭证不落库、不入库、不进日志、不进仓库、不进对话。**
+
+#### 3.6.1 哪些渠道属于鉴权类
+
+| 渠道 | 分类 | 判定依据（实测） | 首批状态 |
+|---|---|---|---|
+| `qunar_list`（去哪儿登录态列表） | **B 类·鉴权类** | 服务端在下发列表数据前要求有效会话：签名完全正确但匿名会话只返回 `code=8`；历史 `code=0` 的记录里 cookie 含 `JSESSIONID`。登录态实测有效期约数十分钟到数小时 | ✅ 纳入首批，凭证就绪即启用 |
+| `fliggy_intl_detail`（飞猪国际 poller） | C 类·人机验证类 | 实测：该接口对未登录用户强制 x5 滑块，**带真实 cookie 仍被拦**，与请求方式、指纹、参数完整性、Cookie 均无关 | ❌ 二期 sidecar（**不因凭证决定纳入**） |
+| `fliggy_domestic` / `qunar_lowprice` / `fliggy_intl_calendar` | A 类·免凭证 | 免签名免登录；国际低价日历实测免登录、免签名、免人机验证 | ✅ 首批，默认全开 |
+
+**B 类渠道还有一个前置依赖**：去哪儿列表接口的 `Bella` 签名依赖浏览器指纹（`envHash` 依赖 `enhanceBase` 自研加密 + 浏览器环境），纯 Go 复现代价高。因此 B 类渠道**仍走 Node/Playwright sidecar**（决策 ② 的结论不变），cookie 由 Go 侧注入 sidecar。**owner 的凭证决定不改变架构判断。**
+
+#### 3.6.2 与 A 类（免签名）渠道的差别
+
+| 维度 | A 类（3 个免凭证渠道） | B 类（`qunar_list`） |
+|---|---|---|
+| 信息量 | 飞猪国内 = 完整明细；去哪儿低价 = **仅价格**；国际日历 = 仅日期粒度 | **完整明细**（航班号/时刻/航站楼/机型/经停/舱位/中转城市）→ 国内线第二个明细级渠道 |
+| 价格价值 | 低价库**不覆盖新机场**（PKX/PVG/TFU），含新机场的城市会**系统性偏高**（实测北京→杭州真实 330，低价库 380~420） | 登录态列表是否覆盖新机场**未验证**；若覆盖，可修正低价库的系统性偏高——这是纳入它的主要业务价值（**上线前必须验证，见 §3.6.6**） |
+| 可用性 | 稳定；失败模式为网络/限流/人机验证 | **随凭证状态波动**：登录态有效期约数十分钟到数小时 → 需周期性重新提供凭证 |
+| 失效可判定性 | 限流/风控有明确信号 | 服务端用 `code=-1`/`1999`「没有查询到符合条件的航班」**掩盖真实原因** → 必须按 code 逐个区分（`0/8/7/-1/-50/10004`），不能笼统说「查不到」 |
+| 失败粒度 | 渠道级失败（不影响整体） | 渠道级失败 + **凭证级失败**（缺凭证 / 凭证失效），需单独 errorType |
+| 账号风险 | 无 | 凭证 = 用户账号会话，服务只读使用；**不得**下单、不得改账号资料、不得把用户凭证挪作他用 |
+| 部署依赖 | 纯 Go | Go + Node/Playwright sidecar（本机 stdio / Unix socket） |
+| 无人值守 | 是 | **否**——无凭证时该渠道直接缺席（正常状态，不是故障） |
+
+**结论**：B 类不是「A 类的替代」，而是**增量**——补明细、补交叉校验、补新机场覆盖；代价是凭证依赖与更高的失效概率。产品口径必须如实呈现「本次比价实际用了哪些渠道」，不能让用户以为看到了全量价格。
+
+**口径可比性（v1.2 补充）**：去哪儿**登录态列表是明细级**（航班号/时刻/中转城市），去哪儿**低价库是航线级聚合价**且**不覆盖 PKX/PVG/TFU**——两者不是同一口径，金额不可直接相减。若登录态确实覆盖新机场，它**可能给出低于低价库的价格**（这正是纳入它的业务价值）。因此两种口径必须在 `Quote.note` 里明确区分：`qunar_list` =「来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低」，`qunar_lowprice` =「去哪儿为航线级聚合参考价，新机场可能偏高」。**上线前必验项 V-1（登录态是否覆盖新机场）保留**，未通过前不得宣称「登录态更便宜」，只能按各自口径分别展示。
+
+#### 3.6.3 凭证从哪来、怎么在服务里流转
+
+**来源（v1.2 修订：owner 已拍板「凭证由 skill 引导 CDP 登录抓取」，完整流程见 §3.7；交付形式的对比与最终结论见 §3.6.5）**
+
+1. **主路径·CDP 登录抓取**：由 skill 调用 `reauth_channel(channel="qunar_list")` → 服务拉起独立 profile 浏览器 → 打开去哪儿登录页 → 用户登录 → 服务抓取 `.qunar.com` 域 cookie（含 `JSESSIONID`）→ 写入仓库外的 `~/.config/flight-mcp/credentials.json`（目录 `700`、文件 `600`）。**用户不再手贴 cookie**（§3.7）。
+2. **兜底·本地凭证文件**：`~/.config/flight-mcp/credentials.json`（`600`，目录 `700`，仓库外）——也是 CDP 抓取后的**唯一持久化落点**。
+3. **兜底·环境变量只放路径**：`FLIGHT_MCP_QUNAR_CREDENTIALS_PATH`（指向上面的文件）。**不再支持环境变量直接放 cookie 明文**（明文进环境变量是三条候选里最容易随编排文件外泄的一种，见 §3.6.5）。
+4. **MCP 工具参数临时传入**：**默认关闭**（泄露面见 §3.6.5）；仅在显式开关打开时作为一次性临时覆盖，用后即弃、不落盘、不回显。
+
+**流转链路（Go → sidecar）**
+
+```
+用户（无需手贴 cookie）
+   → skill 调 reauth_channel(qunar_list) → 服务拉起 CDP 浏览器（独立 profile、仅绑 127.0.0.1）
+   → 用户在打开的登录页完成登录（手机号 + 滑块 + 短信验证码）
+   → 服务在浏览器上下文中抓取 .qunar.com cookie（含 JSESSIONID）
+   → 写入 ~/.config/flight-mcp/credentials.json（目录 700 / 文件 600，仓库外）
+   → Go 服务读入内存（仅持有：内容 + sha256 前 8 位指纹 + 用户自填过期时间）
+   → Go 调 sidecar（本机 stdio / Unix socket）时携带凭证内容
+   → sidecar 用 Playwright 内存态 context.addCookies 注入（**不写 user-data-dir、不落盘 profile**）
+   → sidecar 在页面上下文内调 window.Bella(body) 取签名 → 发请求
+   → 用后即弃：sidecar 进程退出，cookie 不留在任何持久介质（除 §3.7 约定的 0600 凭证文件）
+```
+
+**硬约束（研发照此实现，测试照此断言）**
+
+| # | 约束 | 验收方式 |
+|---|---|---|
+| C-1 | **不入库**：本服务不引入任何数据库/键值存储；不得把 cookie 写进任何持久化数据结构 | 依赖清单检查 + 代码审查 |
+| C-2 | **不落盘到仓库**：仓库不得出现任何真实 cookie 文件；`.gitignore` 必须含 `*.cookie`、`credentials/`、`.env*`；凭证目录必须在仓库外 | 验收脚本扫描 `git ls-files` 与工作树 |
+| C-3 | **不进日志**：任何级别日志（含 http dump、debug trace、panic dump）不得出现 cookie 明文或其片段；日志里只允许出现**指纹**（sha256 前 8 位）与「已配置/未配置」 | 哨兵值断言日志、stdout、stderr 中不含该值 |
+| C-4 | **不进响应**：任何工具响应体（含 `includeRaw=true`）、任何 error 文本、任何 `notes`/`coverage` 说明都不得包含 cookie 或其片段 | 哨兵值断言响应体不含该值 |
+| C-5 | **不进对话/缓存**：不得把 cookie 作为 MCP 工具参数暴露（默认关闭）；不得把 cookie 写入缓存键/缓存值；不得把 cookie 写进 skill 提示词 | 参数白名单 + 缓存用例 |
+| C-6 | **用后即弃**：不写回文件、不在内存中长期缓存、不跨请求复用（Go 侧只在一次调用内持有） | 代码审查 + 用例 |
+| C-7 | **最小权限**：只用 cookie 做读查询；不下单、不占座、不支付、不改账号资料 | 代码审查 + 出站域名白名单 |
+| C-8 | **出站域名白名单**：只允许访问已声明的机票查询域名，其余一律拒绝 | 单测断言 |
+
+**允许出现在日志与健康检查里的诊断信息**：`credentialPresent: true`、`credentialFingerprint: "a1b2c3d4"`、`credentialExpiresAt`（用户自填）、`credentialAge`。**不含任何明文或可逆片段。**
+
+#### 3.6.4 凭证失效 / 通道不可用时的降级与用户提示
+
+**上游响应码 → 状态 → 行为映射（去哪儿列表接口）**
+
+| 上游响应 | 判定 | errorType | 服务行为 |
+|---|---|---|---|
+| `code=0` + `ret=true` | 成功 | — | 正常归一化，参与排序 |
+| `code=8` **或** 返回登录页 HTML（两种形态） | 登录态缺失/失效 | `CredentialExpired` | 该渠道跳过，**不重试**，提示用户重新登录。**两种形态映射到同一个 errorType**，不细分「失效 / 过期 / 未登录」——服务端没给这三种信号，不编造 |
+| `code=7` / `bstatus.code=10004` | 触发滑块/验证码风控 | `ChallengeRequired` | 该渠道跳过，不重试 |
+| `code=-1` / `1999` | **签名校验失败**（不是无数据） | `ChannelUnavailable`（内部细分 `signature_failed`） | 该渠道跳过，不重试；提示「渠道签名异常」而非「查不到价」 |
+| `bstatus.code=-50` | 网关参数校验失败 | `ChannelUnavailable` | 该渠道跳过 |
+| sidecar 未就绪 / 启动失败 / 超时（20s） | 通道不可用 | `ChannelUnavailable` | 该渠道跳过 |
+| 未配置凭证 | 缺凭证 | `CredentialRequired` | 该渠道跳过（**正常状态，不是故障**） |
+
+**降级原则**
+
+1. **单渠道失败不影响整体**：`ok=true`，其余渠道报价完整返回，该渠道进 `coverage.channelsFailed[]`。
+2. **无凭证不算错误**：未登录过（缺凭证）时 `qunar_list` 缺席，进 `coverage.channelsSkipped[]`（`reason = "no_credential"`），**不进 `channelsFailed[]`**；`ok` 仍为 `true`，`dataEmpty` 仍按其他渠道计算。
+3. **不得把渠道缺席说成「查不到价」**：提示必须写明「本次比价未包含去哪儿列表渠道」。
+4. **不得把渠道失败说成「没有低价」**：`code=-1` 必须标为渠道失败，不能落到 `dataEmpty`。
+5. **只在必要时打扰用户**：若 A 类渠道已有结果，默认只给一行提示；仅当用户明确要去哪儿数据、或该渠道是唯一数据源时，才展开完整说明与操作指引。
+
+**用户可见提示模板（skill 直接用，措辞照抄）**
+
+| 情形 | 提示文案 |
+|---|---|
+| 未提供凭证 | 「本次比价未包含去哪儿列表渠道——它需要你的登录 cookie；提供后可以给出完整航班明细。」 |
+| 凭证失效 | 「去哪儿列表渠道的登录 cookie 已失效，需要你重新提供一次；本次比价仍基于其他渠道完成。」 |
+| 凭证格式不合法 | 「提供的 cookie 里没找到登录态（缺 JSESSIONID），本次去哪儿渠道未启用。」 |
+| 通道不可用 | 「去哪儿列表渠道暂时不可用（浏览器侧车未就绪），本次未参与比价。」 |
+| 签名异常 | 「去哪儿列表渠道返回异常（签名校验未通过），本次未参与比价；这不是『查不到价』。」 |
+
+**回退顺序**：`qunar_list` 缺席时，比价由 A 类渠道完成；输出里 `coverage.channelsQueried` / `channelsSucceeded` 必须如实列出实际参与的渠道集合；skill 输出固定带一句「本次比价基于 N 个渠道」。
+
+#### 3.6.5 凭证交付形式：三种候选对比与最终结论（owner 2026-12-05 拍板）
+
+| 形式 | 泄露面（具体是什么） | 优点 | 缺点 | 结论 |
+|---|---|---|---|---|
+| **环境变量放明文** `FLIGHT_MCP_QUNAR_COOKIE` | ① 进程环境对同机同用户与 root 可读；② `ps e`、子进程继承、崩溃 dump 可能带出；③ **最容易在实践中泄露**：常被写进 `.env` / docker-compose / CI 配置并误提交到仓库 | 部署最简单、容器与 CI 友好、不落盘、进程退出即失效 | 换用户/换渠道无法区分；进程重启或容器重建后要重配；随编排文件外泄的概率最高 | **不采用**（明文形态） |
+| **环境变量只放路径** `FLIGHT_MCP_QUNAR_CREDENTIALS_PATH` | 只泄露一个文件路径，不泄露凭证内容；路径本身不含敏感信息 | 容器/CI 里可以挂载宿主机的凭证文件、保持明文只落在 0600 文件上 | 仍需宿主侧存在那个文件 | **保留为兜底**（容器/CI 场景，**只放路径**） |
+| **本地凭证文件** `~/.config/flight-mcp/credentials.json`（`600`，目录 `700`） | ① 明文落盘；② 备份/同步盘/Time Machine 可能带走；③ 误提交进仓库（靠 `.gitignore` + 目录在仓库外来防）；④ 本机其他用户可读（靠权限位防） | 可按用户/机器区分、可长期有效、格式可版本化、便于挂权限与过期检查、便于审计「谁提供过」 | 明文在磁盘上；换 cookie 要更新文件 | **首选**（单用户本地 MCP 的主形态，也是 CDP 抓取后的唯一落点） |
+| **MCP 工具参数临时传入** | **最大**：cookie 会进对话记录、LLM 上下文、skill prompt、上游模型与 provider 侧的请求日志与可观测平台，还可能被回显进最终回复；也可能被缓存或用于二次构造参数 | 临时、免落盘、适合一次性排查 | 对话即明文凭证；极易被顺手写进回复；不可审计；与「不进日志」的硬约束最难兼容 | **默认关闭**；仅在显式开关打开时作为**一次性临时覆盖**，只在内存中、用后即弃、响应与日志一律不回显 |
+
+**最终结论（已拍板，v1.2）**
+
+> **凭证获取主路径 = skill 引导的 CDP 登录抓取**（§3.7），落点 = 仓库外 `~/.config/flight-mcp/credentials.json`（目录 `700` / 文件 `600`）；**环境变量只放路径**作兜底；**MCP 工具参数默认关闭**，仅显式开关下作为一次性内存态覆盖。
+
+理由（owner 原话：「cookie 会经常变化，用户会在使用中感受到不可用；建议通过 skill 打开 CDP 页面，让用户登录后抓取 cookie 存储在本地」）：
+
+1. **可用性优先于形式优雅**：手贴 cookie 的路径天然会过期，用户会在使用中反复遇到「不可用」；CDP 登录把「获取凭证」变成一次**用户可完成的交互**，过期了再登录一次即可，不依赖用户去别处翻 cookie。
+2. **泄露面收敛到一处**：三种候选里只有「仓库外 0600 文件」能同时满足不落库、不进日志、不进对话、跨会话存活；环境变量明文随编排文件外泄的概率最高，故降级为「只放路径」。
+3. **可运营**：只有文件形态能挂上「凭证指纹 + 过期时间 + 更新时间」，才能做「凭证快过期了提醒用户更新」，降级提示也才准确。
+4. **工具参数不是不能做，是不能做默认**：留一个显式开关的一次性覆盖通道，够解决「临时换账号 / 排查」的需求，又不让它变成常规路径。
+5. **CDP 抓取不放松硬约束**：登录页在**独立 profile** 里打开（不复用用户日常浏览器的 cookie），CDP 端点**只绑 127.0.0.1**，抓到的 cookie 只落到 0600 文件，**明文不进对话、不进日志、不进响应、不入库**（§3.7 的 C-9/C-10）。
+
+**已定的三个点（原 Q7/Q8/Q9，v1.2 关闭）**
+
+| 原开放问题 | 结论 |
+|---|---|
+| Q7 凭证交付形式 | **CDP 登录抓取为主路径**；仓库外 `0600` 文件为唯一持久化落点；**环境变量只放路径**为兜底 |
+| Q8 是否允许工具参数临时传入 | **默认关闭**；需显式开关，打开时**只在内存**、一次性、用后即弃、不回显 |
+| Q9 凭证过期时间从哪来 | **用户自填**，默认 **24 小时**；**服务端不探测**（探测需额外请求上游，等于替用户发请求，且拿不到权威过期时间） |
+
+#### 3.6.6 纳入 B 类渠道前必须先验证的两件事（上线门槛）
+
+| # | 待验证 | 为什么重要 | 怎么验 |
+|---|---|---|---|
+| V-1 | 登录态列表是否覆盖**新机场**（PKX/PVG/TFU） | 若覆盖 → 登录态渠道可修正低价库的系统性偏高，这是纳入它的核心业务价值；若不覆盖 → 它的增量只剩「第二个明细渠道」 | 用有效 cookie 查一次北京→杭州，比对 `PKX_HGH` 与真实列表页最低价 |
+| V-2 | 有效 cookie 下 `touchInnerList` 是否真的返回 `code=0` + 完整 `flights` | 目前只有「code=8（签名通过）」的实测记录，`code=0` 的记录不可复现 | 用用户提供的 cookie 跑一次真实查询，记录响应码与字段 |
+
+**这两项未通过之前，B 类渠道只能作为「试点开关」存在，不得默认开启。**
+
+---
+
+### 3.7 CDP 登录取凭证流程（v1.2 新增）
+
+> 依据 owner 2026-12-05 决定：**凭证获取从「用户手贴 cookie」改为「skill 引导用户登录，抓取 cookie 存本地」**。
+> 理由：cookie 会经常变化，手贴路径会让用户在使用中反复遇到「不可用」；改成引导登录后，过期了再登录一次即可。
+
+#### 3.7.1 什么时候触发
+
+| 触发场景 | 谁发起 | 说明 |
+|---|---|---|
+| 该渠道**缺凭证**（首次使用、或凭证文件被清空） | skill 在一次比价调用后检测到 `qunar_list` 因 `CredentialRequired` 缺席 | 询问用户「要不要现在登录去哪儿」，用户同意 → 调 `reauth_channel` |
+| 该渠道**凭证失效**（上游 `code=8`） | 同上 | 直接建议「重新登录一次」，用户同意 → 调 `reauth_channel` |
+| 用户**主动说**「登录去哪儿 / 换个账号」 | skill | 直接调 `reauth_channel` |
+| 凭证**即将过期**（用户自填的 `expiresAt` 临近，默认提前 30 分钟提醒） | skill | 提示「凭证快过期了，可一键重新登录」 |
+
+**不触发的情况**：用户明确拒绝登录、或 skill 判断这是**非阻塞**场景（其他渠道已有结果）→ 只在结果里附一行提示，不打断流程。
+
+#### 3.7.2 流程步骤
+
+```
+1. skill → 服务：reauth_channel(channel="qunar_list")
+2. 服务：检查本地浏览器可用性（Chromium/Chrome 可执行文件、CDP 端口）
+   ├─ 不可用 → 返回 browser_unavailable（§3.7.3）
+3. 服务：拉起**独立 profile** 的浏览器进程（不复用用户日常浏览器的任何 profile）
+   ├─ CDP 调试端口**只绑 127.0.0.1**，不监听 0.0.0.0
+   └─ profile 目录放在仓库外的临时目录，用完即删
+4. 服务：打开去哪儿登录页（https://flight.qunar.com/ 或列表页对应登录入口）
+5. 用户：在打开的浏览器窗口里自行完成登录
+   （手机号 + 滑块 + 短信验证码，**服务不代填、不代解滑块、不读短信**）
+6. 服务：在浏览器上下文中读取 .qunar.com 域 cookie
+   ├─ 缺 JSESSIONID → 返回 login_state_missing（§3.7.3）
+   └─ 取到 → 提取 JSESSIONID 等会话 cookie
+7. 服务：写入 ~/.config/flight-mcp/credentials.json
+   （目录 700 / 文件 600，仓库外；写不进去 → 返回 credential_store_unwritable）
+8. 服务：返回**指纹化**结果（不回显明文）
+   { credentialPresent: true, credentialFingerprint: "a1b2c3d4",
+     credentialExpiresAt: "<用户自填，默认 +24h>", loggedInAt: "<ISO8601>" }
+9. skill：调该渠道**重试一次**；成功后该渠道自动参与本次及后续比价
+```
+
+**服务对用户的可见输出**：只回一句「去哪儿登录完成」+ 指纹（可选展示）+ 过期时间；**不得**回显 cookie、cookie 片段、请求头原文。
+
+#### 3.7.3 四条失败分支（必须可区分，各有独立 errorType 与文案）
+
+| errorType | 触发条件 | 服务行为 | 用户可见文案（照抄） |
+|---|---|---|---|
+| `browser_unavailable` | 本机没有可用的 Chromium/Chrome，或 CDP 端口起不来 | 不写凭证文件 | 「没能拉起本地浏览器，无法完成去哪儿登录。请手动安装/允许 Chrome 后重试，或先看其他渠道的结果。」 |
+| `login_abandoned` | 用户在登录窗口里放弃或超时（默认 5 分钟无活动即判定放弃） | 关闭浏览器、删临时 profile | 「去哪儿登录没有完成，本次比价未包含去哪儿列表渠道。其他渠道的结果不受影响。」 |
+| `login_state_missing` | 登录页走完了，但拿不到含 `JSESSIONID` 的 cookie | 不写凭证文件 | 「去哪儿登录看起来成功了，但没拿到登录态（缺 JSESSIONID），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。」 |
+| `credential_store_unwritable` | 凭证目录/文件创建或写入失败（权限、磁盘、路径被占用） | 不写、**不得**降级为明文环境变量 | 「登录成功了，但凭证没能保存到本地（无法写入 ~/.config/flight-mcp/credentials.json）。本次去哪儿渠道未启用，请检查该目录权限。」 |
+
+**共同要求**：这四类**全部是渠道级失败**，**不得**让整次比价失败；其他渠道的报价必须完整返回；`ok` 仍为 `true`，失败渠道进 `coverage.channelsFailed[]`，错误原因进 `coverage.notes[]`。**任何失败分支都不得清空或覆盖已有的凭证**（C-12）。
+
+#### 3.7.4 本节新增的两条硬约束
+
+| # | 约束 | 验收方式 |
+|---|---|---|
+| C-9 | **CDP 端点只绑回环地址**：调试端口必须监听 `127.0.0.1`（或 `::1`），**不得**监听 `0.0.0.0` / 局域网地址；不得把 CDP 端口暴露到容器外 | 单测/配置审查断言监听地址 |
+| C-10 | **浏览器 profile 在仓库外且用完即删**：不得复用用户日常浏览器的 profile（会把用户已有 cookie 一并抓走）、不得把 profile 落在仓库内；流程结束后删除临时 profile 目录 | 代码审查 + 目录存在性断言 |
+| C-11 | **凭证文件权限过宽即拒绝加载**：加载 `credentials.json` 前校验权限位，**宽于 `0600`（含目录宽于 `0700`）一律拒绝加载**，该渠道缺席，提示语必须包含 `chmod` 字样 | 单测：把文件 chmod 0644 → 断言拒绝加载 + 提示含 `chmod` |
+| C-12 | **失败不覆盖已有凭证**：CDP 登录的任何失败分支都**不得**清空或覆盖已有的凭证文件内容与 `expiresAt` | 单测：已有有效凭证 + 模拟登录失败 → 断言旧凭证内容与过期时间不变 |
+
+#### 3.7.5 登录成功后
+
+1. 该渠道**自动参与**后续比价（不再需要每次确认）。
+2. 凭证过期时，skill 可引导用户**一键重新登录并重试一次**；重试仍失败不重复打扰，直接按 §7.1 降级。
+3. 重登录失败**不影响其他渠道**的报价。
+
+---
+
+## 4. MCP 工具清单
+
+服务名：`flight-mcp`，标题「航班比价与行程建议」，stdio 传输。
+
+### 4.0 统一响应包络与错误语义
+
+所有工具返回同一包络：
+
+```json
+{ "ok": true,  "data": { ... } }
+{ "ok": false, "error": "人类可读原因", "errorType": "InvalidArgument" }
+```
+
+部分渠道失败**不导致整体失败**：`ok=true`，并在 `data.channelsFailed[]` 里逐条列出失败渠道与原因。
+
+**errorType 枚举（全服务统一）**
+
+| errorType | 触发条件 | 使用方该怎么呈现 |
+|---|---|---|
+| `InvalidArgument` | 参数非法（日期格式、缺字段、legs 为空、候选数超限、days>31） | 直接把 `error` 文本回给用户 |
+| `NotFound` | 城市/机场解析不到 | 建议用户换用三字码或邻近城市 |
+| `ChannelUnavailable` | 渠道网络异常 / 5xx / 超时 | 说明该渠道本次没参与比价 |
+| `RateLimited` | 渠道被限流（如国际日历令牌桶） | 给出 `retryAfterSec`，说明可稍后重试 |
+| `LoginRequired` | 需人工登录（自动化登录不可得：滑块 + 短信验证码） | 提示需人工登录一次；**服务不得自动尝试登录**（CDP 流程里由用户自己完成，服务不代填） |
+| `CredentialRequired` | 鉴权类渠道缺少凭证（尚未通过 CDP 登录过） | 说明该渠道本次未参与比价，并给一句「登录去哪儿可获得明细」的指引（可一键触发 `reauth_channel`）；**不算错误** |
+| `CredentialExpired` | 鉴权类渠道凭证失效（上游 `code=8`/`code=7`） | 提示需要重新登录一次（可一键触发 `reauth_channel`）；其余渠道结果照常返回 |
+| `ChallengeRequired` | 触发人机验证（国际 poller、去哪儿滑块） | 说明该渠道被风控拦截，本次未取到 |
+| `browser_unavailable` | CDP 登录流程：本机没有可用浏览器或调试端口起不来（§3.7.3） | 说明无法完成登录、给出检查建议；其余渠道结果照常返回 |
+| `login_abandoned` | CDP 登录流程：用户放弃或超时未完成登录 | 说明登录未完成、本渠道未启用；其余渠道结果照常返回 |
+| `login_state_missing` | CDP 登录流程：登录完成但没取到含 `JSESSIONID` 的 cookie | 说明登录态缺失、建议重试一次；其余渠道结果照常返回 |
+| `credential_store_unwritable` | CDP 登录流程：凭证文件写不进去 | 说明保存失败、检查目录权限；**不得**降级为明文环境变量 |
+| `NoData` | 渠道正常但该查询确实无报价 | 说明「没查到价」，不是「查询失败」 |
+| `AllChannelsUnavailable` | 所有渠道都失败 | 服务不可用，建议重试 |
+| `Timeout` | 整体超时 | 同上 |
+| `Internal` | 未预期异常 | 兜底 |
+
+**关键区分**：`NoData` / `dataEmpty=true` **不是错误**。查不到价和查询失败必须让用户能分辨。
+
+**v1.2 新增的四个 errorType 全部是渠道级失败**：只影响该鉴权渠道，不得让整次比价失败（`ok` 仍为 `true`，失败渠道进 `coverage.channelsFailed[]`）。
+
+---
+
+### 4.1 `search_flights_multi_source` —— 按航线查多渠道价格，按价格升序
+
+**用途**：owner 需求 ① 的主入口。
+
+**入参**
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `dep` | string | 是 | — | 出发城市名或三字码（中文名/任一平台码均可，服务内部逐渠道解析） |
+| `arr` | string | 是 | — | 到达城市名或三字码 |
+| `date` | string | 是 | — | `YYYY-MM-DD` |
+| `tripType` | string | 否 | `"oneway"` | 首批只实现 `"oneway"`；`"roundtrip"` 传其他值返回 `InvalidArgument` |
+| `passengers` | object | 否 | `{adult:1,child:0,infant:0}` | 首批只用 `adult`，其余字段进响应回显但不参与取价 |
+| `cabin` | string | 否 | `null` | 期望舱位（如「经济舱」）；拿不到匹配舱位时**不筛掉**该报价，只在 `notes` 提示 |
+| `maxPrice` | number | 否 | `null` | 只影响返回条数，不影响渠道查询 |
+| `limit` | int | 否 | `30` | 返回条数上限 |
+| `channels` | string[] | 否 | A 类三个全开 + B 类（`qunar_list` 仅在凭证就绪时加入） | 显式指定渠道子集，便于排障 |
+| `allAirports` | bool | 否 | `true` | 同城多机场是否展开所有组合（**默认必须 true**，否则会系统性偏高） |
+| `includeRaw` | bool | 否 | `false` | 是否返回渠道原始报文（排障用） |
+
+**凭证相关参数：没有。** 本工具**不接受**任何凭证参数（cookie / token / session / credential 等）。凭证只能由 §3.6.5 约定的形式在本地获取：主路径是 skill 调 `reauth_channel`（§4.8）走 CDP 登录抓取，落点是仓库外的 `0600` 凭证文件；**环境变量只放路径**。传入未定义参数返回 `InvalidArgument`（**不静默接受**）——避免 cookie 被顺手塞进对话记录（硬约束 C-5）。
+
+**返回**（`data`）
+
+```json
+{
+  "query": {"dep": "北京", "arr": "杭州", "date": "2026-12-20",
+            "tripType": "oneway", "passengers": {"adult": 1, "child": 0, "infant": 0}},
+  "quotes": [ /* Quote[]，按 totalPrice 严格升序 */ ],
+  "cheapest": { /* 仅当存在 comparable=true 的 Quote 时给出，取其中 totalPrice 最小者；否则为 null */ },
+  "priceRange": {"min": 250.0, "max": 420.0, "spread": 170.0},
+  "coverage": {
+    "channelsQueried": ["fliggy_domestic", "qunar_lowprice", "qunar_list"],
+    "channelsSucceeded": ["fliggy_domestic", "qunar_lowprice"],
+    "channelsSkipped": [{"channel": "qunar_list", "reason": "no_credential"}],
+    "channelsFailed": [{"channel": "fliggy_intl_calendar", "errorType": "RateLimited",
+                        "message": "...", "retryAfterSec": 300}],
+    "depAirportsQueried": ["PEK", "PKX"],
+    "arrAirportsQueried": ["HGH"],
+    "partial": true,
+    "note": "去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高"
+  },
+  "notes": ["价格为查询时刻报价，不保证可出票"],
+  "dataEmpty": false
+}
+```
+
+**错误语义**
+- `InvalidArgument`：date 不是 `YYYY-MM-DD`；dep/arr 为空；`limit<=0`；`tripType` 非 `oneway`。
+- `NotFound`：两个城市都无法解析到任何机场。
+- `AllChannelsUnavailable`：所有渠道都失败。
+- 部分渠道失败 → `ok=true` + `coverage.channelsFailed[]`；**不**把 `ok` 降为 false。
+- 所有渠道都无价 → `ok=true`、`quotes=[]`、`dataEmpty=true`、`channelsFailed=[]`（无数据不是失败）。
+
+**coverage 的四个渠道集合（v1.2 收口，别混用）**
+
+| 集合 | 含义 | 典型条目 |
+|---|---|---|
+| `channelsQueried` | 本次**实际发起**查询的渠道 | `["fliggy_domestic","qunar_lowprice","qunar_list"]` |
+| `channelsSucceeded` | 查询**成功返回**的渠道（含成功但无价） | `["fliggy_domestic","qunar_lowprice"]` |
+| `channelsSkipped` | **主动跳过**的渠道（如鉴权渠道无凭证） | `[{"channel":"qunar_list","reason":"no_credential"}]` |
+| `channelsFailed` | **失败**的渠道（带 errorType） | `[{"channel":"fliggy_intl_calendar","errorType":"RateLimited",...}]` |
+
+> **鉴权渠道无凭证属于 `channelsSkipped`，不属于 `channelsFailed`**——它不是故障，是「这一条没走」。`channelsSkipped` 的 `reason` 取值：`no_credential`（缺凭证）/ `disabled_by_user`（用户显式关闭该渠道）/ `not_applicable`（本次查询形态不适用）。
+
+**排序规则**：`totalPrice` 升序；同价按 `totalDurationMin` 升序（`null` 排最后）；仍同价按 `channel` 字典序，保证稳定可测。
+
+---
+
+### 4.2 `search_flight_details` —— 单渠道完整航班明细
+
+**用途**：比价结果要落到「具体哪一班飞机」；也是国内线时长的唯一来源。
+
+**入参**：`dep`、`arr`、`date`（同 4.1）、`channel`（默认 `fliggy_domestic`，首批只允许这个值）、`maxPrice`、`limit`（默认 30）、`cabin`。
+
+**返回**：`quotes[]`（`detailLevel=list` 的 Quote）+ `count` + `minPrice` + `maxPrice` + `coverage`。
+
+**错误语义**：同 4.1；`InvalidArgument` 额外覆盖「传了首批未支持的 channel」。
+
+---
+
+### 4.3 `search_airports` —— 查机场 / 城市码
+
+**用途**：跨渠道的码体系不一样，这个工具是**多渠道可比的前提**，必须给。
+
+**入参**
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `keyword` | string | 是 | — | 城市名或三字码 |
+| `includeAll` | bool | 否 | `true` | 是否返回该城市下全部机场 |
+
+**返回**
+
+```json
+{
+  "keyword": "北京",
+  "primary": {"code": "PEK", "name": "北京（不限机场）", "placeType": "city"},
+  "airports": [
+    {"code": "PEK", "name": "北京（不限机场）", "placeType": "city", "city": "北京"},
+    {"code": "PKX", "name": "大兴机场",       "placeType": "airport", "city": "北京"}
+  ],
+  "aliases": {
+    "iata":      ["PEK", "PKX"],
+    "qunar":     ["PEK", "PKX"],
+    "fliggy":    ["BJS"],
+    "fliggyNote": "飞猪用自有城市码，与 IATA 不一致（西安=SIA / IATA=XIY）"
+  }
+}
+```
+
+`placeType` 取值（**v1.2 由 `kind` 改名，取值集合不变**）：`city`（城市聚合码，去哪儿约定等于主机场码）/ `airport`（单个机场）/ `other`。
+
+> 改名原因：报价对象上的 `kind` 表示**报价粒度**（§3.2），与这里的**城市/机场类型**同名不同义，改名后两套字段不再混用。字段位置与语义均不变。
+
+**错误语义**：`NotFound`（解析不到）；`InvalidArgument`（keyword 为空）。
+
+**明确要求**：返回体必须同时给出 **IATA 码**与**各平台自有码**。否则研发拿「XIY」去查飞猪会得到「查不到城市信息」。
+
+---
+
+### 4.4 `search_cheapest_dates` —— 按日期区间找更便宜日期
+
+**用途**：owner 需求 ②「用户没有明确日期时微调行程拿更划算价格」的取数层。
+
+**入参**
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `dep` / `arr` | string | 是 | — | 同 4.1 |
+| `startDate` | string | 是 | — | 窗口起始日 `YYYY-MM-DD` |
+| `days` | int | 否 | `7` | 窗口天数，1..31 |
+| `channels` | string[] | 否 | A 类三个全开 + B 类（凭证就绪才加入） | — |
+| `allAirports` | bool | 否 | `true` | — |
+| `returnQuotes` | bool | 否 | `false` | 是否带上当日最优报价明细 |
+
+**返回**
+
+```json
+{
+  "startDate": "2026-12-20", "days": 7,
+  "results": [
+    {"date": "2026-12-20", "totalPrice": 330.0, "channel": "fliggy_domestic", "quote": null},
+    {"date": "2026-12-21", "totalPrice": 250.0, "channel": "fliggy_domestic", "quote": null},
+    {"date": "2026-12-22", "totalPrice": null,  "channel": null,          "quote": null,
+     "status": "not_covered", "reason": "RateLimited"}
+  ],
+  "minPrice": 250.0,
+  "cheapestDate": "2026-12-21",
+  "secondCheapestDate": "2026-12-24",
+  "deltaVsStartDate": -80.0,
+  "coveredCount": 6, "totalCount": 7,
+  "coverage": { ... 同 4.1 ... }
+}
+```
+
+**错误语义**：`InvalidArgument`（`days` 不在 1..31；日期格式错）；`AllChannelsUnavailable`；无价 → `ok=true`、`dataEmpty=true`。
+
+**未覆盖天必须显式出现在 `results[]` 里**，用 `totalPrice=null` + `status="not_covered"` + `reason`，**不得**省略该天（否则用户会误以为那天没低价）。
+
+---
+
+### 4.5 `compare_itinerary_options` —— 多段 / 中转方案比价
+
+**用途**：owner 需求 ② 的核心工具。把「原方案」和「调整方案」放一起算总价、总时长、中转与代价。
+
+**入参**
+
+```json
+{
+  "options": [
+    {"label": "原方案",
+     "legs": [{"dep": "上海", "arr": "首尔", "date": "2026-12-20"},
+              {"dep": "首尔", "arr": "釜山", "date": "2026-12-23"},
+              {"dep": "釜山", "arr": "上海", "date": "2026-12-26"}]},
+    {"label": "顺序调整",
+     "legs": [{"dep": "上海", "arr": "釜山", "date": "2026-12-20"},
+              {"dep": "釜山", "arr": "首尔", "date": "2026-12-23"},
+              {"dep": "首尔", "arr": "上海", "date": "2026-12-26"}]}
+  ],
+  "baselineLabel": "原方案",
+  "passengers": {"adult": 1, "child": 0, "infant": 0},
+  "channels": ["fliggy_domestic", "qunar_lowprice", "fliggy_intl_calendar"],
+  "constraints": { ... 见 §5.2 ... }
+}
+```
+
+**返回**
+
+```json
+{
+  "baselineLabel": "原方案",
+  "options": [
+    {
+      "label": "原方案",
+      "legs": [{"dep": "上海", "arr": "首尔", "date": "2026-12-20",
+                "totalPrice": 1400.0, "quote": { ... }, "priced": true}],
+      "totalPrice": 4200.0,
+      "priceMode": "sum_of_leg_lowest",
+      "priceStrict": null,
+      "totalDurationMin": 1440,
+      "durationKnown": true,
+      "transferDurationMin": 180,
+      "stopCount": 2,
+      "transferCities": ["首尔"],
+      "nightsPerCity": {"首尔": 3, "釜山": 3},
+      "totalDays": 7,
+      "coverage": {"channelsSucceeded": [...], "channelsFailed": [...],
+                   "legsWithoutPrice": []},
+      "comparable": true
+    },
+    {
+      "label": "顺序调整",
+      "...": "同上",
+      "delta": {"price": -100.0, "durationMin": 0, "nightsPerCity": {},
+                "totalDays": 0, "orderChanged": true},
+      "meetsConstraints": true,
+      "violations": []
+    }
+  ],
+  "recommendation": {"label": "顺序调整", "saving": 100.0,
+                     "costSummary": "游玩顺序改变，需调整酒店与门票预订"}
+}
+```
+
+**硬性口径**
+
+- `totalPrice` = **各段最低价之和**，`priceMode="sum_of_leg_lowest"`。这是**参考价**，不是一张联程票的到手价，响应里必须带这个标记。
+- `priceStrict`：要求同一渠道能覆盖全部段时的总价；无单一渠道覆盖全部段则为 `null`。
+- `totalDurationMin` / `transferDurationMin` 只有在**所有相关段都拿到时刻**时才可给出；否则为 `null` 且 `durationKnown=false`（见 §7.6 的诚实性要求）。
+- `nightsPerCity` 由各段日期差推出，用于顺序调整的约束校验。
+
+**错误语义**：`InvalidArgument`（`options` 为空、超过 8 个、某 option 的 legs 为空、`baselineLabel` 找不到对应 option、日期格式错）；`NotFound`（城市解析不到）；`AllChannelsUnavailable`；某段无价 → 该 option `comparable=false`，并在 `coverage.legsWithoutPrice` 列出，**不**让整个调用失败。
+
+---
+
+### 4.6 `suggest_itinerary_variants` —— 生成候选行程并比价
+
+**用途**：owner 需求 ② 里「微调行程」的那一半。给定行程骨架与约束，服务生成候选变体（加中转站 / 调整城市顺序 / 平移日期），逐个取价比价。
+
+**入参**
+
+```json
+{
+  "trip": {
+    "cities": ["上海", "首尔", "釜山", "上海"],
+    "dates":  ["2026-12-20", "2026-12-23", "2026-12-26"],
+    "anchorLabel": "原方案"
+  },
+  "constraints": {
+    "minSavingYuan": 100,
+    "maxExtraDurationMin": 180,
+    "minTransferMin": 90,
+    "maxTransferMin": 300,
+    "minStayHours": 12,
+    "maxDateShiftDays": 3,
+    "allowOrderChange": true,
+    "allowExtraStopCity": true,
+    "requireSameCountrySet": true,
+    "keepFirstLastCity": true
+  },
+  "channels": ["fliggy_domestic", "qunar_lowprice", "fliggy_intl_calendar"],
+  "maxCandidates": 6
+}
+```
+
+**候选生成规则（服务端执行）**
+
+1. **加中转站**：在相邻两段之间插入一个候选中转城市。候选中转城市来源：① 渠道返回的 `transferCity` 列表（国际明细渠道有，示例样本里 `transferCity` 含「运城-YCU」「昆明-KMG」「首尔-SEL」等）；② 候选城市 = 该航段两端城市之外、与航段同国家/同区域的可中转城市白名单（首批用内置白名单，来源与理由记在代码注释里）。
+2. **调整城市顺序**：对中间城市做全排列（`cities.length ≤ 6` 时排列数 ≤ 120，服务端按「与原顺序差异最小」排序后取前 N 个候选），**首末城市固定**。
+3. **平移日期**：整条行程整体前后平移 0..±`maxDateShiftDays` 天；**每城停留夜数保持不变**。
+
+**返回**：结构同 4.5 的 `options[]`，额外给 `origin`（该候选由哪条规则生成：`add_transfer` / `reorder` / `date_shift`）与 `changeSummary`（人话描述，如「首尔→釜山 改为 釜山→首尔」）。候选按 `saving` 降序，`meetsConstraints=true` 的排在前面。
+
+**错误语义**：`InvalidArgument`（`cities` 少于 2 个、`dates` 数量与 `cities` 不匹配、`maxCandidates` 超限）；`NotFound`；`AllChannelsUnavailable`。
+
+---
+
+### 4.7 `check_channel_health` —— 渠道健康自检
+
+**用途**：降级可观测 + 验收/排障用（老大-测试会直接依赖它做矩阵测试）。
+
+**入参**：`channels`（可选，默认全部）、`probe`（bool，默认 `false`；`true` 时发真实探测请求，`false` 时只读进程内状态）。
+
+**返回**
+
+```json
+{
+  "channels": [
+    {"channel": "fliggy_domestic", "status": "ok", "lastCheckedAt": "...", "lastError": null,
+     "cooldownRemainingSec": 0, "consecutiveFailures": 0},
+    {"channel": "fliggy_intl_calendar", "status": "rate_limited",
+     "cooldownRemainingSec": 214, "lastError": "success=false/result=null"},
+    {"channel": "qunar_list", "status": "credential_required",
+     "credentialPresent": false, "credentialFingerprint": null, "credentialExpiresAt": null,
+     "cooldownRemainingSec": 0, "lastError": null}
+  ],
+  "supportedChannels": ["fliggy_domestic", "qunar_lowprice", "fliggy_intl_calendar", "qunar_list"],
+  "deferredChannels": [
+    {"channel": "fliggy_intl_detail", "reason": "需人机验证（x5），与 cookie 无关，走 sidecar，二期"}
+  ]
+}
+```
+
+`status` 取值：`ok` / `rate_limited` / `unavailable` / `login_required` / `credential_required` / `credential_expired` / `challenge_required` / `no_data`。
+
+**凭证字段（仅 B 类渠道有）**：`credentialPresent`（bool）、`credentialFingerprint`（sha256 前 8 位，**不得**是明文或其片段）、`credentialExpiresAt`（用户自填时才有；**默认 +24 小时**，服务端不探测）。这三个字段是**唯一**允许出现在响应里的凭证相关信息（硬约束 C-4）。`status=credential_required` 意味着「还没通过 CDP 登录过」，skill 可以据此提示用户一键登录（§4.8）。
+
+---
+
+### 4.8 `reauth_channel` —— 引导用户登录、刷新渠道凭证（v1.2 新增）
+
+**用途**：替代「用户手贴 cookie」。skill 检测到鉴权渠道缺凭证或凭证失效时调用它，由服务拉起 CDP 浏览器让用户登录，抓取 cookie 存到仓库外的 `0600` 文件（§3.7）。
+
+**入参**
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `channel` | string | 是 | — | 首批只允许 `"qunar_list"`；传其他值返回 `InvalidArgument` |
+| `expires_at` | string | 否 | `null` | 凭证过期时间（ISO8601）。不传则按**默认 +24 小时**记（Q9 结论：用户自填，服务端不探测） |
+| `timeout_sec` | int | 否 | `300` | 等待用户完成登录的最长时间，超时按 `login_abandoned` 处理 |
+
+**返回**（`data`）
+
+```json
+{
+  "channel": "qunar_list",
+  "credentialPresent": true,
+  "credentialFingerprint": "a1b2c3d4",
+  "credentialExpiresAt": "2026-12-06T10:00:00Z",
+  "loggedInAt": "2026-12-05T10:00:00Z"
+}
+```
+
+**输出硬约束**：**不得**回显 cookie、cookie 片段、请求头原文或浏览器上下文内容；只允许上表这五个字段。违反即违反 C-3 / C-4。
+
+**错误语义**（四类分支与提示文案见 §3.7.3）
+
+| errorType | 条件 |
+|---|---|
+| `browser_unavailable` | 本机无可用浏览器 / CDP 端口起不来 |
+| `login_abandoned` | 用户放弃或超时（默认 5 分钟无活动） |
+| `login_state_missing` | 登录完成但没取到含 `JSESSIONID` 的 cookie |
+| `credential_store_unwritable` | 凭证文件写不进去（**不得**降级为明文环境变量） |
+| `InvalidArgument` | `channel` 不在首批支持列表 |
+
+**调用约定**
+
+1. 这四类失败**全部是渠道级失败**：不得让整次比价失败；其他渠道报价照常返回（`ok=true`）。
+2. 成功后，skill 对该渠道**重试一次**；重试成功则该渠道自动参与本次与后续比价。
+3. 本工具**不接受** cookie / token 等凭证参数（与 §4.1 一致）。
+
+---
+
+## 5. 行程建议口径：「更划算」怎么定义
+
+这一节是 skill 与 Go 服务共同的判定依据。**Go 给指标和判定，skill 给措辞。**
+
+### 5.1 度量指标
+
+| 指标 | 定义 | 数据来源 |
+|---|---|---|
+| `totalPrice` | 全部段成人总价（元）；**含税口径由各段的 `priceBasis` 声明**，行程建议不替各段断言口径 | 各段各渠道最低价之和 |
+| `saving` | `baseline.totalPrice - option.totalPrice` | — |
+| `totalDurationMin` | 门到门总时长（分钟） | 需各段有起降时刻 |
+| `extraDurationMin` | `option.totalDurationMin - baseline.totalDurationMin` | — |
+| `transferDurationMin` | 中转时长 = 上一段落地 → 下一段起飞 | 需相邻两段都有时刻 |
+| `stopCount` / `transferCities` | 中转次数 / 中转城市 | 渠道明细或候选生成记录 |
+| `nightsPerCity` | 每城停留夜数（段间日期差） | 行程日期 |
+| `totalDays` | 行程总天数 | 行程日期 |
+| `orderChanged` | 城市访问顺序是否变化 | 候选生成记录 |
+
+### 5.2 采纳规则（阈值表）
+
+一个候选方案相对基准方案要**同时**满足下列全部条件，才进入「推荐」列表；否则降级为「仅供了解」。
+
+| 规则 ID | 默认阈值 | 判定 | 不满足的后果 |
+|---|---|---|---|
+| R-1 省够钱 | `minSavingYuan = 100` | `saving >= 100` | 降级为「仅供了解」 |
+| R-2 换得起时间 | `maxExtraDurationMin = 180` | `extraDurationMin <= 180`（约 3 小时） | 降级 |
+| R-3 中转不能太赶 | `minTransferMin = 90` | 每次中转 ≥ 90 分钟 | 降级 |
+| R-4 中转不能太久 | `maxTransferMin = 300` | 每次中转 ≤ 300 分钟 | 降级 |
+| R-5 停留不缩水 | `minStayHours = 12` | 每城停留 ≥ 12 小时（过境不过夜） | 降级 |
+| R-6 总天数不减 | 硬约束 | `option.totalDays >= baseline.totalDays` | 降级 |
+| R-7 国家集合不变 | `requireSameCountrySet = true` | 不得引入/删除国家 | 降级 |
+| R-8 首末城市固定 | `keepFirstLastCity = true` | 起点与终点不变 | 降级 |
+| R-9 日期平移上限 | `maxDateShiftDays = 3`（绝对上限 7） | 平移天数在范围内 | 降级 |
+| R-10 时长代价可核验 | 硬约束 | `durationKnown = true`（即拿到了真实时刻） | **不自动采纳**，转为「待你确认」 |
+
+阈值全部可被 skill 按用户偏好覆盖（用户说「多花两小时没关系」→ `maxExtraDurationMin=120`；用户说「至少省 500 才值得」→ `minSavingYuan=500`）。**默认值按 owner 给的两个示例校准**：示例②省 100 元，刚好等于 `minSavingYuan=100` 的阈值，按「≥ 判定」成立。
+
+> **Q6 已定（owner 2026-12-05）**：默认门槛 = **省 ≥ 100 元、多花 ≤ 180 分钟**，**写成默认值 + 可覆盖**，不是写死；skill 按用户偏好调整，实际使用仍要与用户确认（§5.5 的输出里要写清本次用的阈值）。
+
+判定结果以 `meetsConstraints`（bool）+ `violations[]`（如 `["R-2: extraDurationMin=240 > 180"]`）返回，skill 只做展示与措辞。
+
+### 5.3 顺序调整的额外约束
+
+顺序调整除了 §5.2 的通用规则，还必须满足：
+
+- 只调整**中间城市**的顺序，首末城市固定（R-8）。
+- 每座城市的停留夜数**逐一不变**（`nightsPerCity` 逐项相等），否则等于偷偷砍了游玩时间 → 违反 R-5/R-6。
+- 调整后每一段仍然存在对应航班；某段在调整后无可用航班 → 该候选直接淘汰，不作为「缺价」候选展示。
+- **签证/入境影响必须提示**：若新顺序导致某城市的到达日期跨越了免签/落地签窗口（例如原本 12-23 到首尔、12-26 离开，调整后变成 12-20 到首尔、12-26 离开而实际停留 6 晚仍在窗口内），或新增中转城市需要另办签证 → 该候选标 `needsUserConfirm=true`，并在 `changeSummary` 里写清原因，**不自动推荐**。
+- 输出里必须提醒「游玩顺序变了，酒店与门票预订要跟着改」——这是顺序调整的真实成本，不能省。
+
+### 5.4 加中转站的额外约束
+
+- 新增中转城市必须是**合理的地理中转点**：与航段两端同国家或同一大区，且不改变最终目的地。
+- 中转时长落在 [90, 300] 分钟区间内（R-3/R-4），太赶或太长都不采纳。
+- 若新增中转城市需要**新增签证/过境许可** → 标 `needsUserConfirm=true`，不自动推荐。
+- 中转方案的总时长增量计入 `extraDurationMin`（R-2）。
+
+### 5.5 输出格式（skill 面向用户的固定结构）
+
+```
+【结论】推荐「方案B」：总价 4,100 元，比原方案省 100 元。
+代价：游玩顺序由「上海→首尔→釜山→上海」改为「上海→釜山→首尔→上海」，
+     需调整酒店与门票预订；总时长与中转次数不变。
+
+【对比表】
+| 方案   | 总价   | 与基准差 | 总时长 | 与基准差 | 中转 | 城市顺序              | 日期     |
+|--------|--------|----------|--------|----------|------|-----------------------|----------|
+| 原方案 | 4,200  | —        | 24h00  | —        | 2 次 | 上海→首尔→釜山→上海  | 12/20 起 |
+| 方案B  | 4,100  | -100     | 24h00  | 0        | 2 次 | 上海→釜山→首尔→上海  | 12/20 起 |
+
+【代价说明】
+- 方案B：省 100 元；游玩顺序改变，需重订酒店/门票；其余无代价。
+
+【不确定性】
+- 价格来自 2026-12-05 10:12 的查询报价，不保证可出票，实际以出票页为准。
+- 去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高。
+- 12-22 当天未覆盖（国际日历限流），不代表当天没有更低价。
+```
+
+硬性要求：
+- 推荐列表里**不允许**出现 `meetsConstraints=false` 的方案（它们可以出现在「其他可选」区，且必须写明差在哪条规则）。
+- 没有任何方案满足约束时，输出「按你的约束（≥ 省 100 元、总时长不超过 +3 小时），现有渠道里没有更划算的方案」，并给出**最接近**的一个方案及其差距，**不硬凑建议**。
+- 不确定性段落必填，即使没有异常也要写明价格时效。
+
+#### 国际线这一档（v1.2 新增，owner 拍板）
+
+**首批国际线只有日期级能力**：无起降时刻、无航段明细，只能做**日期级比价**（哪一天更便宜）。因此：
+
+| 项 | 国内线 | 国际线（首批） |
+|---|---|---|
+| 数据粒度 | 明细级（航班号/时刻/中转城市） | **日期级**（仅日期 + 当日最低价） |
+| `durationKnown` | `true`（能拿到时刻） | **`false`**（无起降时刻） |
+| R-10 时长代价可核验 | ✅ 通过 | ❌ **不通过** |
+| 建议是否自动采纳 | ✅ 可自动采纳 | ❌ **一律「待你确认」，不自动采纳** |
+| 加中转站类建议 | 按 R-1..R-10 判定 | 只能给「待你确认」——**owner 示例①「加中转站省 500 元」在国际线上即属此类** |
+| 调顺序类建议 | 按 R-1..R-10 判定，可自动采纳（owner 示例②） | 同样只能给「待你确认」 |
+
+**国际线的提示模板（skill 直接用，措辞照抄）**
+
+| 情形 | 提示文案 |
+|---|---|
+| 国际线有更便宜日期 | 「12-22 的最低价比你原定日期便宜 180 元（约 1,900 元）。国际线目前只能按日期比价，具体航班与时刻要出票页确认。」 |
+| 国际线候选建议（加中转/调顺序） | 「按当前渠道，这个方案理论上能省 500 元，但国际线暂时拿不到起降时刻、没法核对多花的时长，**建议你确认后再定**。」 |
+| 国际线只有日期级数据 | 「国际线目前是日期级比价：能看到哪天更便宜，看不到具体航班与时刻。」 |
+
+**硬性要求**：国际线上**不得**输出「省 X 元、多花 Y 分钟」这类**含时长代价**的断言（因为没有时刻可核验）；只允许输出金额差 + 「待你确认」。
+
+### 5.6 owner 两个示例的判定过程（照此实现与验收）
+
+**示例 ①　加中转站**
+
+| 项 | 原方案 | 候选 | 差值 | 规则 | 判定 |
+|---|---|---|---|---|---|
+| 总价 | 1,800 | 1,300 | −500 | R-1（≥100） | ✅ |
+| 总时长 | 600 分 | 780 分 | +180 分 | R-2（≤180） | ✅（恰好等于上限） |
+| 中转时长 | — | 180 分 | — | R-3/R-4（[90,300]） | ✅ |
+| 城市集合 | 同 | 同 | — | R-7 | ✅ |
+| — | — | — | — | R-10（时长已核验） | ✅ |
+
+→ `meetsConstraints=true`，`saving=500`，`extraDurationMin=180`。**注意：R-2 是「≤180」，+180 恰好通过；若实现写成 `<180` 就会误判——这是必须写进验收的边界值。**
+
+> **国际线例外（owner 2026-12-05 拍板）**：本例「加中转站省 500 元」在**国际线**上只给「**待你确认**」建议、**不自动采纳**——首批国际线只有日期级比价，**无起降时刻**，`durationKnown=false` → R-10 不满足（§5.5 国际线档位）。国内线按上表判定，自动采纳。
+
+**示例 ②　调整城市顺序**
+
+| 项 | 原方案 | 候选 | 差值 | 规则 | 判定 |
+|---|---|---|---|---|---|
+| 总价 | 4,200 | 4,100 | −100 | R-1（≥100，恰好等于阈值） | ✅ |
+| 停留夜数 | 首尔 3 / 釜山 3 | 首尔 3 / 釜山 3 | 0 | R-5/R-6 | ✅ |
+| 首末城市 | 上海 → 上海 | 上海 → 上海 | — | R-8 | ✅ |
+| 国家集合 | 相同 | 相同 | — | R-7 | ✅ |
+| 时长 | — | — | 0 | R-10 | ✅ |
+
+→ `meetsConstraints=true`，`saving=100`，`orderChanged=true`，输出必须含「游玩顺序改变，需调整酒店与门票预订」。
+
+> **档位说明（owner 原话：示例②「在国内线上可自动采纳」）**：调顺序类建议在**能拿到时刻的线路上（国内线）**自动采纳，按上表判定。**上海-首尔-釜山-上海 本身属国际线**，按首批国际线档位（只有日期级比价、无时刻）只能给「待你确认」、不自动采纳——这与 owner「国际线首批只做日期级比价」是一条线上的两半。若 owner 的本意是「该国际示例本身即自动采纳」，则国际线必须拿到时刻（与首批只做日期级比价冲突），**请李阳并稿时给一句确认**；本版按「档位判定」落地。
+
+---
+
+## 6. 无明确日期时的策略
+
+### 6.1 窗口规则
+
+| 用户给的信息 | 锚点 | 窗口 |
+|---|---|---|
+| 完全没给日期 | 今天 + 14 天 | 锚点 ±3 天（7 天） |
+| 给了大致时段（「12 月下旬」「下个月」） | 该时段中点 | 锚点 ±3 天 |
+| 给了具体周（「那个周末」） | 该周末首日 | 周五 ~ 周日 + 前后各 2 天 |
+| 给了具体日期 | 该日期 | 该日期 ±3 天（默认），用户可要求只查当天 |
+
+- 默认窗口宽度 **7 天**（±3 天）。硬上限 31 天（与 `search_cheapest_dates.days` 一致）。
+- 锚点 +14 天的理由：给用户留出规划时间，同时保证查到的价格落在「还来得及买」的区间。
+
+### 6.2 试算方式
+
+1. 一次 `search_cheapest_dates(dep, arr, startDate=锚点-3, days=7)` 拿整条曲线——去哪儿批量上限 25 条 flightCode，7 天一次批量够用；飞猪国际日历一次就返回未来 7 天。
+2. 候选日期排序：按 `totalPrice` 升序，**取前 2 个**（最便宜 + 次优）。
+3. 对前 2 个候选日期，再跑一次多渠道明细查询，确认有具体航班、拿到时刻与舱位。
+4. 若该日期用户还没定行程意图（如「还没决定去几天」），再用 `suggest_itinerary_variants` 在该日期附近试算行程微调。
+
+### 6.3 不确定性交代（必做）
+
+- **列出实际试算了哪几天**（全部 7 天，含未覆盖的）。
+- **未覆盖 ≠ 无低价**：因限流或无数据没查到的日期，必须在输出里显式写「12-22 未覆盖（国际日历限流）」，不能省略。
+- **价格时效**：标注观测时间；提示「起飞前 21 天以上通常已进入价格低位区间，临近起飞（<7 天）价格大概率上涨」。
+- **给两个日期**：最便宜 + 次优，避免用户被绑在唯一便宜日（那天可能没票）。
+- **价格波动带**：同一航线同一日期多次查询波动在 ±10% 量级，建议文案用「约 X 元」而非「X 元」。
+
+---
+
+## 7. 边界与降级
+
+### 7.1 降级矩阵
+
+| 情形 | `ok` | `errorType` | coverage 集合 | 数据 | 用户可见提示 |
+|---|---|---|---|---|---|
+| 渠道网络异常 / 5xx / 超时 | 其他渠道成功则 `true` | `ChannelUnavailable` | 进 `channelsFailed` | 其余渠道结果照常 | 「XX 渠道本次没参与比价」 |
+| 渠道被限流（国际日历令牌桶） | 同上 | `RateLimited` + `retryAfterSec≈300` | 进 `channelsFailed` | 用 ≤6h 缓存；无缓存则该渠道缺席 | 「XX 渠道被限流，约 5 分钟后可重试」 |
+| 需要人工登录（自动化登录不可得，本服务不代为登录） | 同上 | `LoginRequired` | 进 `channelsFailed` | 该渠道缺席 | 「需人工登录一次（首次）」 |
+| 人机验证（国际 poller） | 同上 | `ChallengeRequired` | 进 `channelsFailed` | 该渠道缺席 | 「XX 渠道触发风控，本次未取到」 |
+| 鉴权渠道**缺凭证**（`qunar_list` 尚未登录过） | 同上（`true`） | `CredentialRequired`（诊断用） | **进 `channelsSkipped`**（`reason="no_credential"`），**不进 channelsFailed** | 该渠道缺席，**不算错误**；其余渠道照常比价排序 | 「本次比价未包含去哪儿列表渠道——登录一次就能补上完整航班明细。」 |
+| 鉴权渠道**凭证失效**（上游 `code=8`/`code=7`） | 同上 | `CredentialExpired` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿列表渠道的登录态已失效，重新登录一次就能恢复；本次比价仍基于其他渠道完成。」 |
+| **CDP 登录：浏览器起不来** | 同上 | `browser_unavailable` | 进 `channelsFailed` | 该渠道缺席 | 「没能拉起本地浏览器，无法完成去哪儿登录。请检查 Chrome 是否可用，或先看其他渠道的结果。」 |
+| **CDP 登录：用户中途放弃/超时** | 同上 | `login_abandoned` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿登录没有完成，本次比价未包含去哪儿列表渠道。其他渠道的结果不受影响。」 |
+| **CDP 登录：登录后仍无登录态**（缺 JSESSIONID） | 同上 | `login_state_missing` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿登录看起来成功了，但没拿到登录态（缺 JSESSIONID），本次去哪儿渠道未启用。可以再试一次。」 |
+| **CDP 登录：凭证目录不可写** | 同上 | `credential_store_unwritable` | 进 `channelsFailed` | 该渠道缺席 | 「登录成功了，但凭证没能保存到本地（无法写入 ~/.config/flight-mcp/credentials.json），本次去哪儿渠道未启用，请检查该目录权限。」 |
+| 鉴权渠道**签名校验失败**（上游 `code=-1`/`1999`） | 同上 | `ChannelUnavailable`（细分 `signature_failed`） | 进 `channelsFailed` | 该渠道缺席，**不得**记为无数据 | 「去哪儿列表渠道返回异常（签名校验未通过），这不是『查不到价』」 |
+| 鉴权渠道**侧车不可用**（未就绪 / 启动失败 / 超时） | 同上 | `ChannelUnavailable` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿列表渠道暂时不可用（浏览器侧车未就绪）」 |
+| **国际线只有日期级数据**（首批） | `true` | 无 | 无 | `totalDurationMin=null`、`durationKnown=false` | 「国际线目前是日期级比价：能看到哪天更便宜，看不到具体航班与时刻。」 |
+| 渠道正常但无报价 | `true` | 无 | 空 | `dataEmpty=true`，`quotes=[]` | 「该航线暂无可查报价」——**不是错误** |
+| 全部渠道失败 | `false` | `AllChannelsUnavailable` | 全部 | 空 | 「所有渠道都没取到数据，请稍后重试」 |
+| 全部渠道无数据 | `true` | 无 | 空 | `dataEmpty=true` | 「查不到该航线/日期的价格」 |
+| 参数非法 | `false` | `InvalidArgument` | — | 空 | 直接回显 `error` |
+
+### 7.2 重试策略
+
+| 情形 | 是否重试 | 策略 |
+|---|---|---|
+| 网络超时 / 5xx | 重试 | 指数退避，最多 2 次（1s、3s），仅该渠道内重试 |
+| 4xx | 不重试 | 立刻标记失败 |
+| 限流 | **不重试** | 返回 `RateLimited` + `retryAfterSec`；不得密集重试加剧限流 |
+| 人机验证 | 不重试 | 交 sidecar；sidecar 不可用则跳过该渠道 |
+| 凭证类错误（缺凭证 / 凭证失效 / 凭证格式错） | **不重试** | 该渠道跳过；提示用户重新登录（`reauth_channel`）。重试只会继续打上游并可能触发更多风控 |
+| **CDP 登录失败**（`browser_unavailable` / `login_abandoned` / `login_state_missing` / `credential_store_unwritable`） | **不重试** | 该渠道跳过；其余渠道照常返回。skill 可询问用户是否再试一次，**不得**在同一次调用里反复拉起浏览器 |
+| 签名校验失败（`code=-1`） | 不重试 | 渠道跳过；不得当作「无数据」 |
+| 无数据 | 不重试 | 判定为无数据 |
+
+**重登后的唯一一次重试（v1.2）**：凭证失效 → skill 引导用户走 `reauth_channel` → 登录成功 → 对该渠道**重试一次**；重试仍失败就按上表降级，**不再自动重复**（避免反复拉起浏览器与反复打上游）。
+
+**总等待上限**：任一工具的整体墙钟时间不超过 15 秒；国际日历最多等 1 次退避重试（≤300 秒仅在用户显式要求「等待」时启用，默认超时即返回 `RateLimited`）。**不得**因为配额而无限等待。
+
+### 7.3 渠道内串行、渠道间并发
+
+国际日历配额按「每航线每 5 分钟 1 次」计，**同一渠道的请求必须串行**；不同渠道之间可并发。渠道内串行队列需带 `retryAfterSec` 冷却。
+
+### 7.4 缓存降级
+
+缓存命中必须回填 `stale=true` + `observedAt`。若某渠道全部来自缓存，在 `coverage` 里标 `staleChannels[]`，skill 输出里要写「XX 渠道用的是 X 分钟前的缓存价」。
+
+### 7.5 跨渠道比价的诚实性要求
+
+- 去哪儿低价库不覆盖新机场 → `coverage.partial=true` + 说明文字。
+- 任何渠道的报价都是**查询时刻的报价，不保证可出票** → 所有响应固定带这条 note。
+- 排序第一不等于「一定能买到」→ skill 输出必须同时给出报价渠道，让用户知道去哪买。
+- **渠道缺席 ≠ 没有低价**：本次实际参与的渠道集合必须如实出现在 `coverage` 与 skill 输出里（「本次比价基于 N 个渠道」）。
+- **登录态渠道的价格口径未验证**（登录态是否带账号级优惠、与匿名价是否一致，均未实测）→ `qunar_list` 的报价在 `priceBasis` 里必须写明「来自登录态渠道，口径待验证」，skill 输出需带这一句；在 §3.6.6 验证通过前，不得把它当作「全网最低价」的证据。
+- **`comparable=false` 的报价不得参与 cheapest 结论**（v1.2）：口径未确证（`priceBasis=tax_unknown`）或粒度为 `route_min` 的报价照常列出并按 `totalPrice` 升序，但**不得**被表述成「最便宜」，也**不得**出现在「A 比 B 便宜 X 元」的跨渠道断言里；此时输出必须带上该报价的 `note`（§3.2 三条规则）。
+- **国际线只有日期级数据**（v1.2）：不得输出含时长的跨方案断言；候选一律「待你确认」（§5.5 国际线档位）。
+
+### 7.6 时长数据缺失（重要边界）
+
+**A 类三个渠道里，只有 `fliggy_domestic` 有起降时刻。** `qunar_lowprice` 只有价格；`fliggy_intl_calendar` 只有日期粒度价格。**B 类 `qunar_list` 启用后是国内线第二个明细渠道**（同样有起降时刻与经停信息），因此国内线的时长类判断在 B 类可用时多一个交叉校验来源；国际线仍无明细（`fliggy_intl_detail` 属 C 类，二期）。
+
+因此：
+
+- **国际线**在首批**拿不到真实中转时长**，`totalDurationMin` 只能为 `null`，`durationKnown=false`。
+- **owner 2026-12-05 拍板**：国际线首批**只做日期级比价**；档位判定与提示模板见 §5.5「国际线这一档」。
+- 按 R-10，**国际线的行程变体首批不能自动采纳**，只能作为「待你确认」提示。
+- 首批**国内航线**可以完整验证 owner 的示例 ①（中转时长权衡）。
+- 国际线要支持示例 ①，需要 `fliggy_intl_detail`（sidecar）。**建议研发把 `scripts/x5/poller_resps.jsonl` 里的真实响应固化为 fixture**，用它验证国际明细的解析、字段口径（含 `adultPrice` 单位为分、`transferCity` 列表解析）与时长口径逻辑，不依赖实时过风控。实时抓取放到二期。
+- 若确实需要给国际线一个估算时长，必须用 `durationEstimated=true` 标记，并假设中转最短衔接时间，skill 必须向用户明说「中转时长为估算，未从实时时刻表核验」。
+
+---
+
+## 8. 七个产品决策：结论与理由
+
+### 决策 ①　多渠道首批范围（v1.1 修订）
+
+**结论（2026-12-05 修订）**：首批 = A 类三个（`fliggy_domestic` + `qunar_lowprice` + `fliggy_intl_calendar`，默认全开）**+ B 类一个**（`qunar_list`，**凭证就绪即启用**）。`fliggy_intl_detail` 仍为二期。
+
+**理由**
+
+1. A 类三个满足「免签名 + 无需登录态 + 无人值守可跑」三条准入线，服务端无人值守时不会卡在人工环节上。
+2. `qunar_lowprice` 与 `fliggy_domestic` 互补且互为校验：一个是跨渠道聚合最低价（含税、但无明细、机场覆盖不全），一个是单渠道完整明细（无限流）。两者能放一起排序，正好覆盖 owner 需求 ①。
+3. `fliggy_intl_calendar` 是目前唯一免人机验证的国际线数据源，能拿到票面+税拆分和日期粒度，足以支撑国际线的「换个日期更便宜」。
+4. **（v1.1 修订）owner 已决定：需要鉴权的接口纳入范围，最终用户可配合提供 cookie。** 因此 `qunar_list` 不再以「需要人工登录」为由排除——它补的是明细级数据与新机场覆盖（详见 §3.6.2），代价是凭证依赖与更高的失效概率，用「凭证就绪即启用 + 渠道级降级」消化。
+5. `fliggy_intl_detail` 需要过阿里 x5 人机验证、连续请求触发风控，「间歇性可用」等于不可用；且实测**给 cookie 也没用**（与请求方式、指纹、参数完整性、Cookie 均无关），因此它不属于鉴权类，不在本次决定范围内，仍为二期 sidecar。
+6. 反过来看，`fliggy_intl_detail` 不进首批**不影响** owner 的两个示例在**国内航线**上的验收；国际线的时长类建议本来就受 §7.6 约束。
+
+**代价与对冲**：国际线首批没有航班明细、没有中转时长（fixture 回放对冲，§7.6）；B 类渠道带来凭证运维与失效提示成本（§3.6.4、§3.6.5），由「渠道级降级 + 不阻塞整体」消化。
+
+### 决策 ②　飞猪国际线的浏览器挑战路线怎么收口
+
+**结论：Go 不重写。需要浏览器的渠道一律走 Node/Playwright sidecar；Go 通过一个窄接口调用 sidecar，sidecar 不可用时该渠道直接跳过。首批 sidecar 只做「解析契约 + fixture 回放」，实时抓取按开关默认关闭。**
+
+**理由**
+
+1. x5 滑块验证是对浏览器行为的检测，在 Go 里重写一套指纹只会陷入长期对抗，且平台一改就全废。
+2. 把浏览器依赖隔离在 sidecar 里，Go 主服务保持单一二进制、纯标准库依赖，易测、易跑。
+3. sidecar 不可用时**降级而非失败**：正好对上 §7.1「部分渠道失败不影响整体」。
+4. 默认关闭实时抓取，是因为它「间歇性可用」——一个时好时坏的数据源，如果默认开启，会让用户拿到半真半假的比价结果，比没有更糟。
+
+**契约要求（给研发）**
+
+- sidecar 对 Go 暴露一个窄接口：入参 = 城市码对 + 日期 + 舱位；出参 = 归一化后的国际 Quote 列表（含 `segments`、`transferCities`、`adultPrice/adultTax` 已换算成元）。
+- sidecar 超时上限 20 秒；超时应返回 `ChallengeRequired`，Go 侧不得重试。
+- 报价写入 Go 侧缓存（TTL 6 小时），侧车不持有状态。
+- 实时抓取开关用环境变量控制，默认 `off`，测试里用 fixture。
+
+### 决策 ③　flight-mcp 要不要建 GitHub 远端
+
+**结论：先只做本地仓库，不建远端。**
+
+**理由**
+
+1. 项目仍在物料迁移阶段（`v1.15.1`，Go 代码还没写），远端此时只带来仓库归属、可见性、凭证管理这些还没想清楚的问题。
+2. 本地 git 仓库已经能提供版本管理、diff、回滚，建远端的边际价值在有可交付产物之后才体现。
+3. 远端是**可后补**的：本地历史完整保留，等价于「随时能推」，不构成任何阻塞。把决策推迟到现在，代价是零。
+4. 仓库里现在有从 resource-share 迁移来的抓包素材（`scripts/x5/` 下有脱敏后的响应样本）。将来真要建远端时，建议**私有仓库**，并维持现有脱敏约定；这属于建远端那天的动作，现在不必为此拖住开发。
+
+**什么时候该建（触发条件，供 owner 参考）**：① 首个可运行的 MCP 服务 + README + 验收用例齐备；② 需要多人协作或持续集成；③ 需要跨机器访问。任一条成立时由 owner 决定远端归属与可见性。
+
+### 决策 ④　行程优化逻辑放哪一层
+
+**结论：候选生成 + 比价 + 代价指标放 Go 服务（做成 `compare_itinerary_options` / `suggest_itinerary_variants` 两个工具）；skill 只写策略与解释。阈值判定由 skill 按用户偏好覆盖，但判定结果由 Go 以 `meetsConstraints` + `violations` 给出。**
+
+**理由**
+
+1. 候选生成必须**真的取到价格和时刻**才能算省钱与多花几小时——这些数据只有服务端有。放在 skill 里意味着模型要靠猜价格，不可验证。
+2. 候选空间是组合爆炸的（加中转 × 调顺序 × 平移日期），必须由程序枚举和剪枝，不能靠模型自由发挥。
+3. 可测性：判定规则要能被老大-测试写成断言，就必须有一个确定性的实现点。放在 Go 里，阈值是参数、结果是字段，测试可以直接构造输入断言 `meetsConstraints`。
+4. 反过来，**文案与取舍偏好**属于用户语境，必须留在 skill：用户说「多花两小时没关系」时，skill 改一下 `maxExtraDurationMin` 再调工具即可。
+5. 折中点就在 `meetsConstraints` + `violations`：Go 负责算，skill 负责说。这样 skill 的上下文里只需要结构化结论，不会塞进一堆未筛选的候选。
+
+**边界**：skill **不得**自己编造价格或时长；所有数字必须来自工具返回。
+
+### 决策 ⑤　鉴权类渠道怎么纳入、凭证以什么形式交付（v1.2 收口）
+
+**结论**
+
+1. **纳入**：`qunar_list` 进入首批范围，按「B 类·凭证就绪即启用」处理——有凭证就参与比价，没凭证就安静缺席（渠道清单里标 `skipped(no_credential)`），不阻塞整体、不算错误。架构上仍走 Node/Playwright sidecar（决策 ② 不变），Go 侧新增凭证供给层负责读取与注入。
+2. **凭证获取方式（owner 已拍板，v1.2）**：**由 skill 驱动 CDP 登录抓取**——skill 调 `reauth_channel(channel=qunar_list)`，服务拉起独立 profile 浏览器打开去哪儿登录页，用户登录后服务抓取该域 cookie（含 `JSESSIONID`），写入仓库外的 `~/.config/flight-mcp/credentials.json`（目录 `700` / 文件 `600`），只回传指纹与过期时间（§3.7）。**用户不再手贴 cookie**。
+3. **凭证交付形式（owner 已拍板，v1.2）**：**仓库外 `0600` 文件为唯一持久化落点 + 环境变量只放文件路径作兜底 + MCP 工具参数默认关闭**（需显式开关、仅内存、用后即弃、不回显）。
+
+**理由**
+
+1. **可用性**：owner 原话「cookie 会经常变化，用户会在使用中感受到不可用」。手贴路径必然反复过期；改成引导登录后，过期了再登录一次即可，把凭证获取变成用户能完成的交互。
+2. **泄露面**：文件形态明文只在用户机器上、权限位可校验、还能挂「指纹 + 过期时间」；环境变量明文最容易随 `.env`、编排配置误提交，故只保留「放路径」；工具参数必然进对话记录、skill prompt 与模型侧日志，与硬约束「凭证不进日志」最难兼容，故默认关闭（三种形式的泄露面对比见 §3.6.5）。
+3. **硬约束不放宽**：CDP 只改变**获取方式**，不改变 C-1..C-10：不落库、不入库、不进日志、不进响应、不进对话、不进缓存、不进仓库；CDP 端点只绑回环地址，浏览器 profile 在仓库外且用完即删（§3.7.4）。
+
+**代价与对冲**
+
+- 代价：用户首次使用多一步「在弹出的浏览器里登录」；凭证仍会过期（实测有效期约数十分钟到数小时）。
+- 对冲：渠道级降级 + 明确提示（§3.6.4、§7.1）；凭证失效时 skill 引导**一键重登并重试一次**（§7.2）；`check_channel_health` 暴露凭证指纹与过期时间；上线门槛 §3.6.6（V-1/V-2 未通过前只能作为试点开关）。
+
+### 决策 ⑥　国际线首批只做日期级比价（owner 2026-12-05 拍板）
+
+**结论**：首批国际线**只有日期级能力**（无起降时刻、无航段明细）。因此国际线的行程变体**一律「待你确认」、不自动采纳**（`durationKnown=false` → R-10 不满足）；owner 示例①「加中转站省 500 元」在国际线上即属此类。档位判定与提示模板见 §5.5，边界见 §7.6。
+
+**理由**：拿不到时刻就无法核验「多花多久」，而这是推荐与否的核心代价项（R-10）；与其让模型猜时长，不如把能力边界如实说清楚。
+
+### 决策 ⑦　验收不依赖远端与 CI（owner 2026-12-05 拍板，与决策 ③ 配套）
+
+**结论**：暂不建 GitHub 远端，因此 §9 的验收条目**不写**「PR 通过 CI」这类前提；每条都改写为**本地可复现命令**或**本地 golden 比对**。
+
+**理由**：没有远端就没有 CI 可等，写进去只会让验收条目悬空；本地可复现的断言既不依赖远端，又保留了可测性。
+
+---
+
+## 9. 验收标准
+
+> 全部可测。测试由 老大-测试 执行；标注 ⚠️ 的为高风险项。
+
+### AC-1　多渠道比价与排序
+
+- AC-1.1　`search_flights_multi_source(dep=北京, arr=杭州, date=2026-12-20)` 返回的 `quotes` 满足 `quotes[i].totalPrice <= quotes[i+1].totalPrice`（断言全数组，非抽样）。
+- AC-1.2　同价时排序稳定：构造两条同价报价，断言先按 `totalDurationMin` 升序、`null` 排最后、再按 `channel` 字典序。连续调用 3 次结果顺序一致。
+- AC-1.3　每条 Quote 必含 `channel`、`totalPrice`、`priceBasis`、`kind`、`comparable`、`note`、`tax`、`currency`、`passenger`、`observedAt`；缺任一字段即失败。
+- AC-1.4　`currency == "CNY"` 且 `passenger.adult == 1`（全部 Quote）。
+- AC-1.5　`allAirports=true` 时，`coverage.depAirportsQueried` 对北京必须同时包含 `PEK` 与 `PKX`（去哪儿 suggest 返回的机场全部被试过）。
+- AC-1.6　⚠️ **`cheapest` 只从 `comparable == true` 的 Quote 里选**：构造 280（`comparable=false`）、310（`comparable=false`）、500（`comparable=true`）→ `cheapest.totalPrice == 500`，且 280 / 310 **不得**出现在 `cheapest` 里（仍可列在 `quotes` 中）；若全部 Quote 都 `comparable == false` → `cheapest == null`。**`comparable=false` 的报价不进 cheapest 结论，只在列表里列出。**
+
+### AC-2　价格口径一致
+
+- AC-2.1　任一 Quote 满足 `abs(totalPrice - (price + tax)) <= 0.01`。
+- AC-2.2　`fliggy_intl_calendar` 的 Quote 满足 `totalPrice == price + tax` 且 `priceBreakdownKnown == true`。
+- AC-2.3　`fliggy_domestic` 的 Quote 的 `totalPrice` 等于原始 `cabin.price`（±0.01），且 `buildPrice` 作为独立字段返回、**不参与排序**（构造 `buildPrice` 更低的另一条报价，排序不变）。**本条不得断言含税**——税口径未确证（见 AC-2.9）。
+- AC-2.4　`qunar_lowprice` 的 Quote 的 `tax == 0` 且 `priceBreakdownKnown == false`。
+- AC-2.5　单位换算：`fliggy_intl_detail`（fixture 回放）的 `adultPrice=34200, adultTax=75400` 必须换算成 `totalPrice == 1096.00`（分→元），**不得**是 109600。
+- AC-2.6　⚠️ 跨渠道排序回归（**本地 golden 比对**，不依赖 CI）：固定录制的三渠道数据（`testdata/fixtures/multi_channel.json` + `testdata/golden/golden_merged_sorted.json`），重放并断言排序结果的 `(channel, totalPrice, kind)` 三元组与 golden **逐条一致**。执行方式：`go test ./internal/price/... -run Golden` 或 `scripts/verify-fixtures.sh` + golden diff，**均在本地跑**。
+- AC-2.7　`kind` 取值 ∈ {`route_min`, `flight_detail`, `unknown`}；**`unknown` 出现即失败**（实现不得产出未归类值）。
+- AC-2.8　⚠️ **渠道 → `kind` 固定映射**成立且不随报价内容变化：`qunar_lowprice`→`route_min`；`fliggy_intl_calendar`→`route_min`；`fliggy_domestic`→`flight_detail`；`qunar_list`→`flight_detail`；`fliggy_intl_detail`→`flight_detail`。
+- AC-2.9　⚠️ `priceBasis` 取值 ∈ {`tax_included`, `tax_excluded`, `tax_unknown`}，且**同一渠道的所有报价取值相同**（每渠道一个常量）；`fliggy_domestic` == `tax_unknown`（口径未实测确证）、`qunar_lowprice` == `tax_included`、`fliggy_intl_calendar` == `tax_excluded`。**确证前不得断言飞猪国内含税、不得断言跨渠道语义等价。**
+- AC-2.10　⚠️ `comparable == (kind == "flight_detail" && priceBasis != "tax_unknown")`，逐条成立；**且 `comparable == true` 的报价必须同 `kind`**（不得把 `route_min` 与 `flight_detail` 混进同一个「最便宜」结论）。
+- AC-2.11　⚠️ `note` 固定文案**逐字相等**：`qunar_lowprice` = 「去哪儿为航线级聚合参考价，新机场可能偏高」；`fliggy_domestic`（确证前）= 「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」；`qunar_list` = 「来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低」（**v1.2 新增文案，测试侧需补一条断言**）。`comparable == false` 或 `kind == route_min` 时 `note` 必须非空。
+- AC-2.12　⚠️ 响应里**不得**出现把不同口径的报价称为「同口径」「可直接比较」「等价」的字段值或文案；`fliggy_domestic` 的 `priceBasis` 不得是 `tax_included`（未确证不得断言含税）。
+- AC-2.13　（v1.2 新增）**Step 3 回填流程可测**：切换到「口径已确证」夹具（`docs/fliggy-price-basis.md` 存在且结论为含税）后，`fliggy_domestic` 的 `priceBasis == "tax_included"`、`comparable == true`；回填前必须是 `tax_unknown` + `comparable == false`。回填产物：`docs/fliggy-price-basis.md`（含原始响应样本与结论）。
+
+### AC-3　城市 / 机场码
+
+- AC-3.1　`search_airports("北京")` 返回 `primary.code == "PEK"`、`primary.placeType == "city"`，且 `airports` 含 `PKX`（`placeType == "airport"`）。**字段名是 `placeType`，不是 `kind`**（v1.2 改名，取值集合不变）。
+- AC-3.2　`search_airports("西安")` 的 `aliases` 同时给出 IATA `XIY` 与飞猪码 `SIA`。
+- AC-3.3　用 `aliases` 里任一别名去调 `search_flights_multi_source` 都能成功解析，不出现「查不到城市信息」。
+- AC-3.4　`search_airports("不存在的城市名")` 返回 `ok=false`、`errorType="NotFound"`。
+
+### AC-4　错误语义
+
+- AC-4.1　`date="2026/12/20"` → `ok=false`、`errorType="InvalidArgument"`、`error` 含 `YYYY-MM-DD`。
+- AC-4.2　`days=32` → `InvalidArgument`；`days=31` 合法。
+- AC-4.3　`days=0` / `limit=0` / `dep=""` → `InvalidArgument`。
+- AC-4.4　mock 全部渠道失败 → `ok=false`、`errorType="AllChannelsUnavailable"`、`channelsFailed` 长度 == 渠道数。
+- AC-4.5　mock 一个渠道失败、另一个成功 → `ok=true`、`channelsFailed` 长度 1、成功的渠道 `quotes` 非空。
+- AC-4.6　mock 渠道正常返回空 → `ok=true`、`dataEmpty=true`、`errorType` 不为 `NoData`（无数据不是错误）。
+- AC-4.7　mock 国际日历限流 → `channelsFailed[i].errorType == "RateLimited"` 且 `retryAfterSec >= 240`。
+- AC-4.8　`tripType="roundtrip"` → `InvalidArgument`（首批只支持单程）。
+- AC-4.9　`options` 超过 8 个、或 `legs` 为空 → `InvalidArgument`。
+- AC-4.10　`baselineLabel` 指向不存在的 option → `InvalidArgument`。
+
+### AC-5　降级矩阵（表驱动）
+
+- AC-5.1　按 §7.1 的降级矩阵**逐行**（v1.2 起共 17 行）构造输入，逐条断言 `ok`、`errorType`、`coverage` 四个集合（`channelsQueried` / `channelsSucceeded` / `channelsSkipped` / `channelsFailed`）、`dataEmpty` 的期望组合。
+- AC-5.2　限流场景下，服务**没有**在 5 秒内返回限流错误以外的任何错误（不得当成「无数据」静默吞掉）。
+- AC-5.3　任一渠道失败时，其余渠道的报价**完整返回**，不得因为一个渠道失败而丢数据。
+- AC-5.4　`check_channel_health` 能报出 `rate_limited` / `unavailable` / `login_required` / `credential_required` / `credential_expired` / `challenge_required` / `no_data` 七种状态各一次（用 mock 构造）。
+- AC-5.5　`check_channel_health` 的 `deferredChannels` 列出 `fliggy_intl_detail` 及其原因；`supportedChannels` 含 `qunar_list`（v1.1 起它不再延期）。
+- AC-5.6　（v1.2 修订）`qunar_list` **缺凭证**时：整体 `ok == true`、`dataEmpty` 只由其他渠道决定、该渠道进 **`coverage.channelsSkipped`**（`{channel:"qunar_list", reason:"no_credential"}`）且**不得**进 `channelsFailed`、**不得**出现 `AllChannelsUnavailable`。
+- AC-5.7　mock 上游 `code=8` → 该渠道 `errorType == "CredentialExpired"`、整体 `ok == true`、其余渠道报价完整；mock 上游 `code=-1` → `errorType == "ChannelUnavailable"`（细分 `signature_failed`），且**不得**记为 `dataEmpty`。
+- AC-5.8　（v1.2 新增）**登录态失效的两种形态映射到同一个 errorType**：上游返回失效信号（`code=8`）与返回登录页 HTML 两种形态，都必须是 `CredentialExpired`，**不细分**「失效 / 过期 / 未登录」；两种形态都**不重试**，其余渠道结果照常返回（`ok == true`）。
+
+### AC-6　缓存与限流
+
+- AC-6.1　同一去哪儿低价查询连续发起 2 次（间隔 0），第二次的上游实际请求数 == 0（缓存命中）。
+- AC-6.2　`fliggy_intl_calendar` 同一航线 5 分钟内发起 3 次，上游实际请求数 == 1，其余命中缓存。
+- AC-6.3　缓存命中的 Quote 必须 `stale == true` 且 `observedAt` 为首次观测时间。
+- AC-6.4　`fliggy_domestic` TTL 5 分钟、`qunar_lowprice` TTL 15 分钟、`fliggy_intl_calendar` TTL 6 小时：过期后再次查询上游请求数 == 1。
+
+### AC-7　日期区间找便宜日期
+
+- AC-7.1　`search_cheapest_dates(北京, 杭州, 2026-12-20, days=7)` 返回 `results.length == 7`，每条含 `date`。
+- AC-7.2　`cheapestDate` 等于 `totalPrice` 最小的那天；`secondCheapestDate` 为次小那天（两者不同日）。
+- AC-7.3　`deltaVsStartDate == minPrice - 首日价格`（±0.01）。
+- AC-7.4　⚠️ 未覆盖天显式出现：mock 某天限流，断言该天仍在 `results` 里且 `status == "not_covered"`、`totalPrice == null`、`reason` 非空；`coveredCount + 未覆盖天数 == 7`。
+- AC-7.5　全部无价 → `ok=true`、`dataEmpty=true`、`cheapestDate == null`。
+
+### AC-8　行程建议判定（owner 两个示例）
+
+- AC-8.1　**示例 ①**：构造 A=1,800 元/600 分，B=1,300 元/780 分、中转 180 分 → `suggest_itinerary_variants` 产出含 B 的候选，断言 `meetsConstraints == true`、`saving == 500`、`extraDurationMin == 180`、`violations` 为空。
+- AC-8.2　⚠️ **边界**：B 为 1,300 元/800 分（+200 分）→ `meetsConstraints == false`，`violations` 含 `R-2` 且含 `240`/`200` 中的实际值。
+- AC-8.3　**示例 ②**：构造「上海-首尔-釜山-上海」= 4,200 元与「上海-釜山-首尔-上海」= 4,100 元（两城停留夜数相同）→ 候选 `meetsConstraints == true`、`saving == 100`、`delta.orderChanged == true`、`delta.nightsPerCity` 为空变化、`totalDays` 相等。
+- AC-8.4　⚠️ **边界**：省 99 元（< 100）→ `meetsConstraints == false`，`violations` 含 `R-1`。
+- AC-8.5　顺序调整导致某城停留由 2 晚变 1 晚 → `violations` 含 `R-5` 或 `R-6`。
+- AC-8.6　新增中转城市中转时长 45 分钟 → `violations` 含 `R-3`；中转时长 360 分钟 → `violations` 含 `R-4`。
+- AC-8.7　新增中转城市改变国家集合 → `violations` 含 `R-7`。
+- AC-8.8　首站被改 → `violations` 含 `R-8`。
+- AC-8.9　`durationKnown == false` 的候选 → `meetsConstraints == false`，`violations` 含 `R-10`，且 `needsUserConfirm == true`。
+- AC-8.10　阈值可覆盖：`minSavingYuan=500` 时，示例 ② 的省 100 元候选被判 `meetsConstraints == false`。
+- AC-8.11　`compare_itinerary_options` 的 `totalPrice` 的 `priceMode == "sum_of_leg_lowest"`；某段无价时该 option `comparable == false` 且 `coverage.legsWithoutPrice` 非空，整个调用仍 `ok == true`。
+- AC-8.12　`nightsPerCity` 正确：段日期差为 3 晚则记 3。
+- AC-8.13　⚠️ **国际线档位（owner 拍板）**：国际线候选 `durationKnown == false` → `meetsConstraints == false`、`violations` 含 `R-10`、`needsUserConfirm == true`，且**不得**出现在推荐列表。owner 示例①「加中转站省 500 元」在国际线上只给「**待你确认**」建议、不自动采纳。
+- AC-8.14　**档位对照**：同一形态的调顺序建议（owner 示例②）在**能拿到时刻**的线路上（国内线）`meetsConstraints == true`、可自动采纳；在国际线（只有日期级比价）上只能给「待你确认」（§5.5、§5.6 的档位说明）。
+
+### AC-9　建议输出格式（skill 行为）
+
+- AC-9.1　skill 输出同时包含：结论句、对比表（≥ 方案/总价/差价/总时长/中转 5 列）、代价说明段、不确定性段。
+- AC-9.2　输出中同时出现「省 X 元」与代价描述（小时数或天数）。
+- AC-9.3　`meetsConstraints == false` 的方案不出现在推荐列表。
+- AC-9.4　无任何方案满足约束时，输出「没有更划算的方案」+ 最接近方案的差距，不硬凑建议。
+- AC-9.5　未覆盖渠道/未覆盖日期在输出中显式出现（断言输出文本包含对应渠道名与日期）。
+- AC-9.6　输出中的每一个价格数字都能在工具返回里找到（不得出现模型自造的数字）。
+- AC-9.7　⚠️ **国际线输出口径**：国际线上**不得**输出含时长代价的断言（如「多花 2 小时」）；候选一律带「待你确认」，并按 §5.5 的国际线模板写明「国际线目前只能按日期比价，具体航班与时刻要出票页确认」。
+- AC-9.8　**跨渠道口径诚实性**：`comparable == false` 的报价在输出里只能按价格高低列出并带其 `note`，**不得**被表述成「最便宜」，也**不得**出现在「A 比 B 便宜 X 元且两者等价」的句子里。
+
+### AC-10　无日期策略
+
+- AC-10.1　用户未给日期时，实际试算日期数 == 7（锚点 ±3 天）。
+- AC-10.2　输出列出实际试算的 7 个日期。
+- AC-10.3　给出最便宜日期 + 次优日期两个。
+- AC-10.4　价格表述用「约 X 元」或附价格时效说明。
+
+### AC-11　性能
+
+- AC-11.1　国内两渠道查询端到端 P95 ≤ 8 秒（连续 20 次取样）。
+- AC-11.2　含国际日历的查询端到端 P95 ≤ 15 秒；且**不得**因配额无限等待（超时不返回，最长 15 秒内必须返回 `RateLimited` 或结果）。
+- AC-11.3　缓存命中的同参查询 P95 ≤ 1.5 秒。
+- AC-11.4　渠道内请求严格串行（用 mock 计数断言并发度 == 1）；渠道间并发度 ≥ 2。
+
+### AC-12　交付物
+
+> **不依赖远端与 CI**（决策 ③ / ⑦）：下列条目全部用**本地可复现命令**或**本地 golden 比对**验收，不写「PR 通过 CI」这类前提。
+
+- AC-12.1　`go build ./...` 通过，无外部依赖要求（除 MCP SDK）；`go test ./...` 本地全绿。
+- AC-12.2　MCP 客户端能列出全部 **8 个**工具（§4.1–4.8，新增 `reauth_channel`），工具名与参数名与本规格完全一致；`tools/list` 的 schema 快照存为本地 golden 文件并逐字段比对。
+- AC-12.3　README 记录：每个渠道的口径与限制、缓存 TTL、降级矩阵、sidecar 开关用法、**CDP 登录流程与凭证文件位置**。
+- AC-12.4　提供**可复现的验收脚本 / 用例集**（本地执行），覆盖 AC-1..AC-14；夹具由 `scripts/verify-fixtures.sh` 校验 sha256 一致。
+- AC-12.5　skill 文件（`skills/` 下，SKILL.md）按本规格 §5.5 的输出结构编写（含国际线档位与降级提示模板）。
+- AC-12.6　（v1.2 新增）**golden 快照机制**：工具 schema、跨渠道排序结果、skill 输出模板三类快照存本地 `testdata/golden/`，比对方式是本地 diff；**不得**依赖远端流水线。
+
+### AC-13　鉴权类渠道与凭证安全（v1.1 新增，⚠️ 高风险项）
+
+> 用**哨兵值**做断言：把一个假 cookie（值形如 `SENTINEL_COOKIE_9f2a`）当作凭证注入，然后断言它**不出现**在日志、响应、缓存、仓库里。
+> 测试侧的 **TC-AC13-1..13** 是本组的等价实现（其中 TC-AC13-1 的断言位置按 v1.2 的 coverage 四集合同步到 `channelsSkipped`）。
+
+- AC-13.1　凭证缺失 → `search_flights_multi_source` 的 `ok == true`，该渠道进 **`coverage.channelsSkipped`**（`{channel:"qunar_list", reason:"no_credential"}`，**不进 `channelsFailed`**），其他渠道报价完整（不因缺凭证丢数据）。
+- AC-13.2　凭证有效（mock `code=0` + 完整 `flights`）→ `qunar_list` 参与排序，`quotes[]` 中出现 `channel == "qunar_list"` 且 `detailLevel == "list"`。
+- AC-13.3　⚠️ **哨兵值不进日志**：服务 stdout/stderr/日志文件里**不含** `SENTINEL_COOKIE_9f2a`；日志里只允许出现 `credentialFingerprint`（sha256 前 8 位）。
+- AC-13.4　⚠️ **哨兵值不进响应**：`includeRaw=true` 时，响应体（序列化后）**不含** `SENTINEL_COOKIE_9f2a`；任何 `error` 文本、`notes`、`coverage` 说明同样不含。
+- AC-13.5　⚠️ **哨兵值不进缓存**：查一次后扫描缓存存储（**键与值**），不含哨兵值。
+- AC-13.6　⚠️ **哨兵值不进仓库**：`.gitignore` 命中 `*.cookie`、`credentials/`、`.env*`；验收脚本用 `git ls-files` 扫描，索引与工作树里**没有**任何凭证文件，也没有含哨兵值的文件。
+- AC-13.7　**工具参数通道默认关闭**：工具入参表里没有凭证类参数；传入 `cookie=...` 之类未定义参数 → `InvalidArgument`（不静默接受、不进日志）。
+- AC-13.8　**用后即弃**：一次调用结束后，明文 cookie 不留在任何长期结构里（单测：调用后扫描服务内部状态，断言不含哨兵值；只允许留下 8 位指纹、`credentialPresent`、`credentialExpiresAt`、`credentialAge`）。
+- AC-13.9　**最小权限**：出站请求只发往已声明的机票查询域名白名单；断言没有到其他域名的请求。
+- AC-13.10　**降级提示文案**：缺凭证、凭证失效、凭证格式错、通道不可用四种情形，响应的用户可见提示与 §3.6.4 模板一致（断言关键短语），且四种情形的提示**互不相同**。
+- AC-13.11　⚠️ **登录态失效不细分**：上游的失效信号（`code=8`）与登录页 HTML 两种形态映射到**同一个** `errorType`（`CredentialExpired`），**不细分**「失效 / 过期 / 未登录」——服务端没给这三种信号，不编造；两种形态都**不重试**，其余渠道结果照常返回（`ok == true`）。
+- AC-13.12　**凭证本地留存形态**：凭证文件权限 `0600`（目录 `0700`）、带 `expiresAt`；服务端**不额外落审计日志**，只保留 fingerprint 与最后判活时间。
+
+### AC-14　CDP 登录取凭证（v1.2 新增，⚠️ 高风险项）
+
+> 测试侧 **TC-G-1..9** 是本组的等价实现。**全部用假 CDP 驱动**（不连真实站点），真凭证只在 owner 手动验收时一次性使用、跑完即轮换，测试与研发都不接触真凭证。
+
+- AC-14.1　**浏览器起不来**（未安装 / 调试端口起不来）→ 渠道级失败（该渠道缺席并给出原因）、其余渠道报价完整、整体 `ok == true`；**不得**报成 `NoData` 或 `AllChannelsUnavailable`。
+- AC-14.2　**用户中途放弃** → 状态 `login_abandoned`；**不写凭证文件**；**不覆盖已有凭证**（旧凭证内容与 `expiresAt` 都不变）。
+- AC-14.3　**登录后仍无登录态**（cookie 不含 `JSESSIONID`）→ 状态 `login_state_missing`；**已有凭证不被空值覆盖**；提示语说明缺的是会话标识（`JSESSIONID`），而不是笼统说「登录失败」。
+- AC-14.4　**凭证目录不可写** → 状态 `credential_store_unwritable`；**不得**降级为把明文写进环境变量。
+- AC-14.5　⚠️ **凭证文件权限过宽即拒绝加载**：把 `credentials.json` 置为 `0644` → **拒绝加载**、该渠道缺席、其余渠道照常；提示语必须包含 `chmod` 字样（C-11）。
+- AC-14.6　**登录成功后自动参与比价**：无需重启服务，该渠道立即参与比价；其报价 `kind == "flight_detail"`（与 `route_min` 的低价库条目可区分），`note` 能体现「明细级」与「航线级聚合价」两种口径的差别。
+- AC-14.7　**凭证失效后一键重登并重试一次**：先让凭证失效（上游 `code=8`）→ 走一次 CDP 重登 → ① 重登成功：该渠道恢复参与比价、`ok == true`；② 重登失败：渠道级失败 + 明确原因、`ok == true`、其余渠道报价完整，**不得**出现 `AllChannelsUnavailable`；**不得**在同一次调用里反复拉起浏览器。
+- AC-14.8　⚠️ **cookie 明文零出现**：哨兵 cookie 走完整 CDP 流程后，在 **stdout/stderr、日志文件、MCP 返回 JSON、live 产物目录、panic 栈、skill 侧对话上下文**里都搜不到该值或其片段；工具 schema 里凭证参数的默认值 == 关闭，默认状态下该参数既不出现在发给上游的请求里，也不出现在返回给 skill 的响应里。
+- AC-14.9　**仓库与兜底形态**：仓库里**没有**任何真实凭证形态（`JSESSIONID=...` 等）；`credentials.json` 默认只被服务**只读**（仅登录流程显式写入）；环境变量**只放路径**（值不是 cookie 本身）；工具参数通道默认关闭、显式开关才开且**仅内存**（调用结束即消失）。
+
+---
+
+## 10. 非目标（本次明确不做）
+
+1. 不做下单、出票、占座、支付、订单同步。
+2. 不做会员价、积分价、优惠券、里程兑换价。
+3. 不做座位选择、退改签、行李额。
+4. 不做国际 GDS、航司直连、比价聚合站的接入。
+5. 不做任意多城市组合的穷举（只支持给定候选集与规则生成的候选）。
+6. 不做国际航班明细的实时自动抓取（二期，sidecar + 默认关闭）。
+7. **不做去哪儿登录态的自动化登录**（滑块 + 短信验证码必须由用户本人在浏览器里完成）；服务**不代填账号、不解滑块、不读短信**、不保存账号密码、不做下单等写操作。v1.1 起去哪儿登录态列表**在范围内**；v1.2 起凭证由 **skill 驱动 CDP 登录抓取**获得（§3.7），最终用户**不手贴 cookie**。
+8. 不做实时票价监控与降价提醒（这是另一个需求，别混进来）。
+9. 不承诺报价可出票——所有报价都是查询时刻的参考价。
+10. 不在 Go 服务里重写浏览器指纹或人机验证逻辑。
+11. 不建 GitHub 远端（本次，见决策 ③）；因此验收条目一律用**本地可复现命令 / 本地 golden 比对**（决策 ⑦）。
+12. **国际线首批不做航段级能力**：只有日期级比价，无起降时刻、无中转时长、无行程建议自动采纳（§5.5、决策 ⑥）。
+13. 不做凭证的审计留痕（只保留指纹与最后判活时间，不落审计日志）。
+
+---
+
+## 11. 开放问题与待拍板
+
+| # | 问题 | 建议 | 需要谁定 |
+|---|---|---|---|
+| Q1 | 国际 poller 的 sidecar 实时抓取何时开？ | 二期开；先固化 fixture 回放 | owner |
+| Q2 | ~~去哪儿登录态能否固化到标准路径~~ | **已由 owner 2026-12-05 决定取代**：鉴权类接口纳入范围，凭证由用户提供（见 §3.6）。原问题的另一半（登录态的固化路径）不再需要单独回答 | —（已关闭） |
+| Q3 | 国际线没有真实中转时长，示例 ① 在国际线上怎么落地？ | **已由 owner 2026-12-05 决定取代**：国际线首批只做日期级比价，示例①类建议在国际线上只给「待你确认」、不自动采纳（§5.5、决策 ⑥） | —（已关闭） |
+| Q4 | 儿童票/婴儿票要不要独立成工具？ | 首批只在国际明细渠道有儿童价，不参与跨渠道排序；若 owner 需要，做成 `search_flights_multi_source` 的一个额外参数 | owner |
+| Q5 | 缓存 TTL 是否做成配置项？ | 建议做成配置项，默认值按 §3.5 | 大姐夫-研发自行决定 |
+| Q6 | 「省 100 元」这个默认阈值是否合 owner's 意思？ | **已定（owner 2026-12-05）**：默认门槛 = 省 ≥ 100 元、多花 ≤ 180 分钟，写成**默认值 + 可覆盖**，skill 按用户偏好调整、实际使用与用户确认（§5.2） | —（已关闭） |
+| **Q7** | **凭证以什么形式交付给服务**（环境变量 / 本地凭证文件 / MCP 工具参数 / 组合）？ | **已定（owner 2026-12-05）**：**CDP 登录抓取为主路径**；仓库外 `0600` 文件为唯一持久化落点，**环境变量只放路径**兜底；MCP 工具参数默认关闭（§3.6.5、§3.7） | —（已关闭） |
+| Q8 | 是否允许工具参数作为临时覆盖？若允许，默认开关与保留时长怎么定？ | **已定（owner 2026-12-05）**：**默认关闭**，需显式开关，打开时**只在内存**、一次性、用后即弃、不回显 | —（已关闭） |
+| Q9 | 凭证过期时间由用户提供还是服务端探测？ | **已定（owner 2026-12-05）**：**用户自填，默认 24 小时**，服务端**不探测** | —（已关闭） |
+| **Q10** | **Step 3 税口径实测由谁做、回填口径怎么定？** | 建议：研发在 Step 3 抓一次真实响应 → 写 `docs/fliggy-price-basis.md`（含原始响应样本）→ 回填 §3.2/§3.3 的 `priceBasis` → `comparable` 由公式自动得出。**回填前测试不得断言含税、不得断言跨渠道语义等价**（§3.3 回填流程、AC-2.13） | **李阳-项目经理 确认** |
+
+---
+
+## 12. 交付物清单（给研发与测试）
+
+| # | 交付物 | 责任方 |
+|---|---|---|
+| 1 | Go MCP 服务 `flight-mcp`，**8 个工具**按 §4 实现（新增 `reauth_channel`） | 大姐夫-研发 |
+| 2 | 3 个 A 类渠道适配器 + 统一报价模型（四个新字段 `kind`/`priceBasis`/`comparable`/`note`）+ 缓存 + 降级 | 大姐夫-研发 |
+| 3 | 候选行程生成与比价逻辑（§4.5/§4.6/§5.2，含国际线档位判定） | 大姐夫-研发 |
+| 4 | sidecar 契约（Go ↔ Node/Playwright）+ fixture 回放（`scripts/x5/poller_resps.jsonl`） | 大姐夫-研发（二期） |
+| 5 | skill（`skills/<name>/SKILL.md`），按 §5.5 输出结构（含国际线档位与降级提示模板） | 大姐夫-研发 / 老四-产品 定稿 |
+| 6 | 验收用例集，覆盖 AC-1..AC-14（**本地执行**，不依赖 CI） | 老大-测试 |
+| 7 | README（口径、限制、降级矩阵、开关、**CDP 登录流程与凭证文件位置**） | 大姐夫-研发 |
+| **8** | **B 类渠道适配器 `qunar_list` + 凭证供给层（§3.6.3 硬约束 C-1..C-12）+ sidecar 的 cookie 注入契约（内存态 `addCookies`，不落盘）** | **大姐夫-研发** |
+| **9** | **CDP 登录取凭证流程（§3.7）+ `reauth_channel` 工具（§4.8）+ 凭证文件读写与权限校验（C-10/C-11）** | **大姐夫-研发** |
+| **10** | **鉴权类渠道与 CDP 验收用例（AC-13 哨兵值用例 + AC-14 的假 CDP 用例 + AC-5.6/AC-5.7/AC-5.8）** | **老大-测试** |
+| **11** | **§3.6.6 的两项上线前验证（V-1 新机场覆盖、V-2 `code=0` 真实查询）** | **大姐夫-研发** |
+| **12** | **Step 3 税口径实测产物 `docs/fliggy-price-basis.md` 与回填（§3.3 回填流程、AC-2.13）** | **大姐夫-研发**（回填口径由 李阳 确认，见 Q10） |
+| **13** | **本地 golden 快照（工具 schema / 跨渠道排序 / skill 输出模板）与 `scripts/verify-fixtures.sh`** | **大姐夫-研发 + 老大-测试** |
