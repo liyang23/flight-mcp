@@ -25,7 +25,7 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 | Phase 2 Go 版 MCP 服务 | 🔄 Step 0/1 已入库；**Step 2 第一批产出已在工作区**（`internal/suggest` 19 个导出符号到位、build 通过、tag 已解、全绿），🔄 研发只读评审中 → 提交 → 交符号清单 |
 | Phase 2 渠道适配器 | ⏳ 第二批，紧接第一批 |
 | Phase 2 聚合层 | ⏳ 第三批（`internal/mcpserver` 聚合与出参填充，**L4 golden 的前置**），第二批一落地就起 |
-| Phase 3 skill | 规格 v1.5 / PRD v1.7 已定稿；**SKILL.md 已定稿**；待 Step 2 与聚合层落地后做 **L4 golden 比对** |
+| Phase 3 skill | 规格 v1.5 / PRD **v1.8** 已定稿；**SKILL.md 已定稿**；待 Step 2 与聚合层落地后做 **L4 golden 比对** |
 
 **基准链（唯一权威）**：PRD v1.6 → v1.7（`c328638`）→ **v1.8（`2f23f2b`）**（§4.1 的 `channelsSkipped.reason` 枚举补第四个值 `malformed_credential`，**只补列举、未改口径**，除这一处外 v1.8 = v1.7）；skill 规格 v1.4 → **v1.5（`94ac67b`）**；`SKILL.md` = `1076a5b` + `b0d1df0` + `f3e4c44`（§0 指针 → PRD v1.7 / 规格 v1.5）+ PM 补的一行（§0 PRD 指针 → **v1.8**）。**版本号约定（新增）**：PRD 版本号**只在口径变更时 +1**；列举补齐、章节号更正、指针同步这类**不改版本号**，免得每次都牵动三处指针。
 **L4 golden 基准 = 规格 §3.1 / §3.3 / §6 / §7.1 / §8**；`SKILL.md` 是实现物、不是基准。
@@ -65,7 +65,7 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 
 1. **研发（第一批收尾）**：修完下表 3 个阻断项（+ handoff 里的 4 条应改）→ 回归 `go build ./...` + `go test -count=1 ./...` 全绿 → **一个 commit** 带 `internal/suggest/*`（显式路径 add，不带测试侧文件）→ 交 `go doc -all ./internal/suggest` 导出符号清单 → **PM 刷 `docs/step1-symbol-inventory.md` 并转测试侧**。
 2. **研发（第二批）**：渠道适配器（Step 2 去哪儿低价 + Step 3 飞猪国内，**钉死含税口径**）→ **第三批 `mcpserver` 聚合层与出参填充**（L4 golden 前置，第二批一落地就起；方案 v7 §10.1 的聚合层超时规则必须实现）。
-3. **测试**：新会话从 `docs/handoff-test-l1l2.md` 续；等研发交符号清单后作 L1 断言基准；研发提交第一批后**独立复跑 L0 44 条**；整体超时用例等第三批；**把用例集头部指针从 PRD v1.7 切到 v1.8（`2f23f2b`）**（只改那一行）。
+3. **测试**：新会话从 `docs/handoff-test-l1l2.md` 续；等研发交符号清单后作 L1 断言基准；研发提交第一批后**独立复跑 L0 44 条**；整体超时用例等第三批；**用例集头部指针已从 PRD v1.7 切到 v1.8（`2f23f2b`，用例集 v4.12 已切）**；**扫一眼用例集里「与 12 个内部 kind 都不同值」那条断言的残留，12 要改 13**。
 4. **产品**：研发改完 24 行清单后再核一次（只读、回结论）。
 5. **PM**：研发每次动 `internal/suggest` / `internal/mcpserver` 后重刷 `docs/step1-symbol-inventory.md`；L4 golden 开跑前把基准锁死；**统一提交测试侧那 8 个未跟踪 `*_test.go`**（等研发提交 `internal/suggest` 后一起提，否则主干红）。
 
@@ -113,6 +113,11 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 ### 6.4 给第三批出参的一条硬约束（现在写进方案，别到第三批再想）
 
 `Suggestion.DurationDeltaMin int`（`json:"durationDeltaMin"`）在**时长未知时是 0**，字段注释自己写着「**不代表**『与基准持平』——未知请看 `Delta.DurationMin == nil`」。**领域层这样可以**（旁边有 `*int` 字段能判未知），**但第三批出参时：对外的「时长差 / 多花多少分钟」字段必须能表达未知（`null`），不许把领域层的 `0` 直接搬出去。** PRD §7.6 是硬要求（拿不到时刻出 `null` 不是 `0`）。
+
+**现状（2026-12-05 更新）**：研发已在第一批那笔里把领域层 `DurationDeltaMin` 一并改成 `*int`（在途 `internal/suggest/types.go`，随该笔提交落库）——**符合本约束**。据此，第三批出参层有**两条硬要求**：
+
+1. **不许给 `durationMin` / `totalDurationMin` / `durationKnown` 加 `omitempty`**。这几个 tag 现在**本来就没有** `omitempty`，所以 nil 会序列化成 `null`、字段不会整条消失；一旦有人加了 `omitempty`，「未知 = null」就变成「未知 = 字段不见了」，PRD 契约（§4.5 / §7.6）直接破。**这是实现层的雷，不是口径问题。**（老四-产品提出，已转研发）
+2. **排序时 nil 显式排末尾，不许用 0 或 -1 顶替 nil**——PRD 第 622 行「`null` 排最后」。
 
 ## 七、风险与阻塞
 
