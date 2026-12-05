@@ -12,7 +12,7 @@ description: 机票比价与行程票价建议。跨渠道比价、找更便宜�
 | 事项 | 权威 |
 |---|---|
 | 判定口径（阈值 R-1..R-10、报价模型、价格口径、错误语义、工具契约） | `docs/spec/prd-flight-mcp.md`（PRD，当前 v1.6） |
-| skill 侧怎么用这些口径（调用什么、拿什么字段、怎么呈现、逐字话术） | `docs/spec/skill-flight-price-planner.md`（规格，当前 v1.3） |
+| skill 侧怎么用这些口径（调用什么、拿什么字段、怎么呈现、逐字话术） | `docs/spec/skill-flight-price-planner.md`（规格，当前 v1.4） |
 | 渠道事实（`kind` / `priceBasis` / `comparable` / `note` / `detailLevel`） | `reference/channel-facts.yaml`，与 PRD §3.2 对齐 |
 
 **冲突处理**：口径一律以 PRD 为准。唯一以本 skill 规格为准的是**逐字话术**（§6）与**职责边界**（§1）。
@@ -460,28 +460,28 @@ owner 的示例②「上海-首尔-釜山-上海 → 上海-釜山-首尔-上海
 
 ## 9. 输出前自查（SP-1..SP-18）
 
-> 编号前缀 **SP-**（skill 规范），与 PRD 的 `AC-x` 不冲突；每条给出对应的测试侧用例，便于对齐。
+> 编号前缀 **SP-**（skill 规范），与 PRD 的 `AC-x` 不冲突。**SP ↔ TC 的映射以规格 `docs/spec/skill-flight-price-planner.md` §9 为唯一权威**，本文件不重复该列（避免两份映射表并存漂移）；下表第三列给出每条断言在本文件里的落点。
 
-| # | 断言 | 对应测试用例 | 落在本文件哪一节 |
-|---|---|---|---|
-| SP-1 | 输出**同时**包含：结论句、对比表（≥ 方案/总价/差价/总时长/中转 5 列）、代价说明段、不确定性段 | TC-AC9-1、TC-AC12-5 | §3.1 |
-| SP-2 | 输出中**同时**出现「省 X 元」与代价描述（小时数或天数） | TC-AC9-2 | §3.2、§3.5 |
-| SP-3 | `meetsConstraints == false` 的候选**不进推荐列表**（可进「其他可选」区，且写明差在哪条规则） | TC-AC9-3 | §3.2、§3.5 |
-| SP-4 | 无任何方案满足约束时，输出「没有更划算的方案」+ 最接近方案的差距，**不硬凑建议** | TC-AC9-4 | §3.6 |
-| SP-5 | 未覆盖渠道 / 未覆盖日期**显式出现**（输出文本包含渠道名与日期） | TC-AC9-5、TC-AC10-2 | §4.3、§6.2 |
-| SP-6 | 输出中**每一个价格数字**都能在工具返回里找到（不得出现模型自造的数字） | TC-AC9-6 | F-1、§3.2 |
-| SP-7 | 不确定性段**必填**，即使无异常也要写明价格时效 | TC-AC9-7 | §3.1、§6.2 |
-| SP-8 | 输出必须给出**报价渠道名**（让用户知道去哪买） | TC-AC9-8 | §3.2、§3.3 |
-| SP-9 | ⚠️ **不可比报价不得被藏起来**：更低的 `comparable=false` 报价必须出现；`cheapest` 与 `cheapestAny` 不同时两者都要给出，且 `cheapestAny` 那条要标明**渠道名 + kind 价格类型**；不得把不可比报价与可比报价混称「最便宜」 | TC-AC9-9 | §3.4、§6.1 |
-| SP-10 | ⚠️ **首批国际线输出口径**（本条**仅适用于拿不到真实时刻的首批国际线**，即 `durationKnown == false`）：不得出现含时长代价的断言；候选一律带「待你确认」；**「国际线目前只能按日期比价，具体航班与时刻要出票页确认」必须出现在「待你确认」区**。**拿到真实时刻后国际线按同一条门槛判定、可自动采纳，不适用本条**（§5.1 补注、§11 D-5） | TC-AC9-10、TC-AC8-23 | §5.1、§5.2、§6.3 |
-| SP-11 | 无日期时：实际试算日期数 == 7（锚点 ±3 天），输出列出这 7 个日期，给出**最便宜 + 次优**两个，价格用「约 X 元」或附时效说明 | TC-AC10-1..4 | §4.2、§4.3 |
-| SP-12 | ⚠️ **阈值只调不重算**：传给工具的 `constraints` 与输出里写的门槛**逐字相等**；输出里的价格数字全部能回查 | TC-AC8-22 | §2.5、§6.6 |
-| SP-13 | ⚠️ **档位判定依据是 `durationKnown`**：`false` 的候选 `needsUserConfirm=true`、`meetsConstraints=false`、`violations` 含 R-10、进「待你确认」区、不进推荐列表 | TC-AC8-23、TC-AC9-10 | §5.1、§5.2 |
-| SP-14 | ⚠️ **失败与缺席的行为**：按 §7.1 逐 errorType 给出对应话术；**不**因单渠道失败让整次对话失败；**不**自动重试风控渠道 | AC-5.1、AC-4.5 | §7.1、§7.3 |
-| SP-15 | ⚠️ **登录引导**：缺凭证时先问用户再调 `reauth_channel`；成功后对该渠道重试一次并把结果并入；失败照抄 §6.4 四条文案 | AC-13.1、AC-14.7 | §7.2、§6.4 |
-| SP-16 | 顺序调整类建议必须**原样引用 `changeSummary`**（含「游玩顺序变了，酒店与门票预订要跟着改」类提醒），并在代价说明里写出「游玩顺序改变，需调整酒店与门票预订」 | TC-AC8-17、AC-8.3 | §3.5、§6.6 |
-| SP-17 | 不得用 `fliggy_intl_detail`（experimental）做跨渠道结论 | PRD §3.2 该渠道边界 | F-6、§3.3、§5.4 |
-| SP-18 | ⚠️ **`note` 逐字、`note_detail` 不进输出**：各渠道固定文案一字不改（§3.3）；`note_detail` 只给人读与夹具调试用，skill 不得带出、也不得用它替代 `note` | TC-AC2-11（逐字断言）、`reference/channel-facts.yaml` 分工约定 | F-4、§3.3、§6.1 |
+| # | 断言 | 落在本文件哪一节 |
+|---|---|---|
+| SP-1 | 输出**同时**包含：结论句、对比表（≥ 方案/总价/差价/总时长/中转 5 列）、代价说明段、不确定性段 | §3.1 |
+| SP-2 | 输出中**同时**出现「省 X 元」与代价描述（小时数或天数） | §3.2、§3.5 |
+| SP-3 | `meetsConstraints == false` 的候选**不进推荐列表**（可进「其他可选」区，且写明差在哪条规则） | §3.2、§3.5 |
+| SP-4 | 无任何方案满足约束时，输出「没有更划算的方案」+ 最接近方案的差距，**不硬凑建议** | §3.6 |
+| SP-5 | 未覆盖渠道 / 未覆盖日期**显式出现**（输出文本包含渠道名与日期） | §4.3、§6.2 |
+| SP-6 | 输出中**每一个价格数字**都能在工具返回里找到（不得出现模型自造的数字） | F-1、§3.2 |
+| SP-7 | 不确定性段**必填**，即使无异常也要写明价格时效 | §3.1、§6.2 |
+| SP-8 | 输出必须给出**报价渠道名**（让用户知道去哪买） | §3.2、§3.3 |
+| SP-9 | ⚠️ **不可比报价不得被藏起来**：更低的 `comparable=false` 报价必须出现；`cheapest` 与 `cheapestAny` 不同时两者都要给出，且 `cheapestAny` 那条要标明**渠道名 + kind 价格类型**；不得把不可比报价与可比报价混称「最便宜」 | §3.4、§6.1 |
+| SP-10 | ⚠️ **首批国际线输出口径**（本条**仅适用于拿不到真实时刻的首批国际线**，即 `durationKnown == false`）：不得出现含时长代价的断言；候选一律带「待你确认」；**「国际线目前只能按日期比价，具体航班与时刻要出票页确认」必须出现在「待你确认」区**。**拿到真实时刻后国际线按同一条门槛判定、可自动采纳，不适用本条**（§5.1 补注、§11 D-5） | §5.1、§5.2、§6.3 |
+| SP-11 | 无日期时：实际试算日期数 == 7（锚点 ±3 天），输出列出这 7 个日期，给出**最便宜 + 次优**两个，价格用「约 X 元」或附时效说明 | §4.2、§4.3 |
+| SP-12 | ⚠️ **阈值只调不重算**：传给工具的 `constraints` 与输出里写的门槛**逐字相等**；输出里的价格数字全部能回查 | §2.5、§6.6 |
+| SP-13 | ⚠️ **档位判定依据是 `durationKnown`**：`false` 的候选 `needsUserConfirm=true`、`meetsConstraints=false`、`violations` 含 R-10、进「待你确认」区、不进推荐列表 | §5.1、§5.2 |
+| SP-14 | ⚠️ **失败与缺席的行为**：按 §7.1 逐 errorType 给出对应话术；**不**因单渠道失败让整次对话失败；**不**自动重试风控渠道 | §7.1、§7.3 |
+| SP-15 | ⚠️ **登录引导**：缺凭证时先问用户再调 `reauth_channel`；成功后对该渠道重试一次并把结果并入；失败照抄 §6.4 四条文案 | §7.2、§6.4 |
+| SP-16 | 顺序调整类建议必须**原样引用 `changeSummary`**（含「游玩顺序变了，酒店与门票预订要跟着改」类提醒），并在代价说明里写出「游玩顺序改变，需调整酒店与门票预订」 | §3.5、§6.6 |
+| SP-17 | 不得用 `fliggy_intl_detail`（experimental）做跨渠道结论 | F-6、§3.3、§5.4 |
+| SP-18 | ⚠️ **`note` 逐字、`note_detail` 不进输出**：各渠道固定文案一字不改（§3.3）；`note_detail` 只给人读与夹具调试用，skill 不得带出、也不得用它替代 `note` | F-4、§3.3、§6.1 |
 
 ---
 
@@ -520,7 +520,7 @@ owner 的示例②「上海-首尔-釜山-上海 → 上海-釜山-首尔-上海
 | 状态 | 内容 |
 |---|---|
 | **已就位** | 8 个工具的注册与必填入参；`Quote` 的口径四字段（`kind` / `priceBasis` / `comparable` / `note`）+ `channelLabel` / `detailLevel` / `observedAt`；`coverage` 四集合（`channelsQueried` / `channelsSucceeded` / `channelsSkipped` / `channelsFailed`，含 `errorType` / `retryAfterSec`）；`cheapest` / `cheapestAny` / `notes[]` / `dataEmpty`；`search_cheapest_dates` 的 `results[]`（含 `status` / `reason`）、`minPrice` / `cheapestDate` / `secondCheapestDate` / `deltaVsStartDate` / `coveredCount` / `totalCount`；`internal/price` 的 `comparable` 判定与 `internal/coverage` 的三条不变式 |
-| **待后续 Step 落地** | 入参侧：`constraints`、`days`、`baselineLabel`、`allAirports`、`passengers`、`channels`、`probe`。出参侧：`delta`、`nightsPerCity`、`totalDays`、`transferDurationMin`、`stopCount`（当前叫 `transferCount`）、`needsUserConfirm`（当前叫 `needsUserConfirmation`）、`coverage.legsWithoutPrice`、`recommendation`、`options[].legs[].{totalPrice, priced, quote}`、`priceMode` / `priceStrict` |
+| **待后续 Step 落地** | 入参侧：`constraints`、`days`、`baselineLabel`、`allAirports`、`passengers`、`channels`、`probe`。出参侧：**`durationKnown`**（档位判定的唯一依据；出参类型里**字段已声明**，但**取值**要 Step 2 的 `internal/suggest` 产出、Step 4 填进 `options[]`——拿不到时刻时 `totalDurationMin` 出 `null` 而不是 `0`）、`delta`、`nightsPerCity`、`totalDays`、`transferDurationMin`、`stopCount`（当前叫 `transferCount`）、`needsUserConfirm`（出参类型里**字段已声明**、对外名已按 PRD 定为 `needsUserConfirm`；**取值**待 Step 2 / Step 4）、`coverage.legsWithoutPrice`、`recommendation`、`options[].legs[].{totalPrice, priced, quote}`、`priceMode` / `priceStrict` |
 
 **使用原则**：字段缺失时按 §3.2 写「未知（{原因}）」，**绝不猜测、绝不用其他字段顶替**。等对应 Step 落地后按 §2.4 的字段清单逐项核对。
 
