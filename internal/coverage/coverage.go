@@ -7,12 +7,19 @@
 //  3. 不变式二：channelsSkipped ∩ channelsQueried == ∅——无凭证的鉴权渠道**只在**
 //     channelsSkipped（reason="no_credential"，诊断 errorType="CredentialRequired"），
 //     既不在 channelsQueried、也不在 channelsFailed（被跳过就是压根没发起过请求）。
+//     同理，**凭证格式非法**（本地判定、不触网，reason="malformed_credential"，
+//     诊断 errorType="CredentialExpired"）也只在 channelsSkipped：它压根没发起过请求，
+//     按不变式一就不可能在 channelsFailed（凡在 failed 的必然在 queried）。
 //  4. 不变式三：AllChannelsUnavailable **只在「实际尝试的渠道非空且全部失败」**时触发；
 //     被跳过的渠道不参与这个判定。
 //
 // 错误分类口径（项目经理确认）：**压根没有凭证**（凭证文件不存在、尚未 CDP 登录过）→
 // no_credential → channelsSkipped；**本地有凭证但上游会话失效**（上游 code=8 或返回登录页
-// HTML）→ channelsFailed，errorType=CredentialExpired，不重试。两者用 internal/apperr 的
+// HTML）→ channelsFailed，errorType=CredentialExpired，不重试；
+// **凭证格式非法**（凭证文件在，但内容/字段格式非法；本地判定、不触网）→
+// malformed_credential → channelsSkipped，诊断 errorType=CredentialExpired
+// （裁定：不新增对外 errorType；用户可见提示与「缺凭证 / 凭证失效 / 通道不可用」
+// 四种情形互不相同，PRD AC-13.10）。三者用 internal/apperr 的
 // 哨兵区分：apperr.ErrNoCredential → CredentialRequired（skipped 语义），
 // apperr.ErrAuthRequired → CredentialExpired（failed 语义）。
 //
@@ -58,6 +65,11 @@ const (
 	ReasonDisabledByUser = "disabled_by_user"
 	// ReasonNotApplicable 是本次查询形态不适用该渠道的跳过原因。
 	ReasonNotApplicable = "not_applicable"
+	// ReasonMalformedCredential 是「凭证格式非法」的跳过原因：凭证文件在，但内容/字段
+	// 格式非法，**本地判定、不触网**（请求从未发出）。它与「压根没有凭证」同族——
+	// 都属「压根没法发起请求」，所以落 channelsSkipped、不算错误（PRD AC-5.9 不变式一：
+	// 凡在 channelsFailed 的必然在 channelsQueried）。
+	ReasonMalformedCredential = "malformed_credential"
 )
 
 // Skipped 是被跳过的渠道条目。
@@ -68,8 +80,9 @@ type Skipped struct {
 	Channel string `json:"channel"`
 	// Reason 是跳过原因（见 Reason* 常量）。
 	Reason string `json:"reason"`
-	// ErrorType 是诊断用的 PRD §4.0 错误类型；只有「压根没有凭证」才是 CredentialRequired，
-	// 其它跳过原因（用户关闭 / 不适用）不是凭证问题，留空。
+	// ErrorType 是诊断用的 PRD §4.0 错误类型；**凭证类**跳过原因才填
+	//（no_credential → CredentialRequired；malformed_credential → CredentialExpired），
+	// 用户关闭 / 不适用等非凭证类跳过原因留空。
 	ErrorType string `json:"errorType,omitempty"`
 	// Message 是面向用户的中文说明（不得含任何凭证明文）；留空由上层填。
 	Message string `json:"message,omitempty"`
@@ -221,10 +234,14 @@ func skippedEntry(ch channelid.ID, o Outcome) Skipped {
 		Channel: ch.String(),
 		Reason:  reason,
 	}
-	// 只有「压根没有凭证」才是凭证类问题（诊断 errorType=CredentialRequired）；
-	// 用户显式关闭 / 本次不适用等跳过原因不是凭证问题，errorType 留空。
-	if reason == ReasonNoCredential {
+	// 凭证类跳过原因才填诊断 errorType：「压根没有凭证」→ CredentialRequired；
+	// 「凭证格式非法」→ CredentialExpired（对外仍 CredentialExpired，不新增枚举值）。
+	// 用户显式关闭 / 本次不适用等非凭证类跳过原因，errorType 留空。
+	switch reason {
+	case ReasonNoCredential:
 		s.ErrorType = apperr.KindCode(apperr.ErrNoCredential)
+	case ReasonMalformedCredential:
+		s.ErrorType = apperr.KindCode(apperr.ErrAuthRequired)
 	}
 	return s
 }

@@ -176,16 +176,18 @@ func TestDoRetriesOnNetworkError(t *testing.T) {
 	}
 }
 
-// TestDoReturnsTimeoutWhenOverallDeadlinePassed：整体超时 → ErrTimeout。
-func TestDoReturnsTimeoutWhenOverallDeadlinePassed(t *testing.T) {
+// TestDoReturnsChannelUnavailableWhenPerDoBudgetExhausted：本渠道连同重试与退避超过
+// 自身预算 → 渠道级超时 → ErrChannelUnavailable（对外 ChannelUnavailable）。
+// 对外 Timeout 只用于整体超时，由工具/聚合层产出（PRD §4.0）。
+func TestDoReturnsChannelUnavailableWhenPerDoBudgetExhausted(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done() // 挂住直到客户端放弃
 	}))
 	defer srv.Close()
 
 	cfg := testConfig()
-	cfg.Timeout = 5 * time.Second        // 单次超时远大于整体超时
-	cfg.TotalTimeout = 100 * time.Millisecond // 整体超时先到
+	cfg.Timeout = 5 * time.Second             // 单次超时远大于本渠道预算
+	cfg.TotalTimeout = 100 * time.Millisecond // 本渠道预算先到
 	clock := &fakeClock{}
 	c := NewWithOptions(cfg, Options{Sleep: clock.sleep})
 
@@ -194,14 +196,17 @@ func TestDoReturnsTimeoutWhenOverallDeadlinePassed(t *testing.T) {
 	if err == nil {
 		t.Fatal("期望得到超时错误")
 	}
-	if !errors.Is(err, apperr.ErrTimeout) {
-		t.Fatalf("期望 ErrTimeout，得到 %v", err)
+	if !errors.Is(err, apperr.ErrChannelUnavailable) {
+		t.Fatalf("期望 ErrChannelUnavailable，得到 %v", err)
 	}
-	if got := apperr.KindCode(err); got != "Timeout" {
-		t.Fatalf("期望 errorType Timeout，得到 %q", got)
+	if errors.Is(err, apperr.ErrTimeout) {
+		t.Fatalf("渠道级超时不得归到 ErrTimeout：%v", err)
+	}
+	if got := apperr.KindCode(err); got != "ChannelUnavailable" {
+		t.Fatalf("期望 errorType ChannelUnavailable，得到 %q", got)
 	}
 	if elapsed := time.Since(start); elapsed > 3*time.Second {
-		t.Fatalf("整体超时没有及时生效：耗时 %s", elapsed)
+		t.Fatalf("渠道级超时没有及时生效：耗时 %s", elapsed)
 	}
 }
 
@@ -238,8 +243,10 @@ func TestDoSingleRequestTimeoutIsChannelUnavailable(t *testing.T) {
 	}
 }
 
-// TestDoReturnsTimeoutWhenCallerContextExpired：调用方 ctx 已过期 → ErrTimeout 且不发出请求。
-func TestDoReturnsTimeoutWhenCallerContextExpired(t *testing.T) {
+// TestDoReturnsChannelUnavailableWhenCallerContextExpired：调用方 ctx 已过期
+// → 渠道级失败（ErrChannelUnavailable）且不发出请求。
+// 整体超时（顶层 Timeout）由工具/聚合层产出，不在这里。
+func TestDoReturnsChannelUnavailableWhenCallerContextExpired(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -251,8 +258,11 @@ func TestDoReturnsTimeoutWhenCallerContextExpired(t *testing.T) {
 
 	c := NewWithOptions(testConfig(), Options{Sleep: (&fakeClock{}).sleep})
 	_, err := c.Do(ctx, Request{URL: srv.URL})
-	if !errors.Is(err, apperr.ErrTimeout) {
-		t.Fatalf("期望 ErrTimeout，得到 %v", err)
+	if !errors.Is(err, apperr.ErrChannelUnavailable) {
+		t.Fatalf("期望 ErrChannelUnavailable，得到 %v", err)
+	}
+	if got := apperr.KindCode(err); got != "ChannelUnavailable" {
+		t.Fatalf("期望 errorType ChannelUnavailable，得到 %q", got)
 	}
 	if hits.Load() != 0 {
 		t.Fatal("ctx 已过期时不得发出请求")

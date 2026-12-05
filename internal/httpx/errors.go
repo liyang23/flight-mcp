@@ -198,8 +198,9 @@ func rawInt(raw json.RawMessage) (int, bool) {
 //   - ChannelUnavailable：渠道网络异常 / 5xx / **超时**（渠道级，进 channelsFailed）；
 //   - Timeout：**整体超时**（整体级，ok=false，不描述单个渠道）。
 //
-// 所以**单次请求超时归 ErrChannelUnavailable**（对外 ChannelUnavailable），
-// 整体超时由 contextError → ErrTimeout 承担（对外 Timeout）。
+// 所以**单次请求超时归 ErrChannelUnavailable**（对外 ChannelUnavailable）。
+// 对外 Timeout（整体超时）**不由 httpx 产出**：它由工具/聚合层在工具级 15 秒墙钟
+// 耗尽时产出（顶层 ok=false，不描述单个渠道）。
 func classifyTransport(err error) *apperr.Error {
 	switch {
 	case errors.Is(err, errBodyTooLarge):

@@ -55,6 +55,13 @@ type Options struct {
 	//
 	// 节流等待与退避等待都走它，测试注入假时钟即可断言等待序列（不真睡）。
 	Sleep func(time.Duration)
+	// Transport 是可注入的 http.RoundTripper；留空即用默认 transport（行为与从前完全一致）。
+	//
+	// 只用于测试路径造假上游响应（造响应、造限流、造 5xx）。
+	// 它**不绕过**出站域名白名单：AllowedHosts 的校验在 resolveTarget 里、
+	// 在任何出站之前完成，校验不通过直接返回错误且不发出请求（PRD C-8 / AC-13.9）；
+	// 注入的 transport 只在白名单校验通过之后才接手本次请求。
+	Transport http.RoundTripper
 }
 
 // Client 是渠道 HTTP 客户端。
@@ -93,6 +100,10 @@ func NewWithOptions(cfg Config, opts Options) *Client {
 		opts: opts,
 		hc:   &http.Client{Timeout: cfg.Timeout},
 		rand: rand.New(rand.NewSource(jitterSeed)),
+	}
+	// 注入 transport 时只换掉传输层实现，不动任何出站前的校验（白名单仍在 resolveTarget 里）。
+	if opts.Transport != nil {
+		c.hc.Transport = opts.Transport
 	}
 	// 注入了假 Sleep 就不按真实时间校正，否则退避/节流序列不可断言。
 	c.limiter = newThrottle(cfg.MinInterval, opts.Sleep, opts.Sleep == nil)
@@ -470,17 +481,21 @@ func (c *Client) withTotalTimeout(ctx context.Context) (context.Context, context
 	return context.WithTimeout(ctx, c.cfg.TotalTimeout)
 }
 
-// contextError 把上下文错误分类：截止时间到 → 整体超时；被取消 → 调用方取消。
+// contextError 把上下文错误分类为**渠道级**失败。
+//
+// 本渠道连同重试与退避超过自身预算（TotalTimeout）属于**渠道级超时** → 对外
+// ChannelUnavailable（PRD §4.0：渠道网络异常 / 5xx / 超时）。对外 Timeout 只用于
+// **整体超时**，由工具/聚合层在工具级 15 秒墙钟耗尽时产出（顶层 ok=false）。
 func (c *Client) contextError(err error) *apperr.Error {
 	if errors.Is(err, context.Canceled) {
 		return newErr(apperr.ErrChannelUnavailable, apperr.ClassNetwork, opDo,
 			"请求被调用方取消").WithCause(err)
 	}
-	msg := "请求整体超时"
+	msg := "该渠道连同重试与退避超过自身预算"
 	if c.cfg.TotalTimeout > 0 {
-		msg = "请求整体超时（上限 " + c.cfg.TotalTimeout.String() + "）"
+		msg = "该渠道连同重试与退避超过自身预算（上限 " + c.cfg.TotalTimeout.String() + "）"
 	}
-	return newErr(apperr.ErrTimeout, apperr.ClassNetwork, opDo, msg).
+	return newErr(apperr.ErrChannelUnavailable, apperr.ClassNetwork, opDo, msg).
 		WithAction(apperr.ActionRetryLater).WithCause(err)
 }
 

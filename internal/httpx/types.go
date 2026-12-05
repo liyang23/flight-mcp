@@ -1,7 +1,11 @@
 // Package httpx 是渠道 HTTP 访问的统一出入口。
 //
-// 职责：单次与整体超时、退避重试（只对 5xx/网络错误/超时）、令牌桶节流（不 sleep）、
+// 职责：单次超时与单渠道整体预算、退避重试（只对 5xx/网络错误/超时）、令牌桶节流（不 sleep）、
 // 固定请求头、JSONP 解析（容忍 null({...}) 前缀、修复裸数字 key）。
+//
+// 超时口径（PRD §4.0 + 裁定）：httpx 只产出**渠道级**失败——单次请求超时、连接失败、
+// 本渠道连同重试与退避超过自身预算，都归 ErrChannelUnavailable（对外 ChannelUnavailable）。
+// 对外 Timeout 是**整体超时**，由工具/聚合层在工具级 15 秒墙钟耗尽时产出（顶层 ok=false）。
 //
 // 解析不出结构时必须返回 apperr.ErrUpstreamChanged，**绝不静默返回空**。
 package httpx
@@ -18,8 +22,11 @@ const (
 	DefaultUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 	// DefaultTimeout 是单次请求超时。
 	DefaultTimeout = 10 * time.Second
-	// DefaultTotalTimeout 是整体（含重试）超时。
-	DefaultTotalTimeout = 30 * time.Second
+	// DefaultTotalTimeout 是**单渠道**的整体预算（含重试与退避）。
+	//
+	// 它必须 ≤ 工具级 15 秒墙钟（PRD：「任一工具的整体墙钟时间不超过 15 秒」）：
+	// 否则渠道级永远轮不到自己的超时，整体超时也永不触发。
+	DefaultTotalTimeout = 15 * time.Second
 	// DefaultRetries 是退避重试次数，恰好 2 次。
 	DefaultRetries = 2
 	// DefaultMinInterval 是同一出口 IP 两次请求之间的最小间隔（令牌桶节流）。

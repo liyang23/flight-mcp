@@ -159,6 +159,34 @@ func TestBuildInvariantTwo_SkippedNeverQueried(t *testing.T) {
 	}
 }
 
+// TestBuildMalformedCredentialSkipped：凭证格式非法（本地判定、不触网）
+// → channelsSkipped，reason=malformed_credential，诊断 errorType=CredentialExpired；
+// 既不在 channelsQueried、也不在 channelsFailed（不变式一：凡在 failed 的必然在 queried）。
+func TestBuildMalformedCredentialSkipped(t *testing.T) {
+	c := buildOK(t, []coverage.Outcome{
+		skipped(channelid.QunarList, coverage.ReasonMalformedCredential),
+	})
+	if len(c.ChannelsSkipped) != 1 {
+		t.Fatalf("channelsSkipped = %v，期望 1 条", c.ChannelsSkipped)
+	}
+	got := c.ChannelsSkipped[0]
+	if got.Reason != coverage.ReasonMalformedCredential {
+		t.Errorf("skipped.reason = %q，期望 %q", got.Reason, coverage.ReasonMalformedCredential)
+	}
+	if want := apperr.KindCode(apperr.ErrAuthRequired); got.ErrorType != want {
+		t.Errorf("skipped.errorType = %q，期望 %q", got.ErrorType, want)
+	}
+	if got.ErrorType != "CredentialExpired" {
+		t.Errorf("skipped.errorType = %q，期望 CredentialExpired", got.ErrorType)
+	}
+	if len(c.ChannelsQueried) != 0 {
+		t.Errorf("channelsQueried = %v，凭证格式非法时不该有渠道被查询", c.ChannelsQueried)
+	}
+	if len(c.ChannelsFailed) != 0 {
+		t.Errorf("channelsFailed = %v，凭证格式非法时不该进失败集合", c.ChannelsFailed)
+	}
+}
+
 // TestBuildInvariantTwo_SkipReasonOtherThanNoCredential 覆盖：用户显式关闭等跳过原因
 // 不是凭证问题，errorType 留空（其余不变式照旧成立）。
 func TestBuildInvariantTwo_SkipReasonOtherThanNoCredential(t *testing.T) {
@@ -194,9 +222,12 @@ func TestBuildInvariantThree_AllChannelsUnavailable(t *testing.T) {
 	}{
 		{
 			name: "实际尝试的渠道全部失败 → AllChannelsUnavailable=true",
+			// 注：渠道级失败只能注入**渠道级**哨兵（ErrChannelUnavailable 等）。
+			// apperr.ErrTimeout 是**整体级**哨兵（对外 Timeout、ok=false、不描述单个渠道），
+			// 拿它构造渠道级失败会得到 "Timeout" 的 errorType —— 那是错用，不是实现缺陷。
 			outcomes: []coverage.Outcome{
 				failed(channelid.QunarLowprice, apperr.ErrChannelUnavailable),
-				failed(channelid.FliggyDomestic, apperr.ErrTimeout),
+				failed(channelid.FliggyDomestic, apperr.ErrRateLimited),
 			},
 			wantAll:  true,
 			wantFail: 2,
