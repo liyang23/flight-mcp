@@ -65,6 +65,8 @@
 
 1. **§4.1 的 `channelsSkipped.reason` 取值枚举补第四个值 `malformed_credential`**：§4.0 的 `CredentialExpired` 行与 §7.1 的「鉴权渠道**凭证格式非法**」行（v1.7）**已经用上** `reason="malformed_credential"`，而 §4.1 只列了三个值（`no_credential` / `disabled_by_user` / `not_applicable`）——同一份 PRD 两处不一致。**只补列举**：该形态仍属「主动跳过」而非失败（本地判定、不触网，不进 `channelsFailed`），**§4.0 / §7.1 的口径与 §4.1 的三条不变式①②③一律不动**。实现侧已落（研发 `f53e035` 的 `internal/coverage` `coverage.ReasonMalformedCredential`），测试侧按同一值断言。
 
+**v1.8 澄清（不动版本号，2026-12-05；只把既有规则写明确，口径未变）**：§3.2 补 `segments[].durationMin` 的 `null` 规则；§7.6 补「未知一律 `null`、判未知只认 `durationKnown`、已知 0 是合法值不得改写成 `null`」；补「option 的 leg 不带时长字段」。**这三处是把 §4.5 / §7.6 已有的规则写明确 + 加一条禁令，不新增口径** —— 版本号不动，三处指针（SKILL.md / 用例集 / 台账）均不牵动。
+
 ---
 
 ## 1. 背景与目标
