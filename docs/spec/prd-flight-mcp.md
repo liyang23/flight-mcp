@@ -1,7 +1,7 @@
 # 细化需求说明：flight-mcp —— Go 版多渠道比价 MCP 服务 + 行程票价建议 skill
 
-- 文档版本：**v1.3**
-- 日期：2026-12-05（v1.1 / v1.2 / v1.3 同日增补）
+- 文档版本：**v1.4**
+- 日期：2026-12-05（v1.1 / v1.2 / v1.3 / v1.4 同日增补）
 - 作者：老四-产品（v1.3 的改动由 大姐夫-研发 按 李阳-项目经理 的裁定代改，老四-产品复核并补全 §11 Q10 及相关条目）
 - 需求方：李阳-项目经理（转 owner 2026-12-05 两句话需求 + 三条追加决定）
 - 实施： 大姐夫-研发　　测试： 老大-测试
@@ -27,6 +27,13 @@
 4. **一条实现约束**：`priceBasis` 常量、`comparable` 判定、`cheapest` / `cheapestAny` 选取必须**共用同一份数据**（同一份常量表 / 价格索引），不得各算一遍 —— Step 3 回填口径后若三处算法不一致，会出现「note 说确证了但 comparable 还是 false」这类自相矛盾。
 5. **§11 的 Q10 关闭**（不再是开放问题）：Step 3 税口径实测**由研发执行**（测试不参与实测）—— 抓一次真实响应，记录 `price` / `ticketPrice` / `buildPrice` 三者关系、是否含税、`totalPrice` 的计算方式 → 结论写 `docs/fliggy-price-basis.md` → price 包里该渠道的 `priceBasis` 常量从 `tax_unknown` 改成确证值 + **一条契约测试锁死该常量** → 同步 PRD §3.2/§3.3 与 `reference/channel-facts.yaml` 的 `price_normalization` 与 `meta.comparable_formula`；**`comparable` 由公式自动得出，不手改任何渠道的 comparable 值**。验收 = 回填后契约测试仍绿 + 该渠道固定 `note` 文案随之切换。**Step 3 期间测试不得断言含税、不得断言跨渠道语义等价。**
 6. **产品侧复核补全（老四-产品）**：§3.2 `priceBasis` 枚举说明补「`tax_excluded` = 上游把税分开给而我们没求和时用，**本项目当前没有渠道落在这个值**」；§3.2 表下补 **`fliggy_intl_detail`（二期）`comparable == true` 的边界**（仍是 experimental、不进自动化验收、可得性受 x5 风控影响）；§3.3 回填流程、AC-2.12/AC-2.13、§7.5、§12 交付物 12 同步；「不可比时必须遵守的三条」标题更正为**四条**。
+
+**v1.4 变更**（李阳-项目经理 2026-12-05 裁定）：
+
+1. **`code=7` 的 errorType 归属纠正**：§4.0 的 `CredentialExpired` 行与 §7.1 降级矩阵对应行的触发条件**去掉 `code=7`**，改成「上游 `code=8` 或返回登录页 HTML」；§7.1 表后补一句**风控优先**：`code=7`/10004/滑块/x5 → `ChallengeRequired`，`code=8` → `CredentialExpired`。与 §3.7.2 判定表、AC-5.7 / AC-5.8 / AC-13.11 一致（这四条不改）。`CredentialRequired`（缺凭证 → `channelsSkipped`，诊断用）与 `CredentialExpired`（凭证失效 → `channelsFailed`）仍是两个不同的值。
+2. **§4.1 的 JSON 示例与表格对齐**：`channelsQueried` 的口径是「本次**实际发起**查询的渠道」，**被跳过的渠道不在其中**。示例里把 `qunar_list` 从 `channelsQueried` 去掉（它只留在 `channelsSkipped`，`reason="no_credential"`），并把 `fliggy_intl_calendar` 补进 `channelsQueried`（它在 `channelsFailed` 里）；§4.1 表格的示例值同步改。
+3. **新增 coverage 四集合的三条不变式**（§4.1 + 新增 AC-5.9，与测试侧用例集 §1.2.2 一致）：① `channelsQueried == channelsSucceeded ⊎ channelsFailed`（并集相等、互斥）；② `channelsSkipped ∩ channelsQueried == ∅`；③ `AllChannelsUnavailable` 只在实际尝试的渠道非空且全部失败时触发。**示例与表格冲突时以表格为准。**
+4. **新增 AC-5.10**：风控优先的可测断言（`code=7`/10004/滑块/x5 → `ChallengeRequired`，不得是 `CredentialExpired`）。
 
 ---
 
@@ -497,7 +504,7 @@ flight-mcp（Go 服务，stdio）
 | `RateLimited` | 渠道被限流（如国际日历令牌桶） | 给出 `retryAfterSec`，说明可稍后重试 |
 | `LoginRequired` | 需人工登录（自动化登录不可得：滑块 + 短信验证码） | 提示需人工登录一次；**服务不得自动尝试登录**（CDP 流程里由用户自己完成，服务不代填） |
 | `CredentialRequired` | 鉴权类渠道缺少凭证（尚未通过 CDP 登录过） | 说明该渠道本次未参与比价，并给一句「登录去哪儿可获得明细」的指引（可一键触发 `reauth_channel`）；**不算错误** |
-| `CredentialExpired` | 鉴权类渠道凭证失效（上游 `code=8`/`code=7`） | 提示需要重新登录一次（可一键触发 `reauth_channel`）；其余渠道结果照常返回 |
+| `CredentialExpired` | 鉴权类渠道凭证失效（上游 `code=8` 或返回登录页 HTML） | 提示需要重新登录一次（可一键触发 `reauth_channel`）；其余渠道结果照常返回。**风控优先**：`code=7`/10004/滑块/x5 → `ChallengeRequired`，不归到这里 |
 | `ChallengeRequired` | 触发人机验证（国际 poller、去哪儿滑块） | 说明该渠道被风控拦截，本次未取到 |
 | `browser_unavailable` | CDP 登录流程：本机没有可用浏览器或调试端口起不来（§3.7.3） | 说明无法完成登录、给出检查建议；其余渠道结果照常返回 |
 | `login_abandoned` | CDP 登录流程：用户放弃或超时未完成登录 | 说明登录未完成、本渠道未启用；其余渠道结果照常返回 |
@@ -547,7 +554,7 @@ flight-mcp（Go 服务，stdio）
   "cheapestAny": { /* 列表里价格最低的一条（任何 kind 都算），必须带 kind 与 note；用于显式暴露「更低但口径/粒度不可比」的价 */ },
   "priceRange": {"min": 250.0, "max": 420.0, "spread": 170.0},
   "coverage": {
-    "channelsQueried": ["fliggy_domestic", "qunar_lowprice", "qunar_list"],
+    "channelsQueried": ["fliggy_domestic", "qunar_lowprice", "fliggy_intl_calendar"],
     "channelsSucceeded": ["fliggy_domestic", "qunar_lowprice"],
     "channelsSkipped": [{"channel": "qunar_list", "reason": "no_credential"}],
     "channelsFailed": [{"channel": "fliggy_intl_calendar", "errorType": "RateLimited",
@@ -573,12 +580,14 @@ flight-mcp（Go 服务，stdio）
 
 | 集合 | 含义 | 典型条目 |
 |---|---|---|
-| `channelsQueried` | 本次**实际发起**查询的渠道 | `["fliggy_domestic","qunar_lowprice","qunar_list"]` |
+| `channelsQueried` | 本次**实际发起**查询的渠道（**被跳过的渠道不在其中**） | `["fliggy_domestic","qunar_lowprice","fliggy_intl_calendar"]` |
 | `channelsSucceeded` | 查询**成功返回**的渠道（含成功但无价） | `["fliggy_domestic","qunar_lowprice"]` |
 | `channelsSkipped` | **主动跳过**的渠道（如鉴权渠道无凭证） | `[{"channel":"qunar_list","reason":"no_credential"}]` |
 | `channelsFailed` | **失败**的渠道（带 errorType） | `[{"channel":"fliggy_intl_calendar","errorType":"RateLimited",...}]` |
 
 > **鉴权渠道无凭证属于 `channelsSkipped`，不属于 `channelsFailed`**——它不是故障，是「这一条没走」。`channelsSkipped` 的 `reason` 取值：`no_credential`（缺凭证）/ `disabled_by_user`（用户显式关闭该渠道）/ `not_applicable`（本次查询形态不适用）。
+
+> **四个集合的三条不变式**（v1.4 收口，与测试侧用例集 §1.2.2 一致）：① `channelsQueried == channelsSucceeded ⊎ channelsFailed`（并集相等、互斥）；② `channelsSkipped ∩ channelsQueried == ∅`（无凭证的鉴权渠道**只在** `channelsSkipped`，**不得**出现在 `channelsQueried`）；③ `AllChannelsUnavailable` 只在**实际尝试的渠道非空且全部失败**时触发。**示例与表格冲突时以表格为准，示例按表格改。**
 
 **排序规则**：`totalPrice` 升序；同价按 `totalDurationMin` 升序（`null` 排最后）；仍同价按 `channel` 字典序，保证稳定可测。
 
@@ -1051,7 +1060,7 @@ flight-mcp（Go 服务，stdio）
 | 需要人工登录（自动化登录不可得，本服务不代为登录） | 同上 | `LoginRequired` | 进 `channelsFailed` | 该渠道缺席 | 「需人工登录一次（首次）」 |
 | 人机验证（国际 poller） | 同上 | `ChallengeRequired` | 进 `channelsFailed` | 该渠道缺席 | 「XX 渠道触发风控，本次未取到」 |
 | 鉴权渠道**缺凭证**（`qunar_list` 尚未登录过） | 同上（`true`） | `CredentialRequired`（诊断用） | **进 `channelsSkipped`**（`reason="no_credential"`），**不进 channelsFailed** | 该渠道缺席，**不算错误**；其余渠道照常比价排序 | 「本次比价未包含去哪儿列表渠道——登录一次就能补上完整航班明细。」 |
-| 鉴权渠道**凭证失效**（上游 `code=8`/`code=7`） | 同上 | `CredentialExpired` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿列表渠道的登录态已失效，重新登录一次就能恢复；本次比价仍基于其他渠道完成。」 |
+| 鉴权渠道**凭证失效**（上游 `code=8` 或返回登录页 HTML） | 同上 | `CredentialExpired` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿列表渠道的登录态已失效，重新登录一次就能恢复；本次比价仍基于其他渠道完成。」 |
 | **CDP 登录：浏览器起不来** | 同上 | `browser_unavailable` | 进 `channelsFailed` | 该渠道缺席 | 「没能拉起本地浏览器，无法完成去哪儿登录。请检查 Chrome 是否可用，或先看其他渠道的结果。」 |
 | **CDP 登录：用户中途放弃/超时** | 同上 | `login_abandoned` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿登录没有完成，本次比价未包含去哪儿列表渠道。其他渠道的结果不受影响。」 |
 | **CDP 登录：登录后仍无登录态**（缺 JSESSIONID） | 同上 | `login_state_missing` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿登录看起来成功了，但没拿到登录态（缺 JSESSIONID），本次去哪儿渠道未启用。可以再试一次。」 |
@@ -1063,6 +1072,8 @@ flight-mcp（Go 服务，stdio）
 | 全部渠道失败 | `false` | `AllChannelsUnavailable` | 全部 | 空 | 「所有渠道都没取到数据，请稍后重试」 |
 | 全部渠道无数据 | `true` | 无 | 空 | `dataEmpty=true` | 「查不到该航线/日期的价格」 |
 | 参数非法 | `false` | `InvalidArgument` | — | 空 | 直接回显 `error` |
+
+> **风控优先（errorType 归属，v1.4 补）**：`code=7` / `bstatus.code=10004` / 滑块 / x5 → **`ChallengeRequired`**（等风控，**不该**让用户去换 cookie）；**只有** `code=8` 或返回登录页 HTML → **`CredentialExpired`**。上游同时给出风控信号与失效信号时**风控优先**——与 §3.7.2 判定表、AC-5.7 / AC-5.8 / AC-13.11 一致（这三条不改）。
 
 ### 7.2 重试策略
 
@@ -1269,6 +1280,8 @@ flight-mcp（Go 服务，stdio）
 - AC-5.6　（v1.2 修订）`qunar_list` **缺凭证**时：整体 `ok == true`、`dataEmpty` 只由其他渠道决定、该渠道进 **`coverage.channelsSkipped`**（`{channel:"qunar_list", reason:"no_credential"}`）且**不得**进 `channelsFailed`、**不得**出现 `AllChannelsUnavailable`。
 - AC-5.7　mock 上游 `code=8` → 该渠道 `errorType == "CredentialExpired"`、整体 `ok == true`、其余渠道报价完整；mock 上游 `code=-1` → `errorType == "ChannelUnavailable"`（细分 `signature_failed`），且**不得**记为 `dataEmpty`。
 - AC-5.8　（v1.2 新增）**登录态失效的两种形态映射到同一个 errorType**：上游返回失效信号（`code=8`）与返回登录页 HTML 两种形态，都必须是 `CredentialExpired`，**不细分**「失效 / 过期 / 未登录」；两种形态都**不重试**，其余渠道结果照常返回（`ok == true`）。
+- AC-5.9　（v1.4 新增）**coverage 四集合的三条不变式**（对应测试侧用例集 §1.2.2）：① `channelsQueried == channelsSucceeded ⊎ channelsFailed`（并集相等、互斥）；② `channelsSkipped ∩ channelsQueried == ∅`——无凭证的鉴权渠道只在 `channelsSkipped`（`reason="no_credential"`），**不得**出现在 `channelsQueried`；③ `AllChannelsUnavailable` 只在**实际尝试的渠道非空且全部失败**时触发。
+- AC-5.10　（v1.4 新增）**风控优先**（errorType 归属）：mock 上游 `code=7` / `bstatus.code=10004` / 滑块 / x5 → 该渠道 `errorType == "ChallengeRequired"`（**不得**是 `CredentialExpired`）、整体 `ok == true`、其余渠道报价完整、**不重试**；只有 `code=8` 或登录页 HTML → `CredentialExpired`。
 
 ### AC-6　缓存与限流
 
