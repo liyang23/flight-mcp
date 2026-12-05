@@ -504,6 +504,9 @@ Referer: https://sjipiao.fliggy.com/homeow/trip_flight_search.htm?tripType=0&dep
 > **「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」**。
 > 它**不表示该报价不可用、不可显示或不可比较**。
 >
+> 上面这段固定注记文案 = 规则里的 **`note`**（逐字等于 PRD §3.2，唯一权威）；
+> 本块其余解释 = 规则里的 **`note_detail`**（不进 skill 输出）。两者不要写反（见 §7.1 的文案表）。
+>
 > 确证含税口径后回填 `priceBasis: tax_included`、`verified: true` 并删除该注记，
 > `comparable` 才会变成 `true`（见 §7.1 与 `channel-facts.yaml` 的 `cross_channel.price_normalization`）。
 
@@ -1035,6 +1038,21 @@ Go 侧渠道常量 / JSON 输出字段 / 夹具目录名一律用 **go_id `fligg
 > **不进自动化验收** —— 不得写进 Phase 2 的必过用例，**也不得参与 cheapest 结论**
 > （与 `channel-facts.yaml` 同名规则的 `experimental` / `automated_acceptance` / `acceptance_note` 一致）。
 
+#### 各渠道固定文案（`note` 与 `note_detail` 分开，别混）
+
+- **`note`** —— 对外输出的固定文案，**逐字等于 PRD §3.2「各渠道的四个固定值」表**
+  （PRD 是唯一权威，测试侧的逐字断言 TC-AC2-11 以 PRD 原文为准），**一个字都不要改**；
+- **`note_detail`** —— 解释性补充说明（粒度差异、覆盖缺口、假设前提等），
+  **不进 skill 输出**，只给人读与夹具调试用；**不要占用 `note` 的位置**。
+
+| 渠道 | `note`（固定文案，逐字） | `note_detail`（解释，不进 skill 输出） |
+|---|---|---|
+| `fliggy_domestic` | 「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」 | 接口展示口径为含税总价，但这一点未实测确证；把 `cabin.price` 当作到手价依赖的是「展示口径为含税总价」这一假设，Go 侧不要自行拆分税 |
+| `qunar_lowprice` | 「去哪儿为航线级聚合参考价，新机场可能偏高」 | 去哪儿低价库是航线级当日最低价（无航班号），与具体航班价不同源；且 PKX/PVG/TFU 等新机场在低价库查不到，会系统性偏高，混排会把「查不到」误读成「更贵」 |
+| `qunar_list` | 「来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低」 | 去哪儿列表渠道未端到端打通，到手价口径待实测确证，跨渠道报价不得宣称语义等价 |
+| `fliggy_intl_calendar` | 「日期粒度最低价，无起降时刻，仅供国际线日期级比价」 | 国际低价日历是日期级最低价（无航班明细、无起降时刻），与具体航班价不同源，不能进同一个严格结论 |
+| `fliggy_intl_detail`（name: `fliggy_intl_poller`） | 「国际线明细级报价（fixture 回放口径）」 | 国际线明细级报价：成人价与税分开给、单位分，对外输出 `totalPrice = adultPrice + adultTax` → 含税；与飞猪国内同为明细级含税总价，口径上可以比 |
+
 #### 可比性判据（机器可判定，权威定义在 `channel-facts.yaml` 的 `meta.comparable_formula`）
 
 ```
@@ -1065,7 +1083,8 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 > ③ `comparable` —— 由上面的**公式**判定，与 ①② 都不是同一件事。
 >
 > `fliggy_domestic` 的固定注记文案：**「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」**；
-> `qunar_list` 同理：**「去哪儿列表渠道未端到端打通，到手价口径待实测确证，跨渠道报价不得宣称语义等价」**。
+> `qunar_list`：**「来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低」**；
+> 其余三条的固定文案见上表「各渠道固定文案」（**逐字等于 PRD §3.2，唯一权威**）。
 >
 > **为什么必须标**：测试夹具按 `channel-facts.yaml` 生成，
 > 把未验证的假设或不同粒度的报价写成可比事实，会**直接污染用例断言** ——
