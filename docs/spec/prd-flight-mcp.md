@@ -1,7 +1,7 @@
 # 细化需求说明：flight-mcp —— Go 版多渠道比价 MCP 服务 + 行程票价建议 skill
 
-- 文档版本：**v1.6**
-- 日期：2026-12-05（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 同日增补）
+- 文档版本：**v1.7**
+- 日期：2026-12-05（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 同日增补）
 - 作者：老四-产品（v1.3 的改动由 大姐夫-研发 按 李阳-项目经理 的裁定代改，老四-产品复核并补全 §11 Q10 及相关条目）
 - 需求方：李阳-项目经理（转 owner 2026-12-05 两句话需求 + 三条追加决定）
 - 实施： 大姐夫-研发　　测试： 老大-测试
@@ -51,6 +51,15 @@
 6. **AC-8.14**：对照轴从「国内线 / 国际线」改成「**有没有拿到真实时刻**（`durationKnown`）」——拿到 → `meetsConstraints == true`、可自动采纳；拿不到 → 只给「待你确认」。
 7. **AC-9.7**：标题与正文加「**首批**国际线输出口径（本条**仅适用于拿不到真实时刻时**）」限定，并点明模板句「国际线目前只能按日期比价，具体航班与时刻要出票页确认」**仅首批适用**。
 8. **澄清 v1.2 变更记录第 4 条**：那里写的「示例①在国际线只给待确认、示例②在国内线可自动采纳」指的是**首批（无时刻）口径**，不是无条件的国际线规则——**以本版与 §5.5 拍板注为准**。
+
+**v1.7 变更**（李阳-项目经理 2026-12-05 裁定；**错误语义与 HTTP 状态码映射收口**）：
+
+1. **§7.1 降级矩阵加 5 行**（17 → 22 行）：「鉴权渠道凭证格式非法（本地判定，不触网）」「HTTP 401 / 407」「HTTP 403」「其余 4xx（含 404）」「整体超时（工具级 15 秒墙钟耗尽，未取得任何渠道结果）」——**措辞由李阳-项目经理逐字给定，本版不改一字**。前四行是**渠道级**（该渠道缺席，其余渠道照常，整体 `ok=true`），第五行是**整体级**（`ok=false`、四集合全空）。
+2. **§7.1「渠道被限流」行补半句**：`HTTP 429` 也归本行（`RateLimited` + `retryAfterSec`），**不另起一行**（免得两行说同一件事）。
+3. **§4.0 三处补半句**：`Timeout` 行触发条件补「**整体超时**（工具级 15 秒墙钟耗尽，未取得任何渠道结果，`ok=false`；见 §7.1 对应行）」；`CredentialExpired` 行触发条件补「**或本地判定凭证格式非法**（格式错、不触网；进 `channelsSkipped`、`reason="malformed_credential"`）」；`NoData` 行补「**仅供内部诊断**（内部 kind `no_data`）——**不进响应体的 `errorType`**：渠道正常但无报价由 `dataEmpty=true` + `quotes=[]` 表达（AC-4.6、§7.1 两行）；枚举值保留。」
+4. **§7.1 表下补两条注**：①「**超时口径（v1.7 收口）**」——**渠道级任何超时**（单次请求超时、该渠道重试+退避超过自身预算）→ `ChannelUnavailable`；**`Timeout` 只用于整体级**（工具级 15 秒墙钟耗尽且未取得任何渠道结果时）；②「**403 一律判风控**」——状态码即判据、不看响应体，误判代价可控（渠道级失败、其余渠道照常、整体 `ok=true`）。
+5. **AC-5.1** 的行数从「v1.2 起共 17 行」改成「**v1.7 起共 22 行**」——AC-5.1 要求按 §7.1 **逐行**构造输入，没有「整体超时」这一行测试侧无法逐行覆盖。
+6. **新增 AC-1.8**：把 §3.2 表下**已有**的 `fliggy_intl_detail`（二期）边界注落成可测条目（**不改口径**）——`comparable == true` 但仍 experimental 的渠道，二期启用前不参与任何跨渠道 `cheapest` 结论（skill 侧对应 SP-17，测试侧 `TC-AC9-11【二期】`）。
 
 ---
 
@@ -521,15 +530,15 @@ flight-mcp（Go 服务，stdio）
 | `RateLimited` | 渠道被限流（如国际日历令牌桶） | 给出 `retryAfterSec`，说明可稍后重试 |
 | `LoginRequired` | 需人工登录（自动化登录不可得：滑块 + 短信验证码） | 提示需人工登录一次；**服务不得自动尝试登录**（CDP 流程里由用户自己完成，服务不代填） |
 | `CredentialRequired` | 鉴权类渠道缺少凭证（尚未通过 CDP 登录过） | 说明该渠道本次未参与比价，并给一句「登录去哪儿可获得明细」的指引（可一键触发 `reauth_channel`）；**不算错误** |
-| `CredentialExpired` | 鉴权类渠道凭证失效（上游 `code=8` 或返回登录页 HTML） | 提示需要重新登录一次（可一键触发 `reauth_channel`）；其余渠道结果照常返回。**风控优先**：`code=7`/10004/滑块/x5 → `ChallengeRequired`，不归到这里 |
+| `CredentialExpired` | 鉴权类渠道凭证失效（上游 `code=8` 或返回登录页 HTML）**或本地判定凭证格式非法**（格式错、不触网；进 `channelsSkipped`、`reason="malformed_credential"`） | 提示需要重新登录一次（可一键触发 `reauth_channel`）；其余渠道结果照常返回。**风控优先**：`code=7`/10004/滑块/x5 → `ChallengeRequired`，不归到这里 |
 | `ChallengeRequired` | 触发人机验证（国际 poller、去哪儿滑块） | 说明该渠道被风控拦截，本次未取到 |
 | `browser_unavailable` | CDP 登录流程：本机没有可用浏览器或调试端口起不来（§3.7.3） | 说明无法完成登录、给出检查建议；其余渠道结果照常返回 |
 | `login_abandoned` | CDP 登录流程：用户放弃或超时未完成登录 | 说明登录未完成、本渠道未启用；其余渠道结果照常返回 |
 | `login_state_missing` | CDP 登录流程：登录完成但没取到含 `JSESSIONID` 的 cookie | 说明登录态缺失、建议重试一次；其余渠道结果照常返回 |
 | `credential_store_unwritable` | CDP 登录流程：凭证文件写不进去 | 说明保存失败、检查目录权限；**不得**降级为明文环境变量 |
-| `NoData` | 渠道正常但该查询确实无报价 | 说明「没查到价」，不是「查询失败」 |
+| `NoData` | 渠道正常但该查询确实无报价 | 说明「没查到价」，不是「查询失败」；**仅供内部诊断**（内部 kind `no_data`）——**不进响应体的 `errorType`**：渠道正常但无报价由 `dataEmpty=true` + `quotes=[]` 表达（AC-4.6、§7.1 两行）；枚举值保留。 |
 | `AllChannelsUnavailable` | 所有渠道都失败 | 服务不可用，建议重试 |
-| `Timeout` | 整体超时 | 同上 |
+| `Timeout` | **整体超时**（工具级 15 秒墙钟耗尽，未取得任何渠道结果，`ok=false`；见 §7.1 对应行） | 同上 |
 | `Internal` | 未预期异常 | 兜底 |
 
 **关键区分**：`NoData` / `dataEmpty=true` **不是错误**。查不到价和查询失败必须让用户能分辨。
@@ -1077,11 +1086,15 @@ flight-mcp（Go 服务，stdio）
 | 情形 | `ok` | `errorType` | coverage 集合 | 数据 | 用户可见提示 |
 |---|---|---|---|---|---|
 | 渠道网络异常 / 5xx / 超时 | 其他渠道成功则 `true` | `ChannelUnavailable` | 进 `channelsFailed` | 其余渠道结果照常 | 「XX 渠道本次没参与比价」 |
-| 渠道被限流（国际日历令牌桶） | 同上 | `RateLimited` + `retryAfterSec≈300` | 进 `channelsFailed` | 用 ≤6h 缓存；无缓存则该渠道缺席 | 「XX 渠道被限流，约 5 分钟后可重试」 |
+| 渠道被限流（国际日历令牌桶；**HTTP 429 也归本行**） | 同上 | `RateLimited` + `retryAfterSec≈300` | 进 `channelsFailed` | 用 ≤6h 缓存；无缓存则该渠道缺席 | 「XX 渠道被限流，约 5 分钟后可重试」 |
+| HTTP 401 / 407 | 同上（`true`） | `CredentialExpired` | 进 `channelsFailed` | 该渠道缺席，其余渠道照常 | 「XX 渠道登录态已失效，重新登录一次就能恢复；本次比价仍基于其他渠道完成。」 |
+| HTTP 403 | 同上（`true`） | `ChallengeRequired`（风控） | 进 `channelsFailed` | 该渠道缺席，其余渠道照常 | 「XX 渠道触发了风控，本次未取到」 |
+| 其余 4xx（含 404） | 同上（`true`） | `ChannelUnavailable` | 进 `channelsFailed` | 该渠道缺席，其余渠道照常 | 「XX 渠道本次没参与比价」 |
 | 需要人工登录（自动化登录不可得，本服务不代为登录） | 同上 | `LoginRequired` | 进 `channelsFailed` | 该渠道缺席 | 「需人工登录一次（首次）」 |
 | 人机验证（国际 poller） | 同上 | `ChallengeRequired` | 进 `channelsFailed` | 该渠道缺席 | 「XX 渠道触发风控，本次未取到」 |
 | 鉴权渠道**缺凭证**（`qunar_list` 尚未登录过） | 同上（`true`） | `CredentialRequired`（诊断用） | **进 `channelsSkipped`**（`reason="no_credential"`），**不进 channelsFailed** | 该渠道缺席，**不算错误**；其余渠道照常比价排序 | 「本次比价未包含去哪儿列表渠道——登录一次就能补上完整航班明细。」 |
 | 鉴权渠道**凭证失效**（上游 `code=8` 或返回登录页 HTML） | 同上 | `CredentialExpired` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿列表渠道的登录态已失效，重新登录一次就能恢复；本次比价仍基于其他渠道完成。」 |
+| 鉴权渠道**凭证格式非法**（本地判定，不触网） | 同上（`true`） | `CredentialExpired`（诊断用） | **进 `channelsSkipped`**（`reason="malformed_credential"`），**不进 channelsFailed** | 该渠道缺席，**不算错误**；其余渠道照常比价排序 | 「去哪儿列表渠道的凭证格式异常，重新登录一次就能恢复；本次比价仍基于其他渠道完成。」 |
 | **CDP 登录：浏览器起不来** | 同上 | `browser_unavailable` | 进 `channelsFailed` | 该渠道缺席 | 「没能拉起本地浏览器，无法完成去哪儿登录。请检查 Chrome 是否可用，或先看其他渠道的结果。」 |
 | **CDP 登录：用户中途放弃/超时** | 同上 | `login_abandoned` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿登录没有完成，本次比价未包含去哪儿列表渠道。其他渠道的结果不受影响。」 |
 | **CDP 登录：登录后仍无登录态**（缺 JSESSIONID） | 同上 | `login_state_missing` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿登录看起来成功了，但没拿到登录态（缺 JSESSIONID），本次去哪儿渠道未启用。可以再试一次。」 |
@@ -1093,8 +1106,13 @@ flight-mcp（Go 服务，stdio）
 | 全部渠道失败 | `false` | `AllChannelsUnavailable` | 全部 | 空 | 「所有渠道都没取到数据，请稍后重试」 |
 | 全部渠道无数据 | `true` | 无 | 空 | `dataEmpty=true` | 「查不到该航线/日期的价格」 |
 | 参数非法 | `false` | `InvalidArgument` | — | 空 | 直接回显 `error` |
+| 整体超时（工具级 15 秒墙钟耗尽，未取得任何渠道结果） | `false` | `Timeout` | 空（四集合全空） | 空 | 「查询超时，请稍后重试」 |
 
 > **风控优先（errorType 归属，v1.4 补）**：`code=7` / `bstatus.code=10004` / 滑块 / x5 → **`ChallengeRequired`**（等风控，**不该**让用户去换 cookie）；**只有** `code=8` 或返回登录页 HTML → **`CredentialExpired`**。上游同时给出风控信号与失效信号时**风控优先**——与 §3.7.2 判定表、AC-5.7 / AC-5.8 / AC-13.11 一致（这三条不改）。
+
+> **超时口径（v1.7 收口）**：**渠道级任何超时**（单次请求超时、该渠道重试+退避超过自身预算）→ `ChannelUnavailable`（渠道级、其余渠道照常、整体 `ok=true`）；**`Timeout` 只用于整体级**——工具级 15 秒墙钟耗尽且**未取得任何渠道结果**时（`ok=false`、四集合全空；整次比价中止，未返回结果的渠道不计入 coverage，故不变式①仍成立）。
+
+> **403 一律判风控**（状态码即判据，不看响应体）；上游若以 403 返回非风控的普通拒绝，本服务仍按风控呈现——该渠道进 `channelsFailed`、其余渠道照常、整体 `ok=true`，不影响比价结果。
 
 ### 7.2 重试策略
 
@@ -1254,6 +1272,7 @@ flight-mcp（Go 服务，stdio）
 - AC-1.5　`allAirports=true` 时，`coverage.depAirportsQueried` 对北京必须同时包含 `PEK` 与 `PKX`（去哪儿 suggest 返回的机场全部被试过）。
 - AC-1.6　⚠️ **`cheapest` 只从 `comparable == true` 的 Quote 里选**：构造 280（`comparable=false`）、310（`comparable=false`）、500（`comparable=true`）→ `cheapest.totalPrice == 500`，且 280 / 310 **不得**出现在 `cheapest` 里（仍可列在 `quotes` 中）；若全部 Quote 都 `comparable == false` → `cheapest == null`。**`comparable=false` 的报价不进 cheapest 结论，只在列表里列出。**
 - AC-1.7　⚠️（v1.3 新增）**`cheapestAny` = 列表里价格最低的一条（任何 `kind` 都算）**：同一组构造（280 / 310 / 500）→ `cheapestAny.totalPrice == 280`，且必须带 `kind` 与 `note`；`cheapestAny` 不受 `comparable` 约束——它的用途是把「更低但口径/粒度不可比」的价**显式暴露**出来（不得因为不可比就把它藏起来）。`cheapest` 与 `cheapestAny` 由同一份报价数据算出，两者不得各算一遍。
+- AC-1.8　⚠️（v1.7 新增）**experimental 渠道不得参与跨渠道 cheapest 结论**：`fliggy_intl_detail`（二期）虽 `comparable == true`（§3.2 表下边界注），但二期启用前它**不得**被选进 `cheapest`，**也不得**出现在「A 比 B 便宜 X 元」这类跨渠道断言里（skill 侧对应 SP-17）；该报价**仍照常出现在 `quotes[]` 里**并按 `totalPrice` 升序排列（**不得藏起来**）。本条为**二期**用例——首批不存在该渠道，**首批不实现、不执行**。
 
 ### AC-2　价格口径一致
 
@@ -1293,7 +1312,7 @@ flight-mcp（Go 服务，stdio）
 
 ### AC-5　降级矩阵（表驱动）
 
-- AC-5.1　按 §7.1 的降级矩阵**逐行**（v1.2 起共 17 行）构造输入，逐条断言 `ok`、`errorType`、`coverage` 四个集合（`channelsQueried` / `channelsSucceeded` / `channelsSkipped` / `channelsFailed`）、`dataEmpty` 的期望组合。
+- AC-5.1　按 §7.1 的降级矩阵**逐行**（**v1.7 起共 22 行**）构造输入，逐条断言 `ok`、`errorType`、`coverage` 四个集合（`channelsQueried` / `channelsSucceeded` / `channelsSkipped` / `channelsFailed`）、`dataEmpty` 的期望组合。
 - AC-5.2　限流场景下，服务**没有**在 5 秒内返回限流错误以外的任何错误（不得当成「无数据」静默吞掉）。
 - AC-5.3　任一渠道失败时，其余渠道的报价**完整返回**，不得因为一个渠道失败而丢数据。
 - AC-5.4　`check_channel_health` 能报出 `rate_limited` / `unavailable` / `login_required` / `credential_required` / `credential_expired` / `challenge_required` / `no_data` 七种状态各一次（用 mock 构造）。
