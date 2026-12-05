@@ -50,9 +50,9 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 
 | 角色 | 负责 | 当前状态 |
 |---|---|---|
-| 老四-产品 | PRD / 规格 / 用例集口径、逐字复核 | ✅ PRD v1.7（`c328638`）、规格 v1.5（`94ac67b`）已入库；⏳ 研发改完 24 行清单后**再核一次**（只读、回结论） |
-| 大姐夫-研发 | Go 实现 | 🔄 **第一批代码写完但暂不入库**：19 个导出符号已实现、build 通过、tag 已解、全绿；**只读自评查出 3 个阻断项 + 4 条应改**（见第六节），修复 worker 在跑；🔄 **第二批（渠道适配器）已并行开工**；已落 `cdcbd69` / `f53e035` / `7d449b0` / `f3e4c44` / `2e785e2`（补 `apperr.ErrorTypeAllChannelsUnavailable`）/ `a3339f2`（handoff：19 符号清单 + 评审结论 + 已裁口径 + 下一批任务）；⏳ 修完阻断项 → 回归 → 提交 → 交 `go doc -all ./internal/suggest` 清单 |
-| 老大-测试 | L0/L1/L2 用例、验收 | ✅ **3 条红的 fixture 已修**（渠道级 → `apperr.ErrChannelUnavailable`、整体级 → `apperr.ErrTimeout`，**断言未动**）、**全量 `go test -count=1 ./...` 九个包全绿**；✅ **L0 44 条独立复跑 44 PASS / 0 FAIL**；✅ 用例集 **v4.11 / 166 条 / 🔒 47 / 追溯 111-111**、指针已切；✅ TC-AC4-11 `NoData` 例外、TC-SUP-7 拆三条、§7.1 覆盖 22 行、第 25 行口径全部已落；✅ **已按纪律换会话**（handoff = `docs/handoff-test-l1l2.md`，commit `38e1fd3`）；⏳ 待办：整体超时用例等第三批、L1 等第二批、L3 等 Step 4 schema、研发交符号清单后复跑 L0 44 |
+| 老四-产品 | PRD / 规格 / 用例集口径、逐字复核 | ✅ PRD **v1.8**（`2f23f2b`）、规格 v1.5（`94ac67b`）已入库，**v1.8 是唯一权威基准**；✅ **边界清单 v3 只读核已收口**（与 PRD v1.8 逐字对得上，第 12 行 = `parse` 维持）；✅ 跨层两笔（`*int` + 第 13 个内部 kind）判定为**非口径变更，PRD 一字不动**；✅ 已提醒「`null` 排最后不许用 0/-1 顶替」→ 落成 §6.4 与 `a992926` 第二句；⏳ 无待办 |
+| 大姐夫-研发 | Go 实现 | 🔄 **第一批代码写完但暂不入库**：19 个导出符号已实现、build 通过、tag 已解、全绿；**只读自评查出 3 个阻断项 + 4 条应改**（见第六节），修复 worker `ctx_312b13389bef` 在跑（`internal/suggest` 此刻在途、暂时编译不过）；🔄 **第二批（渠道适配器）已并行开工**（`ctx_2be9598f04df`，已落 `internal/channel/qunar/`）；已落 `cdcbd69` / `f53e035` / `7d449b0` / `f3e4c44` / `2e785e2`（补 `apperr.ErrorTypeAllChannelsUnavailable`）/ `a3339f2`（handoff）/ `a494156` + `84e80a2`（边界清单 v3 进仓库 `docs/boundary-list.md`，26 行）/ `a2183f8`（另立第 13 个内部 kind `timeout`）/ `2068d53`（纯 gofmt 5 个文件、无逻辑改动）/ `a992926`（清单补第 16 行半句「按网络类同处理」+ 出参层「未知」不许塌成 0）；⏳ 修完阻断项 → 回归全绿 → **一个 commit（显式路径，勿用目录 add：会卷进测试侧 3 个已跟踪的 `ac*_pending_l0_test.go`）** → 交 `go doc -all ./internal/suggest` 清单 + **sha 给测试侧复跑** |
+| 老大-测试 | L0/L1/L2 用例、验收 | ✅ **3 条红的 fixture 已修**（渠道级 → `apperr.ErrChannelUnavailable`、整体级 → `apperr.ErrTimeout`，**断言未动**）、**全量 `go test -count=1 ./...` 九个包全绿**；✅ **L0 44 条独立复跑 44 PASS / 0 FAIL**；✅ 用例集 **v4.12 / 166 条 / 🔒 47 / 追溯 111-111（判定断言逐字未动）**；✅ §1.2.4 **逐字抄进边界清单 v3 的 26 行**（脚本逐行 diff 断言、0 处差异）+ 三条实现约束；✅ TC-AC4-11 `NoData` 例外、TC-SUP-7 拆三条、§7.1 覆盖 22 行、第 25 行口径全部已落；✅ **已按纪律换会话**（handoff = `docs/handoff-test-l1l2.md`，commit `38e1fd3`）；⏳ 待办：改 `apperr_l1_test.go` 两处旧映射（207 / 418 行→`KindTimeout`，**另修 418 行的错误文案**）；⏳ 整体超时用例等第三批、L1 等第二批、L3 等 Step 4 schema、研发给 sha 后独立复跑 |
 
 ## 五、共享工作区纪律（三方都适用）
 
@@ -90,18 +90,29 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 
 **v3 另外两处自带改动**：第 10 行重试列改为「否（`retryAfterSec` 是给用户的等待提示，**不在工具内 sleep**）」（防实现侧在工具内等 `retryAfterSec` 顶穿 15 秒预算）；第 15/18 行加 PRD 出处注。
 
-### 6.3 PM 新核出的一处（已派研发，第 26 行要成立就得改代码）
+### 6.3 PM 新核出的一处 —— **已落地（`a2183f8`）**
 
-**`internal/apperr` 现有 12 个内部 kind**（`auth_required` / `credential_invalid` / `risk_control` / `network` / `http_status` / `parse` / `upstream` / `no_data` / `invalid_input` / `not_found` / `login_required` / `internal`），而 `ErrTimeout` 的内部 kind 走的是——
+**原状**：`internal/apperr` 原有 12 个内部 kind（`auth_required` / `credential_invalid` / `risk_control` / `network` / `http_status` / `parse` / `upstream` / `no_data` / `invalid_input` / `not_found` / `login_required` / `internal`），而 `ErrTimeout` 的内部 kind 走的是——
 
 ```go
 case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
     return KindNetwork
 ```
 
-⇒ **整体超时的内部 kind 现在与渠道级超时一样是 `network`**。第 26 行写 `timeout` 要成立，需在 apperr 里**另立第 13 个内部 kind `timeout`** 并把 `ErrTimeout` 单独映射过去。三条硬要求：① `KindCode(ErrTimeout)` 仍返回 `"Timeout"`（对外不变）；② 新 kind 绝不能进响应体的 `errorType`；③ 研发那条「与 12 个内部 kind 都不同值」的断言改成 **13 个**。
+⇒ **整体超时的内部 kind 与渠道级超时一样是 `network`**。
 
-**理由**：对外第 17 行是 `ChannelUnavailable`、第 26 行是 `Timeout`，若内部再同值，诊断时区分不出整体超时与渠道级超时。**属实现层内部 kind，PRD 不需要改。**
+**裁定与落地**：另立**第 13 个内部 kind `timeout`**（`KindTimeout` + `ClassTimeout`），`ErrTimeout` 从 `KindNetwork` 那条 case 里拆出来单独映射。三条硬要求全部落成断言（`internal/apperr/apperr_step1_test.go`）：① `KindCode(ErrTimeout) == "Timeout"`（对外不变）；② 逐个哨兵断言 `KindCode(err) != "timeout"`（新 kind 绝不进响应体的 `errorType`）；③ 「与内部 kind 不同值」的断言由 12 改 **13**。
+
+**理由**：对外第 17 行是 `ChannelUnavailable`、第 26 行是 `Timeout`，内部再同值就分不出整体超时与渠道级超时。**属实现层内部 kind，PRD 不需要改。**
+
+**连带裁定（PM 已确认，均不属口径变更）**：
+
+1. **`ErrTimeout` 归入不可重试** —— 依据边界清单第 26 行「重试：否」（该行是 PM 裁、研发写进 v3、产品核过的）；且整体超时 = 工具级预算已耗尽，重试必然超预算。
+2. **领域层 `int` → `*int`**（`Suggestion.DurationMin` / `Leg.DurationMin` / `Delta.DurationMin`）—— PRD §4.5 / §7.6 早就要求「未知 ≠ 0」，这次只是把类型收敛到能表达它。**对外 JSON 契约不变**：`internal/mcpserver/types.go` 的 `TotalDurationMin *int` + `DurationKnown bool` 已在；`internal/mcpserver` 目前**还没有**从 `suggest` 逐字段映射的代码（**映射是第三批的活**），所以现在改领域层类型不触碰任何对外字段。
+
+### 6.4 给第三批出参的一条硬约束（现在写进方案，别到第三批再想）
+
+`Suggestion.DurationDeltaMin int`（`json:"durationDeltaMin"`）在**时长未知时是 0**，字段注释自己写着「**不代表**『与基准持平』——未知请看 `Delta.DurationMin == nil`」。**领域层这样可以**（旁边有 `*int` 字段能判未知），**但第三批出参时：对外的「时长差 / 多花多少分钟」字段必须能表达未知（`null`），不许把领域层的 `0` 直接搬出去。** PRD §7.6 是硬要求（拿不到时刻出 `null` 不是 `0`）。
 
 ## 七、风险与阻塞
 
@@ -110,6 +121,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 | **429 Token Plan 配额上限** | 老大-测试本轮**被 429 打断**（回信中断）；研发的实施 worker 也在提交前被 429 打断（产出已完整落在工作区）；工作区产物均未丢 | **需 owner 提额或买积分**；配额恢复后**逐条重发指令**、先核对工作区未提交文件再决定收尾或换人；**不降规格**。**另按第八节压消耗**（当前实测 374M 原始 token / 折算等效 67.6M，cache_read 占 95.7%） |
 | 共享工作区并发提交 | 研发在途文件与测试未跟踪文件并存 | 纪律已传达；每次提交自查 `git diff --cached --name-only` |
 | 国际 poller sidecar 20 秒 vs 工具级 15 秒 | 二期 sidecar 落地时要定边界：sidecar 启动/抓取超时应 ≤ 工具级预算，否则**整体先中止 → 整体 `Timeout`**，而不是渠道级 `ChannelUnavailable` | 记在案，sidecar 开工时定；**不写进 PRD** |
+| **工作区当前是红的** | 测试侧未跟踪的 `internal/apperr/apperr_l1_test.go` 仍写死旧映射（207 / 418 行 `KindNetwork`），研发另立第 13 个内部 kind `timeout`（`a2183f8`）后这两处不匹配 | **Go 会编译未跟踪的 `*_test.go`**——「文件不在主干里所以主干绿」这个推理不成立，别拿「主干绿」当信号。已给测试侧精确行号与改法；**改完我才统一提那 8 个未跟踪测试文件** |
 | `Timeout` 成为死枚举 | 只要**渠道级兜底预算不低于**工具级 15 秒即可避免（见第三节第 6 条） | 已写进研发实现约束 |
 
 ## 八、token 消耗纪律（2026-12-05 owner 要求分析后落地）
