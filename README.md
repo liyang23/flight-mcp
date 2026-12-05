@@ -1,0 +1,191 @@
+# flight-mcp
+
+多渠道机票价格查询 MCP 服务（Go 版），并配套一个「行程规划 + 机票比价」的 skill。
+
+> **当前阶段：Phase 1 —— 素材与接口契约迁移（已完成）**
+> 本仓库目前**不含可运行的 Go 服务**，也**不含 skill**。
+> 现有内容是 Phase 2（Go MCP 服务）与 Phase 3（skill）的输入材料。
+
+---
+
+## 一、这个项目要解决什么
+
+给定一条航线（出发地 → 目的地）和日期，**同时查多个渠道的价格，按最低价排序**；
+在用户**没有指定固定日期**时，还能通过微调行程（换日期、换中转站、调整经停顺序）
+找出更便宜的方案。
+
+典型场景（来自 owner 的原始描述）：
+
+| 场景 | 期望行为 |
+|---|---|
+| 「北京 → 杭州，12 月 21 日走」 | 多渠道查价，给出最低价与可选航班 |
+| 「我下周想去首尔，不一定哪天」 | 扫描日期窗口，列出每天的最低价 |
+| 「上海-首尔-釜山-上海 这条线路」 | 试算不同经停顺序，**「上海-釜山-首尔-上海」能省 ¥100** |
+| 「北京飞曼谷，还有别的更便宜的目的地吗」 | 周边目的地比价（`r.fliggy.com/recommend/inter/nearby`） |
+
+---
+
+## 二、仓库结构
+
+```
+flight-mcp/
+├── README.md                     ← 本文件
+├── HANDOVER.md                   ← 交接文档（迁移背景 / 两条探索线状态 / 已知坑 / 后续任务）
+├── .gitignore                    ← 显式排除所有凭证与会话产物
+├── docs/
+│   ├── fliggy-domestic-feasibility.md       飞猪国内线可行性结论
+│   ├── fliggy-international-feasibility.md  飞猪国际线可行性结论
+│   ├── fliggy-x5-experiment.md              飞猪国际线 x5 实验归档（失败结论 + sidecar 依据）
+│   ├── qunar-flight-feasibility.md          去哪儿接口可行性结论（含 Bella 签名逆向）
+│   ├── qunar-login-session.md               去哪儿登录态方案（C1/C2/C3 三条路线）
+│   ├── qunar-auth-cookie-design.md          鉴权渠道接入设计（cookie 注入 / 凭证生命周期）
+│   └── screenshots/                         5 张实验截图
+├── reference/
+│   ├── channel-facts.md           ★ Go 端口的接口契约（人读版）
+│   ├── channel-facts.yaml         ★ Go 端口的接口契约（机器可读版，同字段）
+│   └── python/                    Python 参考实现（只读参考，不参与 Phase 2 运行）
+│       ├── README.md              运行说明（绝对路径已修正）
+│       ├── qunar_flight/          四个客户端模块 + MCP 工具注册
+│       ├── scripts/               三个命令行直查脚本
+│       ├── tests/                 离线单元测试 + 实时冒烟测试 + JSON 夹具
+│       └── pyproject.toml / requirements*.txt
+├── scripts/
+│   └── x5/                        飞猪国际线 x5 实验脚本 + 抓包证据（35 个文件）
+└── skills/                        ← Phase 3 skill 落地位置（当前只有占位说明）
+```
+
+★ = 本阶段最重要的产物。
+
+---
+
+## 三、渠道一览
+
+完整契约见 [`reference/channel-facts.md`](reference/channel-facts.md)（机器可读版：`reference/channel-facts.yaml`）。
+
+| # | 渠道名 | 能力 | 登录 | 签名 | 浏览器挑战 | 限流 | 验证状态 | Go 端口方案 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `qunar-airport-suggest` | 城市名 → 机场码枚举 | 否 | 否 | 否 | 未实测到 | **已验证可用** | 直接 HTTP |
+| 2 | `qunar-lowest` | 航线+日期 → 跨渠道最低价 | 否 | 否 | 否 | 分钟级 | **已验证可用** | 直接 HTTP |
+| 3 | `fliggy-domestic` | 航线+日期 → 完整航班明细 | 否 | 否 | 否 | 未观察到限流 | **已验证可用** | 直接 HTTP |
+| 4 | `fliggy-intl-calendar` | 未来 7 天每日最低价（国际） | 否 | 否 | 否 | **≈5 分钟 1 次** | **已验证可用** | 直接 HTTP（强制串行） |
+| 5 | `qunar-list-session` | 去哪儿自有完整列表 | **是** | **是**（Bella） | 滑块+短信 | 未验证 | **部分验证**（签名通过，缺登录态） | **需 sidecar** |
+| 6 | `fliggy-intl-poller` | 国际完整航班明细 | 否 | 否 | **是**（x5） | 连续请求即触发风控 | **已验证被拦**（重放路径） | **需 sidecar / 暂不支持** |
+
+**一句话**：4 条渠道可以纯 HTTP 直连；2 条需要浏览器能力，走 sidecar。
+**Go 侧不实现浏览器挑战、不复现 Bella 签名**——只做编排与聚合。
+
+---
+
+## 四、怎么跑（当前只有 Python 参考实现）
+
+```bash
+cd reference/python
+python3 -m venv .venv
+.venv/bin/pip install -e .          # 需要 mcp[cli]>=2.0
+
+# 作为 MCP 宿主（stdio）
+.venv/bin/python -m qunar_flight
+
+# 命令行直查
+.venv/bin/python scripts/qunar_fetch.py --from 北京 --to 杭州 --dates 2026-12-20,2026-12-21
+.venv/bin/python scripts/fliggy_fetch.py --from 北京 --to 杭州 --date 2026-12-21
+.venv/bin/python scripts/fliggy_intl_calendar.py --from 北京 --to 东京 --date 2026-12-15
+```
+
+测试：
+
+```bash
+.venv/bin/python -m pytest tests/ -q          # 离线夹具，不触网
+.venv/bin/python -m pytest tests/ -m live -v   # 实时冒烟，会访问真实网络
+```
+
+去哪儿登录态列表需要额外依赖与一次人工登录：
+`pip install -e ".[session]" && playwright install chrome`。
+
+> ⚠️ 本仓库**不提供**任何凭证。登录态与 cookie 一律来自仓库外的本地文件。
+
+---
+
+## 五、Phase 2 计划：Go 版 MCP 服务
+
+**目标**：一个 Go MCP 服务，给定航线与日期，查询多渠道价格，**按最低价排序**返回。
+
+### 交付物
+
+| 项 | 说明 |
+|---|---|
+| `cmd/` | MCP 服务入口（stdio transport） |
+| `internal/channel/qunar/` | 去哪儿适配器（suggest + lowest） |
+| `internal/channel/fliggy/` | 飞猪适配器（domestic + intl-calendar） |
+| `internal/channel/sidecar/` | sidecar 客户端（去哪儿列表 / 国际 poller） |
+| `internal/aggregate/` | 多渠道聚合、去重、**到手价统一**、排序 |
+| `internal/city/` | 渠道无关的城市/机场模型 + 码制转换 + 缓存 |
+| `internal/credential/` | 凭证加载（内存）/ 脱敏器（见 `docs/qunar-auth-cookie-design.md`） |
+| `internal/ratelimit/` | 每渠道限流器（国际日历的 300s 令牌桶是硬要求） |
+| `testdata/` | 由 `reference/python/tests/fixtures/*.json` 转换而来的 Go 夹具 |
+
+### MCP 工具（规划）
+
+| 工具 | 入参 | 返回 |
+|---|---|---|
+| `search_airports` | `city` | 城市码 + 全部机场码 |
+| `search_lowest_price` | `dep`, `arr`, `date`, `all_airports` | 跨渠道最低价 |
+| `search_price_calendar` | `dep`, `arr`, `start_date`, `days` | 每日最低价序列 |
+| `search_flights` | `dep`, `arr`, `date`, `max_price`, `limit` | 完整航班明细（按价升序） |
+| `search_qunar_flights` | `dep`, `arr`, `date`, `allow_login_prompt` | 去哪儿自有列表（需凭证） |
+| `compare_prices` | `dep`, `arr`, `date`（或日期窗口） | **多渠道聚合、到手价统一、按价升序**（新增能力，Python 版没有） |
+
+### 关键设计约束（来自实测，务必遵守）
+
+1. **到手价统一**：只有 `fliggy-intl-calendar` 的价格需要 `+ tax`；其余渠道的 `price` 直接当作到手价。
+2. **区分「无数据」与「失败」**：结果模型至少要能区分 `ok / no_data / blocked / error`。
+3. **国际日历强制串行**：全局令牌桶，冷却 300s；连续两次失败判定为「无数据」并缓存。
+4. **城市码三套体系**：去哪儿（IATA 机场码）、飞猪（自有城市码）、IATA —— 必须由适配层转换，
+   上层行程逻辑不许直接碰各家码。
+5. **价格字段类型不统一**：`qunar-lowest` 是 **string**，`fliggy-domestic` 是 **int 或 string**，
+   `fliggy-intl-calendar` 是 **float** —— 统一用一个 `toInt/toFloat` 辅助。
+6. **批次上限 25**：`qunar-lowest` 批量超限会被静默丢弃。
+
+### 明确不做
+
+- ❌ 不复现 Bella 签名（自研加密 `enhanceBase`/`nonSecure`/`buildBParam`）
+- ❌ 不实现 x5 / 滑块 / 人机验证
+- ❌ 不做下单、支付、占座
+
+---
+
+## 六、Phase 3 计划：skill
+
+**目标**：一个把「行程规划」与「机票价格」结合起来的 skill。
+用户给出行需求，skill 组合调用 MCP 工具给出推荐；
+**当用户没有固定日期时，主动微调行程找更便宜的方案**。
+
+- 落地位置：`skills/flight-price-planner/`（当前 `skills/README.md` 只是占位说明）
+- 依赖：Phase 2 的 MCP 工具（尤其 `compare_prices` 与 `search_price_calendar`）
+- 能力点：
+  - 换日期比价（国际线靠 `fliggy-intl-calendar` 的 7 天窗口）
+  - 换中转站比价（靠 `fliggy-domestic` 的经停字段 + 组合查询）
+  - 经停顺序调优（`上海-首尔-釜山-上海` → `上海-釜山-首尔-上海`）
+  - 周边更便宜目的地（`r.fliggy.com/recommend/inter/nearby`）
+
+---
+
+## 七、凭证红线（硬约束）
+
+- **仓库里不放任何真实凭证**：cookie、token、`x5secdata`、浏览器 profile 一律不入库。
+- 仓库根 `.gitignore` 已显式排除：`cookie.txt`、`cookies.txt`、`chrome_cookies.json`、
+  `ck_raw.json`、`ck.db`、`chrome_prof/`、`qn_profile*/`、`*.cookies.json`、`credentials/`、
+  `out/`、`profile/`、`node_modules/` 等。
+- 需要凭证时**只指向仓库外的本地文件**（环境变量给路径），例如：
+  - `FZ_COOKIE_FILE` / `FZ_PROFILE_DIR` / `FZ_OUT_DIR`（`scripts/x5/` 下的实验脚本）
+  - `QUNAR_PROFILE_DIR`（Python 参考实现，默认 `~/.qunar-flight/profile`）
+- 迁移进仓库的抓包记录**只保留字段名，值一律 `<REDACTED>`**。
+- 详见 `docs/qunar-auth-cookie-design.md`（Phase 2 的凭证生命周期设计）。
+
+---
+
+## 八、免责声明
+
+本项目仅做**价格与航班信息查询**，不涉及下单、支付、占座。
+所查询的第三方接口为去哪儿 / 飞猪的内部接口，参数或路径可能随其版本变更，
+生产使用需做好异常兜底。价格以航司与出票平台实际为准。

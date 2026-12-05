@@ -1,0 +1,921 @@
+# 渠道接口事实清单（Go 端口契约）
+
+> **这份文档是 Go 版 MCP 服务的唯一接口契约来源。** Phase 2 实现时不需要读 Python 源码，
+> 照着本文件 + `channel-facts.yaml`（同字段的机器可读版）即可实现与写测试。
+>
+> - 事实来源：`resource-share` 分支 `feat/qunar-flight-mcp`，提交 `a7a642e` + `aa4f37a`（2026-12-04/05 实测）
+> - 参考实现：`reference/python/`（原 Python MCP 服务，**只读参考，不参与 Phase 2 运行**）
+> - 迁移时间：2026-12-05
+> - 迁移时的脱敏：文档中引用的实时会话取值（`JSESSIONID` / `piccolo` / `shirley` / `__m__`）
+>   已替换为 `<REDACTED>` 或格式占位，**接口结构、参数名、字段名、类型全部保留**。
+>
+> **验证状态取值定义**
+>
+> | 值 | 含义 |
+> |---|---|
+> | `已验证可用` | 有实测请求-响应证据，字段结构已核对 |
+> | `已验证被拦` | 明确复现出被风控/限流/登录墙挡住，无法拿到目标数据 |
+> | `未验证` | 代码路径存在但缺少实测证据，或结论依赖未完成的步骤 |
+> | `部分验证` | 链路某一环验证通过，但端到端未打通 |
+
+---
+
+## 0. 渠道总览
+
+| # | 渠道名 | 能力 | 登录 | 签名 | 浏览器挑战 | 限流 | 验证状态 | Go 端口方案 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `qunar-airport-suggest` | 城市名 → 机场码枚举 | 否 | 否 | 否 | 无实测限制 | **已验证可用** | 直接 HTTP |
+| 2 | `qunar-lowest` | 航线+日期 → 跨渠道最低价 | 否 | 否 | 否 | 分钟级 | **已验证可用** | 直接 HTTP |
+| 3 | `fliggy-domestic` | 航线+日期 → 完整航班明细 | 否 | 否 | 否 | 未观察到限流 | **已验证可用** | 直接 HTTP |
+| 4 | `fliggy-intl-calendar` | 未来 7 天每日最低价（国际） | 否 | 否 | 否 | **约 5 分钟 1 次** | **已验证可用** | 直接 HTTP（强制串行） |
+| 5 | `qunar-list-session` | 去哪儿自有完整列表 | **是** | **是**（Bella） | 滑块 + 短信 | 未验证 | **部分验证**（签名通过，缺登录态） | **需 sidecar** |
+| 6 | `fliggy-intl-poller` | 国际完整航班明细 | 否 | 否 | **是**（阿里 x5） | 连续请求触发风控 | **已验证被拦**（重放路线） | **需 sidecar**，且只有限定形态可用 |
+
+**汇总**：4 条渠道可以纯 HTTP 直连（Go 直接实现）；2 条渠道需要浏览器能力（Go 侧走 sidecar）。
+其中 5 号「签名链路已逆向清楚但服务端要求登录」，6 号「页面自身请求可成功、手工重放被拦」，
+两者的可自动化形态都依赖真实浏览器 → **Go 侧不重写浏览器挑战**。
+
+---
+
+## 1. `qunar-airport-suggest` — 去哪儿城市/机场码解析
+
+### 请求
+
+```
+GET https://m.flight.qunar.com/touch/api/suggest?queryWord=<城市名或三字码>
+```
+
+**必需 query 参数**
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `queryWord` | string | 是 | 城市名（中文）或 IATA 三字码。空值直接报错 |
+
+**关键 header（已验证的固定值）**
+
+```http
+User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36
+Accept: application/json, text/javascript, */*; q=0.01
+Accept-Language: zh-CN,zh;q=0.9
+Referer: https://m.flight.qunar.com/
+```
+
+响应可能是纯 JSON，也可能是 JSONP（`cb(...)`）——解析时两种都要兼容。
+
+### 响应结构
+
+```jsonc
+{
+  "data": {
+    "suggestData": {
+      "places": [
+        {
+          "code": "PEK",            // string，三字码
+          "type": 1,                // int：1=城市聚合码，2/7=单个机场，其他=other
+          "typeName": "城市",        // string
+          "cityName": "北京（不限机场）", // string，type=1/2 用这个
+          "airportName": "大兴机场",   // string，type=7 用这个
+          "suggestSearch": {
+            "searchParam": "北京",    // string
+            "isInter": false,       // bool，是否国际城市
+            "displayName": "北京",    // string
+            "airportCode": "PKX"    // string，仅 type=7 有
+          }
+        }
+      ]
+    }
+  }
+}
+```
+
+**语义要点**
+
+- `type=1` 是**城市聚合码**，去哪儿约定等于主机场码：北京→`PEK`、上海→`SHA`、成都→`CTU`、重庆→`CKG`。
+- `type=7` 是该城市下的**单个机场**，可拿到大兴 `PKX` / 浦东 `PVG` / 天府 `TFU`。
+- 上海的 `type=7` 还会混入非机场条目（`WJB` 金山水上）、深圳混入 `FYG` 码头 / `ZYK` 蛇口邮轮 → **低价库会忽略这些**，枚举时保留但不要拿去查价。
+- 查不到且输入不是三字大写 ASCII → 报错。
+
+### 认证 / 签名 / 风控
+
+| 项 | 结论 |
+|---|---|
+| 需要登录 | 否 |
+| 需要签名 | 否 |
+| 需要浏览器挑战 | 否 |
+| 限流与冷却 | 实测未观察到服务端限流。参考实现客户端侧限速 `min_interval=0.3s`；生产建议按分钟级调用 |
+
+### 验证状态
+
+**已验证可用** —— 城市枚举结果与真实列表页 DOM 对比一致（PEK/PKX、SHA/PVG、CTU/TFU、SZX 等）。
+
+### Python 参考实现
+
+| 内容 | 位置 |
+|---|---|
+| URL 常量 | `reference/python/qunar_flight/qunar_client.py:25` |
+| header 构造 | `reference/python/qunar_flight/qunar_client.py:170`（`_build_headers`） |
+| JSON/JSONP 解析 | `reference/python/qunar_flight/qunar_client.py:213`（`_get_json`） |
+| 解析主逻辑 | `reference/python/qunar_flight/qunar_client.py:239`（`resolve`） |
+| 取主机场码 | `reference/python/qunar_flight/qunar_client.py:286`（`resolve_primary`） |
+| CLI 版本 | `reference/python/scripts/qunar_fetch.py:65`（`resolve_airport`） |
+| 测试夹具 | `reference/python/tests/fixtures/qunar.json`（`suggest_beijing` / `suggest_shanghai`） |
+
+### Go 端口建议
+
+**直接 HTTP。** 纯 GET、无签名、纯 JSON/JSONP，无浏览器依赖。
+实现要点：① 同时兼容 JSON 与 JSONP 两种包裹；② `type` 映射为 `city/airport/other`；
+③ 缓存城市→机场码映射（城市码基本不变），避免每次查询都打两遍接口。
+
+---
+
+## 2. `qunar-lowest` — 去哪儿聚合最低价
+
+### 请求
+
+```
+POST https://m.flight.qunar.com/lowFlightInterface/api/getAsyncPrice
+Content-Type: application/json
+```
+
+**必需 body（结构固定）**
+
+```json
+{
+  "b": {
+    "timeout": 10000,
+    "simpleData": "yes",
+    "t": "f_urInfo_superLow_async",
+    "flightInfo": [
+      {"flightCode": "PEK_HGH_2026-12-20", "price": 0, "jumpUrl": "x"}
+    ]
+  },
+  "c": {}
+}
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `b.timeout` | int | 固定 `10000` |
+| `b.simpleData` | string | 固定 `"yes"` |
+| `b.t` | string | 固定 `"f_urInfo_superLow_async"`（接口路由标识） |
+| `b.flightInfo[].flightCode` | string | **唯一有意义的字段**，见下方格式 |
+| `b.flightInfo[].price` | int | 占位值，传 `0` 即可 |
+| `b.flightInfo[].jumpUrl` | string | 占位值，传任意短串即可（参考实现传 `"x"`） |
+| `c` | object | 固定空对象 |
+
+**`flightCode` 格式（关键）**
+
+```
+<出发机场IATA>_<到达机场IATA>_<YYYY-MM-DD>
+例：PEK_HGH_2026-12-20
+```
+
+- **必须是机场三字码**，不能是城市聚合码。传 `BJS`、或城市义的 `SHA` → 全部 MISS。
+- 批量：一次可带多条 `flightInfo`。**上限 25 条**（参考实现 `BATCH_LIMIT=25`），
+  文档实测口径为「约 30 条」——**Go 侧建议按 25 保守切分**，超限部分会被服务端**静默丢弃**（不报错、不返回，表现为该条无价）。
+
+**关键 header**
+
+```http
+User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36
+Accept: application/json, text/javascript, */*; q=0.01
+Accept-Language: zh-CN,zh;q=0.9
+Referer: https://m.flight.qunar.com/
+Content-Type: application/json
+```
+
+> 参考实现用 `Referer: https://m.flight.qunar.com/`；
+> 早期可行性文档写的是 `Referer: https://m.flight.qunar.com/h5/flight/`。
+> **以参考实现的值为准**（它是实际跑通的代码），文档里的那个没有独立验证过。
+
+### 响应结构
+
+```json
+{
+  "data": {
+    "asyncResultMap": {
+      "PEK_HGH_2026-12-20": {
+        "flightCode": "PEK_HGH_2026-12-20",
+        "price": "300"
+      }
+    }
+  }
+}
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `data.asyncResultMap` | object | key = 请求的 `flightCode`，value = 该航线当日最低价 |
+| `data.asyncResultMap.*.price` | **string** | **十进制整数字符串**，需转 int；空/缺失 → 该条无价（`None`） |
+
+**价格语义**
+
+- 币种：**CNY（人民币）**
+- 含税：**是**（去哪儿聚合报价为含税最低价）
+- 粒度：只有**当日该机场组合的最低价**，没有航班号、时刻、航站楼、机型
+- 时效：当前报价，**不保证可出票**；实测同一航线几分钟内可 310↔420 波动
+- 是**跨渠道聚合价**，可能低于任何单一渠道（实测北京→杭州 2026-12-21：去哪儿 `getAsyncPrice` 310 < 飞猪 `search.htm` 330）
+
+**覆盖缺口（硬约束，不是 bug）**
+
+| 城市 | 有价 | 无价 |
+|---|---|---|
+| 北京 | `PEK` 首都 | `PKX` 大兴 |
+| 上海 | `SHA` 虹桥 | `PVG` 浦东 |
+| 成都 | `CTU` 双流 | `TFU` 天府 |
+| 广州↔深圳 | — | 双向皆 MISS（城际短途不在低价库） |
+
+→ **大兴/浦东/天府出发的真实低价，去哪儿低价接口给不出来**，且低价库也**不收录城际短途**。
+需要这些数据只能靠 `fliggy-domestic` 的完整列表自行取 min。
+
+### 认证 / 签名 / 风控
+
+| 项 | 结论 |
+|---|---|
+| 需要登录 | 否 |
+| 需要签名 | **否**（body 里 price/jumpUrl 传占位值即可） |
+| 需要浏览器挑战 | 否 |
+| 限流与冷却 | 实测连查 3 次结果稳定（价格小幅实时波动）。**建议分钟级**，避免触发风控；客户端侧限速 `min_interval=0.3s` |
+
+### 验证状态
+
+**已验证可用** —— 与真实列表页 DOM 对比：广州→西安 329/329 一致；北京→上海 328 vs 330（实时波动）。
+
+### Python 参考实现
+
+| 内容 | 位置 |
+|---|---|
+| URL 常量 | `reference/python/qunar_flight/qunar_client.py:26` |
+| 批量切分与 body 构造 | `reference/python/qunar_flight/qunar_client.py:388`（`_query_flight_codes`） |
+| 单航线单日期 | `reference/python/qunar_flight/qunar_client.py:298`（`query_prices`） |
+| 全机场组合取最低 | `reference/python/qunar_flight/qunar_client.py:332`（`query_prices_all_airports`） |
+| POST 发送与解析 | `reference/python/qunar_flight/qunar_client.py:225`（`_post_json`） |
+| CLI 版本 | `reference/python/scripts/qunar_fetch.py:97`（`fetch_prices`） |
+| 测试夹具 | `reference/python/tests/fixtures/qunar.json`（`price_two` / `price_empty`） |
+
+### Go 端口建议
+
+**直接 HTTP。** 纯 POST + JSON，无签名、无浏览器依赖。
+实现要点：
+① `price` 是**字符串**必须转 int（用 `strconv.Atoi`，失败按无价处理，**不要 panic**）；
+② 批量按 **25** 切分；
+③ **无价 ≠ 接口失败**——`asyncResultMap` 里缺 key 就代表该组合低价库没有，
+   Go 侧要区分「无价」和「HTTP/解析错误」两种失败，否则上层无法判断要不要换渠道；
+④ `all_airports` 语义：两个城市下所有机场两两组合各查一次再取 min，**请求数会平方级放大**，
+   要设上限并复用渠道 1 的城市→机场枚举缓存。
+
+---
+
+## 3. `fliggy-domestic` — 飞猪国内完整航班列表
+
+这是两个端点：先解析城市码，再查列表。
+
+### 3.1 城市码解析
+
+```
+GET https://sjipiao.alitrip.com/city_search.do
+    ?lines=10&_input_charset=utf-8&needProvince=true&q=<城市名>&callback=cb
+```
+
+**必需 query 参数**
+
+| 参数 | 值 | 必填 |
+|---|---|---|
+| `lines` | `10` | 是 |
+| `_input_charset` | `utf-8` | 是 |
+| `needProvince` | `true` | 是 |
+| `q` | 城市名 | 是（中文名必须走本接口） |
+| `callback` | `cb` | 是（JSONP 包裹） |
+
+**header**
+
+```http
+User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36
+Accept: application/json, text/javascript, */*; q=0.01
+Referer: https://sjipiao.fliggy.com/
+```
+
+**响应**（JSONP `cb({...})`）
+
+```json
+{
+  "userInput": "西安",
+  "result": [
+    {"cityCode": "SIA", "cityName": "西安", "py": "XiAn", "hasAirport": true, "isProvince": false},
+    {"cityCode": "WLP", "cityName": "西安吉拉斯", "py": "XiAnJiLais", "hasAirport": true, "isProvince": false}
+  ]
+}
+```
+
+**⚠️ 城市码 ≠ IATA**：西安 = `SIA`（IATA 是 `XIY`）、首尔用城市级码 `SEL`（不是 `ICN`）、
+东京 `TYO`（覆盖全城机场）。直接传 IATA 码会返回
+「入参校验失败：出发城市三字码或到达城市三字码查不到城市信息」。
+国际线与国内线**共用**这一套 `city_search.do`。
+
+### 3.2 航班列表查询
+
+```
+GET https://sjipiao.fliggy.com/searchow/search.htm
+    ?tbpm=3&tripType=0
+    &depCity=BJS&depCityName=北京
+    &arrCity=HGH&arrCityName=杭州
+    &depDate=2026-12-05
+    &searchSource=99&needMemberPrice=true&_input_charset=utf-8
+```
+
+**必需 query 参数**
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `tbpm` | string | 是 | 固定 `"3"`。**首次请求会 302 到带 `tbpm=3` 的同一 URL，带上它可直达** |
+| `tripType` | string | 是 | `0`=单程，`1`=往返 |
+| `depCity` | string | 是 | 飞猪城市码（**不是 IATA**） |
+| `depCityName` | string | 是 | **中文城市名**，不传或传错会城市校验失败 |
+| `arrCity` | string | 是 | 飞猪城市码 |
+| `arrCityName` | string | 是 | 中文城市名 |
+| `depDate` | string | 是 | `YYYY-MM-DD` |
+| `searchSource` | string | 是 | 固定 `"99"` |
+| `needMemberPrice` | string | 是 | 固定 `"true"` |
+| `_input_charset` | string | 是 | 固定 `"utf-8"` |
+
+**关键 header**
+
+```http
+User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36
+Accept: application/json, text/javascript, */*; q=0.01
+Referer: https://sjipiao.fliggy.com/homeow/trip_flight_search.htm?tripType=0&depCity=BJS&arrCity=HGH&depDate=2026-12-05
+```
+
+> `Referer` 必须是**带 tripType/depCity/arrCity/depDate 的结果页 URL**（参考实现动态拼装），
+> 不能用固定的 `https://sjipiao.fliggy.com/`。
+
+### 3.3 响应结构
+
+```json
+{
+  "data": {
+    "aircodeNameMap": {"MF": "厦航", "CA": "国航", "CZ": "南方航空"},
+    "airportMap": {"PEK": "首都国际机场", "HGH": "萧山国际机场", "PKX": "北京大兴"},
+    "depCityCode": "BJS",
+    "arrCityCode": "HGH",
+    "flight": [
+      {
+        "flightNo": "CZ8853",
+        "airlineCode": "CZ",
+        "depAirport": "PKX",
+        "depTerm": "T4",
+        "depTime": "2026-12-21 21:30:00",
+        "arrAirport": "HGH",
+        "arrTerm": "T4",
+        "arrTime": "2026-12-21 23:35:00",
+        "stop": "0",
+        "flightType": "波音737-800",
+        "cabin": {
+          "price": 330,
+          "ticketPrice": 330,
+          "buildPrice": 190,
+          "discount": "8.5",
+          "cabin": "Z",
+          "cabinClass": 2,
+          "specialType": "经济舱",
+          "hasMemberPrice": false,
+          "agentId": 4968,
+          "otaItemId": "…"
+        }
+      }
+    ]
+  }
+}
+```
+
+| 归一化字段 | 原始路径 | 类型 | 说明 |
+|---|---|---|---|
+| 航班号 | `data.flight[].flightNo` | string | 如 `CZ8853` |
+| 航司 | `data.aircodeNameMap[airlineCode]` | string | 取不到时回退 `airlineCode` |
+| 出发机场码 / 名 | `depAirport` / `airportMap[depAirport]` | string | |
+| 出发航站楼 | `depTerm` | string | 可能为 `"--"` 或空串 |
+| 起飞时刻 | `depTime` | string | `YYYY-MM-DD HH:MM:SS` |
+| 到达机场码 / 名 | `arrAirport` / `airportMap[arrAirport]` | string | |
+| 到达航站楼 | `arrTerm` | string | |
+| 到达时刻 | `arrTime` | string | |
+| 经停 | `stop` | string | `"0"` = 直飞 |
+| 机型 | `flightType` | string | 如 `波音737-800` |
+| 舱位 | `cabin.specialType` | string | 如 `经济舱` |
+| **价格** | `cabin.price` → `cabin.ticketPrice` → `cabin.buildPrice` | **int**（有的是 string，需转） | 三级回退顺序固定 |
+| 折扣 | `cabin.discount` | string | 形如 `"8.5"` |
+
+**价格语义**：币种 **CNY**；接口**没有单独的税费字段**，
+展示口径为含税总价（**这一点未单独验证**，Go 侧不要自行拆分税）。
+
+### 认证 / 签名 / 风控
+
+| 项 | 结论 |
+|---|---|
+| 需要登录 | 否 |
+| 需要签名 | 否（无需 mtop sign） |
+| 需要浏览器挑战 | 否 |
+| 限流与冷却 | **未观察到限流或封禁**：连续 5 次同一航线结果完全一致（49 个航班，最低价 250）；连续 12 次请求（间隔 0.5s）全部成功。**可高频轮询**，但仍建议分钟级以防策略变更 |
+
+### 验证状态
+
+**已验证可用** —— 多航线（北京→杭州、上海→广州、成都→昆明、深圳→西安）
+与多日期（2026-12-05 / 10 / 20 / 25）均验证通过。
+
+### Python 参考实现
+
+| 内容 | 位置 |
+|---|---|
+| URL 常量 | `reference/python/qunar_flight/fliggy_client.py:24`（列表）、`:25`（城市） |
+| 城市码解析 | `reference/python/qunar_flight/fliggy_client.py:165`（`resolve_city`）、`:207`（`_city_search`） |
+| 列表查询 | `reference/python/qunar_flight/fliggy_client.py:223`（`search_flights`） |
+| 响应归一化 | `reference/python/qunar_flight/fliggy_client.py:259`（`normalize_flights`） |
+| CLI 版本 | `reference/python/scripts/fliggy_fetch.py:100`（`build_params`）、`:116`（`fetch`）、`:135`（`normalize`） |
+| 测试夹具 | `reference/python/tests/fixtures/fliggy.json`（`city_search_xian` / `search_two_flights`） |
+
+### Go 端口建议
+
+**直接 HTTP。** 两个纯 GET、无签名、无浏览器依赖。
+实现要点：
+① 城市码解析返回 **JSONP**，必须剥 `cb(...)` 包裹；
+② `depCityName`/`arrCityName` **必须传中文名**——Go 侧应内部维护一份
+「飞猪城市码 ↔ 中文名」映射，或每次查询前先调 `city_search.do` 拿名字；
+③ **价格是三级回退**（`price` → `ticketPrice` → `buildPrice`）且**可能是 string**，
+   Go 侧要写一个统一的 `toInt(opt)` 辅助；
+④ 参照实现用 `min_interval=0.3s` 的客户端限速。
+
+---
+
+## 4. `fliggy-intl-calendar` — 飞猪国际低价日历
+
+### 请求
+
+```
+GET https://r.fliggy.com/cheapestCalendar/pc
+    ?bizType=1&searchBy=&depCityCode=BJS&arrCityCode=TYO
+    &leaveDate=2026-12-15&calendarType=0&tripType=0
+```
+
+**必需 query 参数**
+
+| 参数 | 值 | 必填 | 说明 |
+|---|---|---|---|
+| `bizType` | `1` | 是 | **国际固定 `1`**；用 `0`（国内）会返回 `success=false` |
+| `depCityCode` | 飞猪城市码 | 是 | 与国内同一套 `city_search.do` 解析 |
+| `arrCityCode` | 飞猪城市码 | 是 | |
+| `leaveDate` | `YYYY-MM-DD` | 是 | 出发日期 |
+| `calendarType` | `0` | 是 | `0`=按日价；`1`=网格价（往返） |
+| `tripType` | `0`/`1` | 是 | `0`=单程，`1`=往返 |
+| `backDate` | `YYYY-MM-DD` | 往返时必填 | 返程日期 |
+| `searchBy` | 空串 | 否 | 留空即可 |
+
+**关键 header**
+
+```http
+User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36
+Accept: application/json, text/javascript, */*; q=0.01
+Referer: https://sijipiao.fliggy.com/
+```
+
+### 响应结构
+
+```json
+{
+  "success": true,
+  "result": [
+    {
+      "depCityCode": "BJS",
+      "arrCityCode": "TYO",
+      "leaveDate": "2026-12-15",
+      "backDate": null,
+      "price": 431.0,
+      "tax": 550.0,
+      "discount": 0.0,
+      "url": "//sijipiao.fliggy.com/ie/flight_search_result.htm?…"
+    }
+  ]
+}
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `success` | bool | `false` = 失败（**多数情况是限流**，不是数据问题） |
+| `result` | array | 未来 7 天每日最低价；**`null` 表示失败或该日期段无数据** |
+| `result[].leaveDate` | string | `YYYY-MM-DD` |
+| `result[].backDate` | string \| null | 往返时有值 |
+| `result[].price` | **float** | **票面价**（不含税） |
+| `result[].tax` | **float** | **税费** |
+| `result[].discount` | float | |
+| `result[].url` | string | 下单页 URL（**只做展示，不要用于下单**） |
+
+**价格语义**：币种 **CNY**；**总��� = `price` + `tax`**（国际线税费单列，必须自己加；
+`tax` 可能为 null → 按 0 处理）。一次返回**未来 7 天**的每日最低价，**不是航班明细**。
+
+### 认证 / 签名 / 风控
+
+| 项 | 结论 |
+|---|---|
+| 需要登录 | 否 |
+| 需要签名 | 否 |
+| 需要浏览器挑战 | 否 |
+| 限流与冷却 | **强限流（关键）**：服务端是**令牌桶**，静默约 5 分钟后首次请求成功，**紧接着的第二次立即失败**（`success=false` / `result=null`）；每次成功会**重置冷却窗口**；实测窗口 **4~5.5 分钟**。→ **每约 5 分钟只能查 1 条航线**，必须**串行**、失败后退避到 5 分钟再试 |
+
+**空结果 ≠ 接口不可用**（两种成因必须区分）：
+
+1. 令牌桶耗尽（限流）→ 等待后重试即可
+2. 该航线该日期段确实无预置价格 → 重试无用
+
+实践判据（原文结论）：单次失败先等 5 分钟重试；**连续两次失败则判定为无数据**。
+
+### 验证状态
+
+**已验证可用**（受强限流约束）。实测 2026-12-15 北京→东京返回 7 天数据，
+最低 894、最高 1314（票面价 344/431/520 + 税费 550/550/794）。
+
+### Python 参考实现
+
+| 内容 | 位置 |
+|---|---|
+| URL 与常量 | `reference/python/scripts/fliggy_intl_calendar.py:29`（`CALENDAR_URL`）、`:41`（`COOLDOWN_SECONDS=300`） |
+| header | `reference/python/scripts/fliggy_intl_calendar.py:34` |
+| 城市码解析 | `reference/python/scripts/fliggy_intl_calendar.py:60`（`resolve_city`） |
+| 单次查询 | `reference/python/scripts/fliggy_intl_calendar.py:81`（`fetch_calendar`） |
+| 退避重试 | `reference/python/scripts/fliggy_intl_calendar.py:105`（`fetch_calendar_with_retry`） |
+| 归一化（含税费合计） | `reference/python/scripts/fliggy_intl_calendar.py:128`（`normalize`） |
+| 真实运行输出 | `scripts/x5/intl_run.log` |
+
+### Go 端口建议
+
+**直接 HTTP，但必须强制串行 + 自建令牌桶。**
+理由：接口本身无签名无浏览器挑战，纯 GET 即可。
+实现要点：
+① **一个渠道一个全局冷却门**——不能并发，不能每个 goroutine 各自退避；
+② 冷却时长按 300s 起步（实测 4~5.5 分钟，留余量）；
+③ **区分「限流」与「无数据」**：连续两次失败判定为无数据并缓存该「航线+日期段」为无价，
+   否则上层会一直等 5 分钟，拖垮整个查询链路；
+④ 价格是 **float**，且**总价 = price + tax**，不要把 `price` 当成到手价。
+
+---
+
+## 5. `qunar-list-session` — 去哪儿登录态完整列表
+
+### 请求
+
+```
+POST https://m.flight.qunar.com/flight/api/touchInnerList
+Content-Type: application/json
+```
+
+**body（普通字段 + Bella 签名）**
+
+```json
+{
+  "arrCity": "杭州",
+  "depCity": "北京",
+  "from": "touch_index_search",
+  "goDate": "2026-12-20",
+  "firstRequest": true,
+  "startNum": 0,
+  "sort": 5,
+  "r": 1796396237638,
+  "_v": 2,
+  "underageOption": "",
+  "st": 1796396237637,
+  "__m__": "<32 位 hex，随请求变化>",
+  "Bella": "<浏览器环境算出的签名>"
+}
+```
+
+`r` / `st` = 毫秒时间戳；`__m__` 实测**不是服务端必需**（去掉后仍返回 `code=0`/`code=8`）。
+
+**必需 header**
+
+| header | 来源 | 说明 |
+|---|---|---|
+| `pre` | `window._pt_`（列表页） | **必需**，签名相关 |
+| `wps` | 浏览器环境 | 取值 `6`/`12`/`21`，取决于 `navigator.webdriver` |
+| `csht` | 浏览器环境 | 必需 |
+| （随机名 token 头） | `getRandomKey()` | **6 位 hex 键名**、值任意，如 `09c061`、`3f1e02`、`cc7519`；键名随机 |
+| `Cookie` | 浏览器 profile | 含 `JSESSIONID`（登录态载体）+ `QN1`/`ctt_june`/`cs_june`/`quinn` 等 |
+| `User-Agent` | 固定 | `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36` |
+| `Content-Type` | 固定 | `application/json` |
+| `Accept` | 固定 | `application/json, text/javascript` |
+| `Accept-Language` | 固定 | `zh-CN` |
+| `Referer` | 固定 | `https://m.flight.qunar.com/ncs/page/flightlist` |
+| `Origin` | 固定 | `https://m.flight.qunar.com` |
+| `X-Requested-With` | 固定 | `XMLHttpRequest` |
+
+### Bella 签名（已逆向，但**不建议 Go 复现**）
+
+定义在 `https://qimgs.qunarzz.com/pf_piccolo_defense_fe_0001/qlogj.js`（piccolofe 风控 SDK，591KB）。
+
+```
+Bella = june_v + '##' + sha1 + '##' + envHash + '##' + nonce + '##' + keyArray
+
+keyArray = 参与签名的字段名，逗号分隔（如 "arrCity,depCity,from,goDate,firstRequest"）
+bParam   = 由 keyArray 对应字段值按内部规则拼成（构造方式未还原）
+envHash  = enhanceBase(JSON.stringify(envMap), ver)
+nonce    = 随机串（不参与服务端校验）
+sha1     = SHA1(bParam + envHash + nonce + JSON.stringify(keyArray))
+june_v   = '1683616182042'（静态常量，非时间戳）
+```
+
+`enhanceBase` / `nonSecure` / `buildBParam` 均为**自研加密模块**，纯 Go 复现成本极高。
+`envHash` 前缀在同一环境下稳定（可缓存），尾部随 `piccolo` 时间戳变化。
+
+### 响应结构
+
+```json
+{
+  "code": 0,
+  "ret": true,
+  "msg": null,
+  "data": {
+    "flights": [
+      {
+        "flightCode": "…", "flightNo": "…",
+        "airlineName": "…",
+        "depAirportName": "…", "depTerminal": "…", "depTime": "…",
+        "arrAirportName": "…", "arrTerminal": "…", "arrTime": "…",
+        "duration": "…", "stop": "…", "planeType": "…",
+        "price": 330
+      }
+    ]
+  }
+}
+```
+
+归一化时的**字段名多重回退**（重要）：
+
+| 归一化字段 | 候选原始字段 |
+|---|---|
+| 航班号 | `flightCode` / `flightNo` / `flightNumber` |
+| 航司 | `airlineName` / `airline` |
+| 出发机场 | `depAirportName` / `depAirport` |
+| 出发航站楼 | `depTerminal` / `depTerm` |
+| 到达机场 | `arrAirportName` / `arrAirport` |
+| 到达航站楼 | `arrTerminal` / `arrTerm` |
+| 航程时长 | `duration` / `flyTime` |
+| 经停 | `stop` / `stops` |
+| 机型 | `planeType` / `aircraft` |
+| 价格 | `price`（int，失败置空） |
+
+**价格语义**：币种 **CNY**，含税。
+
+### 响应码语义（**服务端用 code 掩盖真实原因**，务必区分）
+
+| 码 | 含义 | 触发条件 |
+|---|---|---|
+| `0` + `ret=true` | 成功 | 签名正确 **且** 登录态有效 |
+| `8` | **需登录** | 签名正确，登录态缺失/失效（前端 `redirectToLogin()`） |
+| `7` | 触发滑块 | 风控判定需要人机验证 |
+| `-1` / `bstatus.code=1999` | 「没有查询到符合条件的航班」 | **实为签名校验失败**（掩盖真实原因） |
+| `bstatus.code=10004` | 通用验证码校验 | |
+| `bstatus.code=-50` | 「小骆驼累了」 | `gw.flight.qunar.com` 网关参数校验失败 |
+| 返回登录页 HTML | 登录态失效 | 响应不是 JSON，`<html`/`<!doctype` 开头 |
+
+### 认证 / 签名 / 风控
+
+| 项 | 结论 |
+|---|---|
+| 需要登录 | **是**。手机号 + 短信验证码 + **滑块验证**，滑块**必须人工拖动**，无免滑方案 |
+| 需要签名 | **是**（Bella） |
+| 需要浏览器挑战 | 登录环节有滑块；**滑块通过后签名不再失效**（签名由浏览器算） |
+| 限流与冷却 | **未验证**（是否存在账号级 QPS 限流未测）。建议分钟级 |
+
+### 验证状态
+
+**部分验证** —— 分环节实测结论：
+
+| 环节 | 结果 |
+|---|---|
+| `window.Bella` 签名 oracle | ✅ 可用 |
+| `pre` + 随机 token 头采集 | ✅ 可用 |
+| cookie 采集 | ✅ 可用 |
+| 纯 HTTP 重放 | ✅ **返回 `code=8`**（= 签名校验已通过，仅缺登录态） |
+| 人工完成登录后拿到 `code=0` 与完整 `flights` | ❌ **从未完成**（滑块+短信未走通） |
+
+即：**签名已攻克，卡在登录态**。历史上曾有一次 `code=0` 记录（cookie 含 `JSESSIONID`），但不可复现。
+
+### Python 参考实现
+
+| 内容 | 位置 |
+|---|---|
+| URL / 列表页 / 登录页常量 | `reference/python/qunar_flight/qunar_session.py:31`（`INNER_LIST_URL`）、`:32`（`LIST_PAGE`）、`:36`（`LOGIN_PAGE`） |
+| 浏览器生命周期（Playwright persistent context） | `reference/python/qunar_flight/qunar_session.py:141`（`_ensure_browser`） |
+| 人工登录引导 | `reference/python/qunar_flight/qunar_session.py:201`（`ensure_login`） |
+| 登录态权威判据（`code=0`） | `reference/python/qunar_flight/qunar_session.py:273`（`has_valid_session`） |
+| 列表查询主流程 | `reference/python/qunar_flight/qunar_session.py:288`（`search_flights`） |
+| Bella 签名（浏览器内计算） | `reference/python/qunar_flight/qunar_session.py:328`（`_build_body`） |
+| 真实请求头采集 | `reference/python/qunar_flight/qunar_session.py:365`（`_collect_headers`） |
+| cookie 采集 | `reference/python/qunar_flight/qunar_session.py:391`（`_collect_cookies`） |
+| 发送请求 | `reference/python/qunar_flight/qunar_session.py:397`（`_post`） |
+| 响应归一化 | `reference/python/qunar_flight/qunar_session.py:424`（`normalize_qunar_flights`） |
+| 详细结论文档 | `docs/qunar-login-session.md`、`docs/qunar-flight-feasibility.md` |
+
+### Go 端口建议
+
+**需 sidecar（浏览器），Go 侧只做编排。**
+
+理由三条：
+1. **签名不可复现**：`enhanceBase`/`nonSecure`/`buildBParam` 是自研加密，纯 Go 复现成本远高于收益；
+2. **登录不可自动化**：滑块必须人工拖动 + 短信验证码，任何纯服务端方案都绕不过；
+3. **登录态是状态机**：需要持久化 profile、过期检测、人工重新登录的完整流程。
+
+**sidecar 形态**：复用 Playwright（Node）起一个本地 HTTP 服务，
+暴露「计算签名 / 取 cookie / 发起列表请求」三个能力，Go 侧通过本地 HTTP 调用。
+Python 参考实现（`qunar_session.py`）已经把这套流程跑通，**可直接作为 sidecar 的行为规格**，
+移植成 Node 或保持 Python sidecar 均可（Go 侧只认 HTTP 契约）。
+
+**凭证基线（硬约束）**：sidecar **不得把明文 cookie 写进仓库任何目录**；
+登录态由浏览器 profile 自身承担，路径走 `QUNAR_PROFILE_DIR` 环境变量
+（默认 `~/.qunar-flight/profile`）。Go 侧只持有 profile 目录路径，不持有 cookie 值。
+
+---
+
+## 6. `fliggy-intl-poller` — 飞猪国际航班明细（**已验证被拦**）
+
+> 这条不是「可用接口」，但必须写进契约：**否则 Go 侧会误以为国际明细可以直连。**
+
+### 请求（页面自身发出的形态）
+
+```
+GET https://sijipiao.fliggy.com/ie/flight_search_result_poller.do
+    ?_ksTS=<ms>_<4位随机>&callback=jsonp<序号>
+    &supportMultiTrip=true&searchBy=1281
+    &childPassengerNum=0&infantPassengerNum=0
+    &searchJourney=[{"depCityCode":"BJS","arrCityCode":"BKK","depCityName":"北京",
+                     "arrCityName":"曼谷","depDate":"2026-12-20","selectedFlights":[]}]
+    &tripType=0&searchCabinType=0&agentId=-1&controller=1
+    &searchMode=0&b2g=0&formNo=-1&cardId=&needMemberPrice=true
+```
+
+分页追加 `count` / `iesToken` / `queryRecordId`。
+
+### 拦截形态
+
+被拦时返回：
+
+```json
+{
+  "ret": ["FAIL_SYS_USER_VALIDATE", "RGV587_ERROR::SM::哎哟喂,被挤爆啦,请稍后重试"],
+  "data": {"url": "https://sijipiao.fliggy.com/ie/flight_search_result_poller.do/_____tmd_____/punish?x5secdata=…"}
+}
+```
+
+并把浏览器重定向到阿里 **x5** 人机验证（`_____tmd_____/punish` → `newslidecaptcha` → `report`）。
+
+### 认证 / 签名 / 风控
+
+| 项 | 结论 |
+|---|---|
+| 需要登录 | 否（但错误码 `FAIL_SYS_USER_VALIDATE` 里的 `USER` 指向登录态，**带登录态能否绕过未验证**） |
+| 需要签名 | 否 |
+| 需要浏览器挑战 | **是**（阿里 x5 滑块） |
+| 限流与冷却 | 连续请求会触发 x5 风控，需要长冷却 |
+
+### 验证状态
+
+**已验证被拦**（重放路线）—— 已实测的 8 种绕过方式**全部失败**：
+
+| 尝试 | 结果 |
+|---|---|
+| 裸调（仅 UA + Referer） | ❌ 风控 |
+| 4 种 header 组合（无 Referer / JSONP callback / X-Requested-With / 完整 Referer） | ❌ 风控 |
+| 完整参数模板（从 JS 包提取，含 tripType/searchMode/b2g/formNo/cardId/controller） | ❌ 风控 |
+| 无头浏览器 | ❌ 风控 |
+| 有头浏览器 + 去除 `webdriver` 标记 | ❌ 风控 |
+| 持久化 profile（复用 cookie，含 `x5sectag`） | ❌ 风控 |
+| 页面上下文内 `fetch`（同源、完整 cookie） | ❌ 风控 |
+| 页面上下文内 `XHR` | ❌ 风控 |
+
+**⚠️ 重要修正（2026-12-05 归档复核时发现，与早期结论有出入）**：
+
+抓包记录显示，**由页面自身 JS 发出的 poller 请求曾成功返回真实数据**
+（2026-12-05 08:30 会话：6 条 HTTP 200，响应体 220~255KB，含真实航班明细；
+回调名形如 `jsonp742`/`jsonp1939`/`jsonp756`，是页面自己的 JSONP 计数器）。
+而**所有手工构造的请求**（Python urllib 带 cookie / `page.evaluate(fetch)` /
+`page.evaluate(XHR)` / `ctx.request`）都被重定向进 x5 惩罚链
+（2026-12-04 22:13 会话：91 条 poller 相关请求里 **80 条是 `_____tmd_____` 惩罚/上报链**）。
+
+因此准确表述是：
+
+> **「重放/合成 poller 请求」这条路走不通（连首个请求都被拦）；
+> 「让真实页面自己发起 poller 请求、再从页面侧取响应」这条路曾成功。**
+
+### Python 参考实现
+
+本条**没有可用的 Python 参考实现**（只有 Node/Playwright 实验脚本）。
+证据与脚本在：
+
+| 内容 | 位置 |
+|---|---|
+| 完整实验结论 | `docs/fliggy-x5-experiment.md` |
+| 页面内发请求（曾成功） | `scripts/x5/fliggy_intl_session.js` |
+| 批量重放（失败） | `scripts/x5/batch_intl.js`、`scripts/x5/batch2.js` |
+| 纯 HTTP 重放（失败） | `scripts/x5/poller_try.py`、`scripts/x5/test_poller_login.py` |
+| 抓包证据 | `scripts/x5/poller_reqs.jsonl`、`scripts/x5/poller_resps.jsonl`、`scripts/x5/poller.jsonl` |
+
+### Go 端口建议
+
+**需 sidecar（浏览器），且仅在「页面驱动」形态下有意义。**
+
+理由：
+1. x5 是浏览器指纹 + 交互 + 服务端会话三者耦合的风控，**Go 侧没有等价能力**；
+2. 已验证可行的形态是「驱动真实页面 + 监听页面自己发出的 XHR 响应」，
+   这本质上是浏览器自动化，不是 HTTP 客户端；
+3. **即使走 sidecar，这条渠道的稳定性也不够**：x5 冷却窗口长、连续请求即触发风控，
+   收益远低于成本。
+
+**Phase 2 的现实取舍建议**：
+- **国际线以 `fliggy-intl-calendar` 为主**（可直连、强限流但稳定），
+  低价日历给出「未来 7 天每日到手价」，足够支撑「换个日期/换个中转站更便宜」的行程建议；
+- `fliggy-intl-poller` **列为暂不支持**（在 channel-facts.yaml 里标 `go_support: unsupported`），
+  需要国际**航班明细**时，退回用国内/国际低价日历 + 人工核对。
+
+---
+
+## 7. 跨渠道的共性与坑（Go 端口必读）
+
+### 7.1 价格口径不统一
+
+| 渠道 | 价格字段 | 是否含税 | 是否有税费字段 | 粒度 |
+|---|---|---|---|---|
+| `qunar-lowest` | `data.asyncResultMap[fc].price`（string） | **是** | 否 | 单个最低价 |
+| `fliggy-domestic` | `cabin.price` / `ticketPrice` / `buildPrice`（int/string） | 是（未单独验证） | 否 | 每航班每舱位 |
+| `fliggy-intl-calendar` | `result[].price`（float） | **否** | **是**（`tax`） | 每日最低价 |
+| `qunar-list-session` | `data.flights[].price`（int） | 是 | 否 | 每航班 |
+
+→ **聚合排序前必须统一成「到手价 = 票面价 + 税费」**。
+只有 `fliggy-intl-calendar` 需要自己加 `tax`；其余渠道的 `price` 直接当作到手价用。
+
+### 7.2 城市码三套体系，别混
+
+| 体系 | 示例 | 解析接口 |
+|---|---|---|
+| 去哪儿（= IATA 机场码为主） | 北京 `PEK`、大兴 `PKX` | `/touch/api/suggest` |
+| 飞猪（自有城市码） | 西安 `SIA`、东京 `TYO`、首尔 `SEL` | `city_search.do` |
+| IATA（国际城市级码） | 西安 `XIY`、首尔 `ICN` | — |
+
+→ 建议 Go 侧引入一个**渠道无关的城市/机场模型**（`City{Name, Code, ChannelCode, Airports[]}`），
+在适配层完成码制转换，**不要让上层的行程规划逻辑直接接触各家的码**。
+
+### 7.3 「无数据」不是「接口失败」
+
+三个渠道都存在「请求成功但该航线/日期无价」的情况：
+`qunar-lowest` 的 `asyncResultMap` 缺 key、`fliggy-domestic` 的 `flight` 为空、
+`fliggy-intl-calendar` 的 `result` 为 null。Go 侧的错误模型必须区分：
+
+```go
+type Outcome int
+const (
+    OutcomeOK Outcome = iota   // 成功且有数据
+    OutcomeNoData              // 请求成功，但没有这条数据（不是错误）
+    OutcomeBlocked             // 被风控/限流/登录墙挡住（可重试或需人工）
+    OutcomeError               // 网络/解析错误
+)
+```
+
+### 7.4 限流策略汇总
+
+| 渠道 | 限流 | Go 侧策略 |
+|---|---|---|
+| `qunar-airport-suggest` | 未实测到 | 分钟级 + 城市码缓存 |
+| `qunar-lowest` | 建议分钟级 | 客户端最小间隔 0.3s + 分钟级 |
+| `fliggy-domestic` | 未观察到限流 | 可较高频，仍建议分钟级 |
+| `fliggy-intl-calendar` | **令牌桶 ≈ 5 分钟 1 次** | **全局串行队列 + 300s 冷却**，连续两次失败判无数据 |
+| `qunar-list-session` | 未验证 | 分钟级 |
+| `fliggy-intl-poller` | x5 风控，长冷却 | 暂不支持 |
+
+### 7.5 已被排除的接口（不要浪费 Phase 2 时间）
+
+| 接口 | 排除原因 |
+|---|---|
+| `GET https://gw.flight.qunar.com/api/f/priceCalendar?dep=&arr=&days=&priceType=1` | 接口通、`code=0`，返回 365 天日历，但 **`price`/`directPrice` 字段全部为空字符串**（只给日期骨架）→ 不可用于低价扫描 |
+| `GET https://gw.flight.qunar.com/api/lowestPrice`、`/api/f/flightList`、`/api/f/lowPrice`、`/api/f/searchFlight`、`/api/lowPriceList`、`/api/touzi/lowPrice` | 全部 `-50`（网关级签名） |
+| `https://sjipiao.fliggy.com/searchow/search.htm` 传国际城市码 | 参数校验通过，但**数据源只覆盖国内航线**，国际一律返回「没有查询到满足您筛选条件的航班」；已试 10+ 种参数组合（searchSource/bizType/isInternational/market）均无法切换到国际数据源 |
+| `https://sijipiao.fliggy.com/ie/available_flight.htm`（会员低价日历） | 返回 `{"status":-1,"errorMsg":"userId error!"}` → 需登录 |
+| `https://flight.qunar.com/touch/api/flightlist`、`/site/oneway_list.htm`、`https://m.qunar.com` | SPA 兜底页 / 空壳页，无数据 |
+
+### 7.6 其他国际侧辅助接口（已验证可用，Phase 3 行程建议可能用得上）
+
+| 接口 | 方法 / URL | 用途 | 验证状态 |
+|---|---|---|---|
+| 周边城市特价推荐 | `GET https://r.fliggy.com/recommend/inter/nearby?depCity=&arrCity=&depDate=&arrDate=&tripType=` | 「北京飞曼谷，还有哪些更便宜的目的地」 | 已验证可用 |
+| 时区 | `GET https://sijipiao.fliggy.com/ie/timeZoneQuery.do?cityCode=` | 返回 `{"result":"2026-12-04"}` | 已验证可用 |
+| 出行提示（签证等） | `GET https://sijipiao.fliggy.com/sop/alert/listing?bizType=2&clientSource=0&pageSource=1&transferType=0&depCityCode=&arrCityCode=&depTime=` | 签证等提示文案 | 已验证可用 |
+
+---
+
+## 8. 与 Python 参考实现的差异清单（Phase 2 移植时注意）
+
+1. **Python 参考实现用 `mcp.server.mcpserver.MCPServer`**（一个较新的 MCP SDK 写法），
+   Go 侧需按目标 MCP Go SDK 的 API 重新实现工具注册，**接口契约以本文件为准，不以 Python 代码为准**。
+2. **Python 的 `QunarClient` / `FliggyClient` 都是「单渠道单请求」**，
+   没有跨渠道聚合、没有排序。Phase 2 的「多渠道查询 + 低价优先排序」是**新增能力**，本文件只给各渠道的事实，不给聚合算法。
+3. **Python 的 `server.py` 每次调用都重新解析城市码**（无缓存）——Go 侧应加缓存，否则一次行程建议会打很多次 `city_search.do` / `suggest`。
+4. **Python 的 `qunar_session.py` 是唯一碰凭证的模块**，且已遵守「不写明文 cookie 文件」的基线；
+   Go 侧移植时**必须保持这条基线**。
+5. **Python README 里的绝对路径已失效**：
+   `/Users/liyang129/code/resource-share/qunar-flight/.venv/bin/python` 与
+   `../fliggy-flight/scripts/fliggy_fetch.py` 在新仓库里都不存在。
+   详见 `HANDOVER.md` 的「已知坑清单」。

@@ -1,0 +1,680 @@
+# 渠道接口事实清单 —— 机器可读版（Go 端口契约）
+#
+# 与 channel-facts.md 使用同一套字段；Go 侧可直接用本文件生成适配器骨架或作为测试夹具依据。
+# 事实来源：resource-share @ feat/qunar-flight-mcp，提交 a7a642e + aa4f37a（2026-12-04/05 实测）
+# 迁移时间：2026-12-05
+#
+# 验证状态枚举：
+#   verified_working —— 已验证可用
+#   verified_blocked —— 已验证被拦
+#   partially_verified —— 链路一环通过、端到端未打通
+#   unverified —— 缺实测证据
+#
+# Go 端口方案枚举：
+#   direct_http —— Go 直接发起 HTTP
+#   sidecar —— Go 只做编排，浏览器能力走本地 sidecar
+#   unsupported —— 暂不支持
+
+meta:
+  version: 1
+  migrated_at: "2026-12-05"
+  source_repo: resource-share
+  source_branch: feat/qunar-flight-mcp
+  source_commits:
+    - a7a642e
+    - aa4f37a
+  reference_impl_root: reference/python
+  notes: >
+    本文件不包含任何真实凭证。迁移时已把实时会话取值（JSESSIONID / piccolo / shirley / __m__）
+    替换为 <REDACTED> 或格式占位，接口结构、参数名、字段名、类型全部保留。
+
+common:
+  user_agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+  currency: CNY
+  outcome_model:
+    # Go 侧建议的错误/结果模型：区分「无数据」与「失败」
+    - ok          # 成功且有数据
+    - no_data     # 请求成功，但该航线/日期无数据（不是错误）
+    - blocked     # 被风控/限流/登录墙挡住（可重试或需人工）
+    - error       # 网络/解析错误
+
+channels:
+
+  - name: qunar-airport-suggest
+    title: 去哪儿城市/机场码解析
+    capability: 城市名 → 机场码枚举
+    method: GET
+    url: https://m.flight.qunar.com/touch/api/suggest
+    query:
+      required:
+        queryWord:
+          type: string
+          desc: 城市名（中文）或 IATA 三字码；空值直接报错
+      optional: {}
+    body: null
+    headers:
+      User-Agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+      Accept: "application/json, text/javascript, */*; q=0.01"
+      Accept-Language: "zh-CN,zh;q=0.9"
+      Referer: "https://m.flight.qunar.com/"
+    response:
+      wrapper: [json, jsonp]      # 可能返回纯 JSON，也可能返回 JSONP，两种都要兼容
+      root: data.suggestData.places[]
+      fields:
+        - {path: "code", type: string, desc: "三字码"}
+        - {path: "type", type: int, desc: "1=城市聚合码，7=单个机场，其他=other"}
+        - {path: "typeName", type: string}
+        - {path: "cityName", type: string, desc: "type=1/2 用"}
+        - {path: "airportName", type: string, desc: "type=7 用"}
+        - {path: "suggestSearch.searchParam", type: string}
+        - {path: "suggestSearch.isInter", type: bool, desc: "是否国际城市"}
+        - {path: "suggestSearch.displayName", type: string}
+        - {path: "suggestSearch.airportCode", type: string, desc: "仅 type=7 有"}
+      price_field: null
+      currency: null
+      tax_included: null
+      airline_fields: null
+      flight_fields: null
+      time_fields: null
+    auth:
+      login_required: false
+      signature_required: false
+      browser_challenge_required: false
+    rate_limit:
+      observed: 未观察到服务端限流
+      client_min_interval_seconds: 0.3
+      recommended: 分钟级
+    validation_status: verified_working
+    validation_note: 城市枚举结果与真实列表页 DOM 对比一致（PEK/PKX、SHA/PVG、CTU/TFU、SZX 等）
+    reference_implementation:
+      - {file: reference/python/qunar_flight/qunar_client.py, line: 25, what: "URL 常量 SUGGEST_URL"}
+      - {file: reference/python/qunar_flight/qunar_client.py, line: 170, what: "_build_headers"}
+      - {file: reference/python/qunar_flight/qunar_client.py, line: 213, what: "_get_json（JSON/JSONP 解析）"}
+      - {file: reference/python/qunar_flight/qunar_client.py, line: 239, what: "resolve（解析主逻辑）"}
+      - {file: reference/python/qunar_flight/qunar_client.py, line: 286, what: "resolve_primary"}
+      - {file: reference/python/scripts/qunar_fetch.py, line: 65, what: "CLI resolve_airport"}
+      - {file: reference/python/tests/fixtures/qunar.json, line: null, what: "夹具 suggest_beijing / suggest_shanghai"}
+    go_port:
+      recommendation: direct_http
+      reason: 纯 GET、无签名、纯 JSON/JSONP，无浏览器依赖
+      implementation_notes:
+        - 同时兼容 JSON 与 JSONP 两种包裹
+        - type 映射为 city / airport / other
+        - 缓存城市→机场码映射（城市码基本不变），避免每次查询打两遍接口
+        - 非机场条目（WJB 水上、FYG 码头、ZYK 邮轮）保留但不用于查价
+
+  - name: qunar-lowest
+    title: 去哪儿聚合最低价
+    capability: 航线+日期 → 跨渠道最低价
+    method: POST
+    url: https://m.flight.qunar.com/lowFlightInterface/api/getAsyncPrice
+    query: {}
+    body:
+      required: true
+      content_type: application/json
+      schema:
+        b:
+          timeout: {type: int, value: 10000, fixed: true}
+          simpleData: {type: string, value: "yes", fixed: true}
+          t: {type: string, value: "f_urInfo_superLow_async", fixed: true, desc: "接口路由标识"}
+          flightInfo:
+            type: array
+            desc: 批量 flightCode 列表
+            item:
+              flightCode: {type: string, desc: "<出发机场IATA>_<到达机场IATA>_<YYYY-MM-DD>"}
+              price: {type: int, value: 0, desc: "占位值，传 0 即可"}
+              jumpUrl: {type: string, value: "x", desc: "占位值，传任意短串即可"}
+        c: {type: object, value: {}, fixed: true}
+    body_notes:
+      flight_code_format: "<出发机场IATA>_<到达机场IATA>_<YYYY-MM-DD>"
+      flight_code_rules:
+        - 必须是机场三字码，不能是城市聚合码
+        - 传 BJS 或城市义的 SHA 全部 MISS
+      batch_limit: 25        # 参考实现 BATCH_LIMIT=25；文档口径约 30 条，按 25 保守切分
+      batch_limit_observed: 30
+      over_limit_behavior: 超限部分被服务端静默丢弃（不报错、不返回，表现为该条无价）
+    headers:
+      User-Agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+      Accept: "application/json, text/javascript, */*; q=0.01"
+      Accept-Language: "zh-CN,zh;q=0.9"
+      Referer: "https://m.flight.qunar.com/"
+      Content-Type: "application/json"
+    headers_note: >
+      参考实现用 Referer=https://m.flight.qunar.com/；
+      早期可行性文档写的是 https://m.flight.qunar.com/h5/flight/。以参考实现为准（它是实际跑通的代码），
+      文档里的那个没有独立验证过。
+    response:
+      wrapper: json
+      root: data.asyncResultMap
+      fields:
+        - {path: "data.asyncResultMap", type: "map<string,object>", desc: "key = 请求的 flightCode"}
+        - {path: "data.asyncResultMap.*.flightCode", type: string}
+        - {path: "data.asyncResultMap.*.price", type: string, desc: "十进制整数字符串，需转 int"}
+      price_field: data.asyncResultMap.<flightCode>.price
+      price_type: string
+      currency: CNY
+      tax_included: true
+      airline_fields: null
+      flight_fields: null
+      time_fields: null
+      granularity: 当日该机场组合的最低价
+      missing_key_meaning: 该条无价（低价库没有这条航线），不是接口失败
+      caveats:
+        - 价格是当前报价，不保证可出票
+        - 实测同一航线几分钟内可 310↔420 波动
+        - 是跨渠道聚合价，可能低于任何单一渠道（实测北京→杭州 2026-12-21：去哪儿 310 < 飞猪 330）
+    auth:
+      login_required: false
+      signature_required: false
+      browser_challenge_required: false
+    rate_limit:
+      observed: 连查 3 次结果稳定（价格小幅实时波动）
+      client_min_interval_seconds: 0.3
+      recommended: 分钟级
+    validation_status: verified_working
+    validation_note: 与真实列表页 DOM 对比：广州→西安 329/329 一致；北京→上海 328 vs 330（实时波动）
+    coverage_gaps:
+      - {city: 北京, has_price: PEK, no_price: PKX}
+      - {city: 上海, has_price: SHA, no_price: PVG}
+      - {city: 成都, has_price: CTU, no_price: TFU}
+      - {city: "广州↔深圳", has_price: null, no_price: "双向皆 MISS（城际短途不在低价库）"}
+    reference_implementation:
+      - {file: reference/python/qunar_flight/qunar_client.py, line: 26, what: "URL 常量 PRICE_URL"}
+      - {file: reference/python/qunar_flight/qunar_client.py, line: 225, what: "_post_json"}
+      - {file: reference/python/qunar_flight/qunar_client.py, line: 298, what: "query_prices"}
+      - {file: reference/python/qunar_flight/qunar_client.py, line: 332, what: "query_prices_all_airports"}
+      - {file: reference/python/qunar_flight/qunar_client.py, line: 388, what: "_query_flight_codes（批量切分与 body 构造）"}
+      - {file: reference/python/scripts/qunar_fetch.py, line: 97, what: "CLI fetch_prices"}
+      - {file: reference/python/tests/fixtures/qunar.json, line: null, what: "夹具 price_two / price_empty"}
+    go_port:
+      recommendation: direct_http
+      reason: 纯 POST + JSON，无签名、无浏览器依赖
+      implementation_notes:
+        - price 是字符串必须转 int（strconv.Atoi 失败按无价处理，不要 panic）
+        - 批量按 25 切分
+        - 区分「无价」与「HTTP/解析错误」两种失败
+        - all_airports 语义会让请求数平方级放大，要设上限并复用机场枚举缓存
+
+  - name: fliggy-domestic
+    title: 飞猪国内完整航班列表
+    capability: 航线+日期 → 完整航班明细
+    method: GET
+    url: https://sjipiao.fliggy.com/searchow/search.htm
+    sub_endpoints:
+      - name: city-search
+        method: GET
+        url: https://sjipiao.alitrip.com/city_search.do
+        query:
+          required:
+            lines: {value: "10"}
+            _input_charset: {value: "utf-8"}
+            needProvince: {value: "true"}
+            q: {type: string, desc: "城市名；中文名必须走本接口"}
+            callback: {value: "cb", desc: "JSONP 包裹"}
+        headers:
+          User-Agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+          Accept: "application/json, text/javascript, */*; q=0.01"
+          Referer: "https://sjipiao.fliggy.com/"
+        response:
+          wrapper: jsonp
+          root: result[]
+          fields:
+            - {path: "result[].cityCode", type: string, desc: "飞猪城市码，不是 IATA"}
+            - {path: "result[].cityName", type: string}
+            - {path: "result[].py", type: string}
+            - {path: "result[].hasAirport", type: bool}
+            - {path: "result[].isProvince", type: bool}
+          price_field: null
+          currency: null
+          tax_included: null
+        notes:
+          - 西安 = SIA（IATA 是 XIY）；首尔用城市级码 SEL；东京 TYO
+          - 直接传 IATA 码会返回「入参校验失败：出发城市三字码或到达城市三字码查不到城市信息」
+          - 国际线与国内线共用这一套 city_search.do
+    query:
+      required:
+        tbpm: {value: "3", desc: "首次请求会 302 到带 tbpm=3 的同一 URL，带上它可直达"}
+        tripType: {value: "0", desc: "0=单程，1=往返"}
+        depCity: {type: string, desc: "飞猪城市码"}
+        depCityName: {type: string, desc: "中文城市名，不传或传错会城市校验失败"}
+        arrCity: {type: string, desc: "飞猪城市码"}
+        arrCityName: {type: string, desc: "中文城市名"}
+        depDate: {type: string, format: "YYYY-MM-DD"}
+        searchSource: {value: "99"}
+        needMemberPrice: {value: "true"}
+        _input_charset: {value: "utf-8"}
+    body: null
+    headers:
+      User-Agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+      Accept: "application/json, text/javascript, */*; q=0.01"
+      Referer: "https://sjipiao.fliggy.com/homeow/trip_flight_search.htm?tripType=0&depCity=BJS&arrCity=HGH&depDate=2026-12-05"
+    headers_note: Referer 必须是带 tripType/depCity/arrCity/depDate 的结果页 URL（动态拼装），不能用固定的站点根
+    response:
+      wrapper: json
+      root: data.flight[]
+      maps:
+        - {path: "data.aircodeNameMap", type: "map<string,string>", desc: "航司码 → 航司名"}
+        - {path: "data.airportMap", type: "map<string,string>", desc: "机场码 → 机场名"}
+      fields:
+        - {path: "data.flight[].flightNo", type: string, desc: "航班号"}
+        - {path: "data.flight[].airlineCode", type: string, desc: "航司码，取名走 aircodeNameMap"}
+        - {path: "data.flight[].depAirport", type: string}
+        - {path: "data.flight[].depTerm", type: string, desc: "出发航站楼，可能为 -- 或空串"}
+        - {path: "data.flight[].depTime", type: string, format: "YYYY-MM-DD HH:MM:SS"}
+        - {path: "data.flight[].arrAirport", type: string}
+        - {path: "data.flight[].arrTerm", type: string}
+        - {path: "data.flight[].arrTime", type: string, format: "YYYY-MM-DD HH:MM:SS"}
+        - {path: "data.flight[].stop", type: string, desc: "\"0\" = 直飞"}
+        - {path: "data.flight[].flightType", type: string, desc: "机型"}
+        - {path: "data.flight[].cabin.specialType", type: string, desc: "舱位，如 经济舱"}
+        - {path: "data.flight[].cabin.cabin", type: string}
+        - {path: "data.flight[].cabin.cabinClass", type: int}
+        - {path: "data.flight[].cabin.discount", type: string, desc: "形如 8.5"}
+        - {path: "data.flight[].cabin.hasMemberPrice", type: bool}
+        - {path: "data.flight[].cabin.agentId", type: int}
+        - {path: "data.flight[].cabin.otaItemId", type: string}
+      price_field: data.flight[].cabin.price
+      price_type: int           # 部分航班返回 string，需统一转 int
+      price_fallback_order: [price, ticketPrice, buildPrice]
+      currency: CNY
+      tax_included: true
+      tax_included_verified: false   # 接口没有单独税费字段；展示口径为含税总价，未单独验证
+      airline_fields: ["data.aircodeNameMap", "data.flight[].airlineCode"]
+      flight_fields: ["data.flight[].flightNo", "data.flight[].flightType"]
+      time_fields: ["data.flight[].depTime", "data.flight[].arrTime"]
+    auth:
+      login_required: false
+      signature_required: false
+      browser_challenge_required: false
+    rate_limit:
+      observed: >
+        未观察到限流或封禁。连续 5 次同一航线结果完全一致（49 个航班，最低价 250）；
+        连续 12 次请求（间隔 0.5s）全部成功。
+      recommended: 分钟级（实测可更高频，但仍防策略变更）
+    validation_status: verified_working
+    validation_note: 多航线（北京→杭州、上海→广州、成都→昆明、深圳→西安）与多日期（2026-12-05/10/20/25）均验证通过
+    reference_implementation:
+      - {file: reference/python/qunar_flight/fliggy_client.py, line: 24, what: "URL 常量 SEARCH_URL"}
+      - {file: reference/python/qunar_flight/fliggy_client.py, line: 25, what: "URL 常量 CITY_SEARCH_URL"}
+      - {file: reference/python/qunar_flight/fliggy_client.py, line: 118, what: "_get_json"}
+      - {file: reference/python/qunar_flight/fliggy_client.py, line: 165, what: "resolve_city"}
+      - {file: reference/python/qunar_flight/fliggy_client.py, line: 207, what: "_city_search"}
+      - {file: reference/python/qunar_flight/fliggy_client.py, line: 223, what: "search_flights"}
+      - {file: reference/python/qunar_flight/fliggy_client.py, line: 259, what: "normalize_flights"}
+      - {file: reference/python/scripts/fliggy_fetch.py, line: 100, what: "CLI build_params"}
+      - {file: reference/python/scripts/fliggy_fetch.py, line: 116, what: "CLI fetch"}
+      - {file: reference/python/scripts/fliggy_fetch.py, line: 135, what: "CLI normalize"}
+      - {file: reference/python/tests/fixtures/fliggy.json, line: null, what: "夹具 city_search_xian / search_two_flights"}
+    go_port:
+      recommendation: direct_http
+      reason: 两个纯 GET、无签名、无浏览器依赖
+      implementation_notes:
+        - city_search 返回 JSONP，必须剥 cb(...) 包裹
+        - depCityName / arrCityName 必须传中文名（内部维护「飞猪城市码 ↔ 中文名」映射，或每次查询前先查 city_search）
+        - 价格是三级回退（price → ticketPrice → buildPrice）且可能是 string，写统一 toInt 辅助
+        - 参照实现用 min_interval=0.3s 的客户端限速
+
+  - name: fliggy-intl-calendar
+    title: 飞猪国际低价日历
+    capability: 未来 7 天每日最低价（国际）
+    method: GET
+    url: https://r.fliggy.com/cheapestCalendar/pc
+    query:
+      required:
+        bizType: {value: "1", desc: "国际固定 1；用 0（国内）会返回 success=false"}
+        depCityCode: {type: string, desc: "飞猪城市码，与国内同一套 city_search.do"}
+        arrCityCode: {type: string}
+        leaveDate: {type: string, format: "YYYY-MM-DD"}
+        calendarType: {value: "0", desc: "0=按日价；1=网格价（往返）"}
+        tripType: {value: "0", desc: "0=单程，1=往返"}
+      optional:
+        backDate: {type: string, format: "YYYY-MM-DD", desc: "往返时必填"}
+        searchBy: {value: "", desc: "留空即可"}
+    body: null
+    headers:
+      User-Agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+      Accept: "application/json, text/javascript, */*; q=0.01"
+      Referer: "https://sijipiao.fliggy.com/"
+    response:
+      wrapper: json
+      root: result[]
+      fields:
+        - {path: "success", type: bool, desc: "false = 失败（多数情况是限流，不是数据问题）"}
+        - {path: "result", type: "array|null", desc: "未来 7 天每日最低价；null 表示失败或该日期段无数据"}
+        - {path: "result[].leaveDate", type: string, format: "YYYY-MM-DD"}
+        - {path: "result[].backDate", type: "string|null"}
+        - {path: "result[].price", type: float, desc: "票面价（不含税）"}
+        - {path: "result[].tax", type: "float|null", desc: "税费，可能为 null → 按 0 处理"}
+        - {path: "result[].discount", type: float}
+        - {path: "result[].url", type: string, desc: "下单页 URL；只做展示，不要用于下单"}
+      price_field: result[].price
+      price_type: float
+      total_price_rule: 总价 = price + tax
+      currency: CNY
+      tax_included: false
+      airline_fields: null
+      flight_fields: null
+      time_fields: null
+      granularity: 每日最低价（非航班明细）
+      days_returned: 7
+    auth:
+      login_required: false
+      signature_required: false
+      browser_challenge_required: false
+    rate_limit:
+      observed: >
+        强限流：服务端是令牌桶，静默约 5 分钟后首次请求成功，紧接着的第二次立即失败
+        （success=false / result=null）；每次成功会重置冷却窗口；实测窗口 4~5.5 分钟。
+      cooldown_seconds: 300
+      cooldown_window_observed: [240, 330]
+      recommended: 每约 5 分钟只能查 1 条航线，必须串行，失败后退避到 5 分钟再试
+    empty_result_discrimination:
+      causes:
+        - {cause: 令牌桶耗尽（限流）, action: 等待后重试即可}
+        - {cause: 该航线该日期段确实无预置价格, action: 重试无用}
+      practical_rule: 单次失败先等 5 分钟重试；连续两次失败则判定为无数据
+    validation_status: verified_working
+    validation_note: 实测 2026-12-15 北京→东京返回 7 天数据，最低 894、最高 1314（票面价 344/431/520 + 税费 550/550/794）
+    reference_implementation:
+      - {file: reference/python/scripts/fliggy_intl_calendar.py, line: 29, what: "CALENDAR_URL"}
+      - {file: reference/python/scripts/fliggy_intl_calendar.py, line: 34, what: "header 构造"}
+      - {file: reference/python/scripts/fliggy_intl_calendar.py, line: 41, what: "COOLDOWN_SECONDS=300"}
+      - {file: reference/python/scripts/fliggy_intl_calendar.py, line: 60, what: "resolve_city"}
+      - {file: reference/python/scripts/fliggy_intl_calendar.py, line: 81, what: "fetch_calendar"}
+      - {file: reference/python/scripts/fliggy_intl_calendar.py, line: 105, what: "fetch_calendar_with_retry"}
+      - {file: reference/python/scripts/fliggy_intl_calendar.py, line: 128, what: "normalize（含税费合计）"}
+      - {file: scripts/x5/intl_run.log, line: null, what: "真实运行输出"}
+    go_port:
+      recommendation: direct_http
+      reason: 接口本身无签名无浏览器挑战，纯 GET 即可
+      implementation_notes:
+        - 一个渠道一个全局冷却门，不能并发，不能每个 goroutine 各自退避
+        - 冷却时长按 300s 起步（实测 4~5.5 分钟，留余量）
+        - 区分「限流」与「无数据」：连续两次失败判无数据并缓存，否则会拖垮整个查询链路
+        - 价格是 float，总价 = price + tax，不要把 price 当成到手价
+
+  - name: qunar-list-session
+    title: 去哪儿登录态完整列表
+    capability: 去哪儿自有完整列表
+    method: POST
+    url: https://m.flight.qunar.com/flight/api/touchInnerList
+    query: {}
+    body:
+      required: true
+      content_type: application/json
+      schema:
+        arrCity: {type: string}
+        depCity: {type: string}
+        from: {value: "touch_index_search"}
+        goDate: {type: string, format: "YYYY-MM-DD"}
+        firstRequest: {type: bool, value: true}
+        startNum: {type: int, value: 0}
+        sort: {type: int, value: 5}
+        r: {type: int, desc: "毫秒时间戳"}
+        _v: {type: int, value: 2}
+        underageOption: {type: string, value: ""}
+        st: {type: int, desc: "毫秒时间戳"}
+        __m__: {type: string, desc: "32 位 hex，随请求变化；实测不是服务端必需"}
+        Bella: {type: string, desc: "浏览器环境算出的签名"}
+    headers:
+      User-Agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+      Content-Type: "application/json"
+      Accept: "application/json, text/javascript"
+      Accept-Language: "zh-CN"
+      Referer: "https://m.flight.qunar.com/ncs/page/flightlist"
+      Origin: "https://m.flight.qunar.com"
+      X-Requested-With: "XMLHttpRequest"
+      Cookie: {desc: "含 JSESSIONID（登录态载体）+ QN1 / ctt_june / cs_june / quinn 等"}
+      pre: {desc: "来自 window._pt_（列表页），签名相关，必需"}
+      wps: {desc: "6 / 12 / 21，取决于 navigator.webdriver"}
+      csht: {desc: "浏览器环境，必需"}
+      "<随机名 token 头>": {desc: "6 位 hex 键名（getRandomKey 产出），值任意；键名随机，如 09c061 / 3f1e02 / cc7519"}
+    signature:
+      name: Bella
+      sdk: https://qimgs.qunarzz.com/pf_piccolo_defense_fe_0001/qlogj.js
+      sdk_size: 591KB
+      formula: "Bella = june_v + '##' + sha1 + '##' + envHash + '##' + nonce + '##' + keyArray"
+      parts:
+        june_v: {value: "1683616182042", desc: "静态常量，非时间戳"}
+        keyArray: {desc: "参与签名的字段名，逗号分隔，如 arrCity,depCity,from,goDate,firstRequest"}
+        bParam: {desc: "由 keyArray 对应字段值按内部规则拼成（构造方式未还原）"}
+        envHash: {desc: "enhanceBase(JSON.stringify(envMap), ver)"}
+        nonce: {desc: "随机串，不参与服务端校验"}
+        sha1: {desc: "SHA1(bParam + envHash + nonce + JSON.stringify(keyArray))"}
+      proprietary_crypto: [enhanceBase, nonSecure, buildBParam]
+      env_hash_cacheable_prefix: true
+      tampering_experiment:
+        - {change: 原样, result: "code=8", inference: 签名通过，进入业务逻辑"}
+        - {change: 改 sha1, result: "code=-1", inference: 校验 SHA1"}
+        - {change: 改 envHash, result: "code=-1", inference: 校验 envHash（或破坏 SHA1）"}
+        - {change: 改 nonce, result: "code=8", inference: nonce 不参与校验"}
+        - {change: 改 june_v, result: "code=8", inference: june_v 不严格校验"}
+        - {change: 改 keyArray, result: "code=-1", inference: 校验 keyArray"}
+        - {change: 改 body 里的 goDate/arrCity, result: "code=-1", inference: 服务端按 body 重算并比对签名"}
+    response:
+      wrapper: json
+      root: data.flights[]
+      fields:
+        - {path: "code", type: int}
+        - {path: "ret", type: bool}
+        - {path: "msg", type: "string|null"}
+        - {path: "data.flights[].flightCode", type: string}
+        - {path: "data.flights[].flightNo", type: string}
+        - {path: "data.flights[].airlineName", type: string}
+        - {path: "data.flights[].depAirportName", type: string}
+        - {path: "data.flights[].depTerminal", type: string}
+        - {path: "data.flights[].depTime", type: string}
+        - {path: "data.flights[].arrAirportName", type: string}
+        - {path: "data.flights[].arrTerminal", type: string}
+        - {path: "data.flights[].arrTime", type: string}
+        - {path: "data.flights[].duration", type: string}
+        - {path: "data.flights[].stop", type: string}
+        - {path: "data.flights[].planeType", type: string}
+        - {path: "data.flights[].price", type: int}
+      price_field: data.flights[].price
+      price_type: int
+      currency: CNY
+      tax_included: true
+      airline_fields: ["data.flights[].airlineName"]
+      flight_fields: ["data.flights[].flightNo", "data.flights[].planeType"]
+      time_fields: ["data.flights[].depTime", "data.flights[].arrTime"]
+      normalization_fallback:
+        航班号: [flightCode, flightNo, flightNumber]
+        航司: [airlineName, airline]
+        出发机场: [depAirportName, depAirport]
+        出发航站楼: [depTerminal, depTerm]
+        到达机场: [arrAirportName, arrAirport]
+        到达航站楼: [arrTerminal, arrTerm]
+        航程时长: [duration, flyTime]
+        经停: [stop, stops]
+        机型: [planeType, aircraft]
+        价格: [price]
+    response_codes:
+      - {code: 0, meaning: 成功, condition: 签名正确且登录态有效}
+      - {code: 8, meaning: 需登录, condition: 签名正确，登录态缺失/失效（前端 redirectToLogin）}
+      - {code: 7, meaning: 触发滑块, condition: 风控判定需要人机验证}
+      - {code: -1, meaning: 「没有查询到符合条件的航班」, condition: 实为签名校验失败（掩盖真实原因）}
+      - {code: 1999, meaning: 同上, condition: bstatus.code=1999，签名失败"}
+      - {code: 10004, meaning: 通用验证码校验, condition: bstatus.code=10004}
+      - {code: -50, meaning: 「小骆驼累了」, condition: gw.flight.qunar.com 网关参数校验失败}
+      - {code: "HTML", meaning: 登录页, condition: 响应非 JSON，登录态失效}
+    auth:
+      login_required: true
+      login_flow: 手机号 + 短信验证码 + 滑块验证（滑块必须人工拖动，无免滑方案）
+      signature_required: true
+      browser_challenge_required: true
+      browser_challenge_note: 登录环节有滑块；滑块通过后签名不再失效（签名由浏览器算）
+    rate_limit:
+      observed: 未验证（是否存在账号级 QPS 限流未测）
+      recommended: 分钟级
+    validation_status: partially_verified
+    validation_note: >
+      分环节实测：window.Bella 签名 oracle ✅；pre + 随机 token 头采集 ✅；cookie 采集 ✅；
+      纯 HTTP 重放 ✅ 返回 code=8（签名校验已通过，仅缺登录态）；
+      人工完成登录后拿到 code=0 与完整 flights ❌ 从未完成（滑块+短信未走通）。
+      即：签名已攻克，卡在登录态。历史上曾有一次 code=0 记录（cookie 含 JSESSIONID），但不可复现。
+    reference_implementation:
+      - {file: reference/python/qunar_flight/qunar_session.py, line: 31, what: "INNER_LIST_URL"}
+      - {file: reference/python/qunar_flight/qunar_session.py, line: 32, what: "LIST_PAGE"}
+      - {file: reference/python/qunar_flight/qunar_session.py, line: 36, what: "LOGIN_PAGE"}
+      - {file: reference/python/qunar_flight/qunar_session.py, line: 141, what: "_ensure_browser（Playwright persistent context）"}
+      - {file: reference/python/qunar_flight/qunar_session.py, line: 201, what: "ensure_login（人工登录引导）"}
+      - {file: reference/python/qunar_flight/qunar_session.py, line: 273, what: "has_valid_session（以服务端 code=0 为权威判据）"}
+      - {file: reference/python/qunar_flight/qunar_session.py, line: 288, what: "search_flights"}
+      - {file: reference/python/qunar_flight/qunar_session.py, line: 328, what: "_build_body（浏览器内计算 Bella）"}
+      - {file: reference/python/qunar_flight/qunar_session.py, line: 365, what: "_collect_headers"}
+      - {file: reference/python/qunar_flight/qunar_session.py, line: 391, what: "_collect_cookies"}
+      - {file: reference/python/qunar_flight/qunar_session.py, line: 397, what: "_post"}
+      - {file: reference/python/qunar_flight/qunar_session.py, line: 424, what: "normalize_qunar_flights"}
+      - {file: docs/qunar-login-session.md, line: null, what: "详细结论文档"}
+      - {file: docs/qunar-flight-feasibility.md, line: null, what: "签名链路与篡改实验"}
+    go_port:
+      recommendation: sidecar
+      reason: >
+        三条理由：(1) Bella 的 enhanceBase/nonSecure/buildBParam 是自研加密，纯 Go 复现成本远高于收益；
+        (2) 登录含人工滑块 + 短信验证码，任何纯服务端方案都绕不过；
+        (3) 登录态是状态机，需要持久化 profile、过期检测、人工重新登录的完整流程。
+      implementation_notes:
+        - sidecar 形态：复用 Playwright（Node）起本地 HTTP 服务，暴露「计算签名 / 取 cookie / 发起列表请求」
+        - Python 参考实现 qunar_session.py 已跑通该流程，可直接作为 sidecar 的行为规格
+        - 凭证基线（硬约束）：sidecar 不得把明文 cookie 写进仓库任何目录
+        - 登录态由浏览器 profile 承担，路径走 QUNAR_PROFILE_DIR 环境变量（默认 ~/.qunar-flight/profile）
+        - Go 侧只持有 profile 目录路径，不持有 cookie 值
+        - 无凭证时该渠道应标为 skipped(no_credential)，不中断其余渠道的聚合
+      companion_design: docs/qunar-auth-cookie-design.md
+
+  - name: fliggy-intl-poller
+    title: 飞猪国际航班明细
+    capability: 国际完整航班明细
+    validation_status: verified_blocked
+    method: GET
+    url: https://sijipiao.fliggy.com/ie/flight_search_result_poller.do
+    query:
+      required:
+        _ksTS: {desc: "<毫秒>_<4位随机>"}
+        callback: {desc: "jsonp<序号>"}
+        supportMultiTrip: {value: "true"}
+        searchBy: {value: "1281"}
+        childPassengerNum: {value: "0"}
+        infantPassengerNum: {value: "0"}
+        searchJourney: {desc: "JSON 数组字符串；元素含 depCityCode / arrCityCode / depCityName / arrCityName / depDate / selectedFlights 六个字段"}
+        tripType: {value: "0"}
+        searchCabinType: {value: "0"}
+        agentId: {value: "-1"}
+        controller: {value: "1"}
+        searchMode: {value: "0"}
+        b2g: {value: "0"}
+        formNo: {value: "-1"}
+        cardId: {value: ""}
+        needMemberPrice: {value: "true"}
+      optional:
+        count: {desc: "分页"}
+        iesToken: {desc: "分页"}
+        queryRecordId: {desc: "分页"}
+    body: null
+    headers:
+      Referer: "https://sijipiao.fliggy.com/ie/flight_search_result.htm"
+      User-Agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    response:
+      blocked_shape:
+        ret: ["FAIL_SYS_USER_VALIDATE", "RGV587_ERROR::SM::哎哟喂,被挤爆啦,请稍后重试"]
+        data.url: "https://sijipiao.fliggy.com/ie/flight_search_result_poller.do/_____tmd_____/punish?x5secdata=…"
+      success_shape: 页面自身发起的请求返回 200，响应体 220~255KB，含真实航班明细（JSONP 包裹）
+    auth:
+      login_required: false
+      login_required_note: 错误码 FAIL_SYS_USER_VALIDATE 里的 USER 指向登录态；带登录态能否绕过未验证
+      signature_required: false
+      browser_challenge_required: true
+      browser_challenge: 阿里 x5 滑块（_____tmd_____/punish → newslidecaptcha → report）
+    rate_limit:
+      observed: 连续请求会触发 x5 风控，需要长冷却
+    validation_status_note: >
+      已验证被拦（重放路线）。8 种绕过方式全部失败：
+      裸调 / 4 种 header 组合 / 完整参数模板 / 无头浏览器 / 有头浏览器去 webdriver 标记 /
+      持久化 profile 复用 cookie / 页面上下文内 fetch / 页面上下文内 XHR。
+    validation_correction: >
+      抓包复核发现：2026-12-05 08:30 会话中，由页面自身 JS 发出的 poller 请求曾成功返回真实数据
+      （6 条 HTTP 200，响应体 220~255KB，回调名形如 jsonp742 / jsonp1939 / jsonp756）；
+      而 2026-12-04 22:13 会话中 91 条 poller 相关请求里有 80 条是 _____tmd_____ 惩罚/上报链。
+      准确表述：「重放/合成 poller 请求」这条路走不通（连首个请求都被拦）；
+      「让真实页面自己发起 poller 请求、再从页面侧取响应」这条路曾成功。
+    reference_implementation:
+      - {file: docs/fliggy-x5-experiment.md, line: null, what: "完整实验结论"}
+      - {file: scripts/x5/fliggy_intl_session.js, line: null, what: "页面内发请求（曾成功）"}
+      - {file: scripts/x5/batch_intl.js, line: null, what: "批量重放（失败）"}
+      - {file: scripts/x5/batch2.js, line: null, what: "批量重放（失败）"}
+      - {file: scripts/x5/poller_try.py, line: null, what: "纯 HTTP 重放（失败）"}
+      - {file: scripts/x5/test_poller_login.py, line: null, what: "纯 HTTP 重放（失败）"}
+      - {file: scripts/x5/poller_reqs.jsonl, line: null, what: "抓包证据：请求侧"}
+      - {file: scripts/x5/poller_resps.jsonl, line: null, what: "抓包证据：响应侧"}
+      - {file: scripts/x5/poller.jsonl, line: null, what: "抓包证据：原始记录"}
+    go_port:
+      recommendation: unsupported
+      reason: >
+        x5 是浏览器指纹 + 交互 + 服务端会话三者耦合的风控，Go 侧没有等价能力；
+        已验证可行的形态是「驱动真实页面 + 监听页面自己发出的 XHR 响应」，本质是浏览器自动化而非 HTTP 客户端；
+        即使走 sidecar，x5 冷却窗口长、连续请求即触发风控，收益远低于成本。
+      implementation_notes:
+        - 国际线以 fliggy-intl-calendar 为主（可直连、强限流但稳定）
+        - 低价日历给出「未来 7 天每日到手价」，足够支撑「换个日期/换个中转站更便宜」的行程建议
+        - 需要国际航班明细时，退回用低价日历 + 人工核对
+
+# —— 跨渠道共性 ——
+cross_channel:
+  price_normalization:
+    note: 聚合排序前必须统一成「到手价 = 票面价 + 税费」
+    rules:
+      - {channel: qunar-lowest, to_final_price: "price 直接当作到手价（含税）"}
+      - {channel: fliggy-domestic, to_final_price: "cabin.price（或 ticketPrice/buildPrice）直接当作到手价"}
+      - {channel: fliggy-intl-calendar, to_final_price: "price + tax"}
+      - {channel: qunar-list-session, to_final_price: "price 直接当作到手价（含税）"}
+  city_code_systems:
+    systems:
+      - {system: 去哪儿, sample: "北京 PEK / 大兴 PKX", resolver: "/touch/api/suggest"}
+      - {system: 飞猪, sample: "西安 SIA / 东京 TYO / 首尔 SEL", resolver: "city_search.do"}
+      - {system: IATA, sample: "西安 XIY / 首尔 ICN", resolver: null}
+    note: 建议 Go 侧引入渠道无关的城市/机场模型，在适配层完成码制转换
+  excluded_endpoints:
+    - url: https://gw.flight.qunar.com/api/f/priceCalendar
+      reason: 接口通、code=0、返回 365 天日历，但 price/directPrice 字段全部为空字符串
+    - url: https://gw.flight.qunar.com/api/lowestPrice
+      reason: "-50（网关级签名）"
+    - url: https://gw.flight.qunar.com/api/f/flightList
+      reason: "-50（网关级签名）"
+    - url: https://gw.flight.qunar.com/api/f/lowPrice
+      reason: "-50（网关级签名）"
+    - url: https://gw.flight.qunar.com/api/f/searchFlight
+      reason: "-50（网关级签名）"
+    - url: https://gw.flight.qunar.com/api/lowPriceList
+      reason: "-50（网关级签名）"
+    - url: https://gw.flight.qunar.com/api/touzi/lowPrice
+      reason: "-50（网关级签名）"
+    - url: https://sjipiao.fliggy.com/searchow/search.htm
+      reason: 传国际城市码时数据源只覆盖国内航线，一律返回「没有查询到满足您筛选条件的航班」；已试 10+ 种参数组合
+    - url: https://sijipiao.fliggy.com/ie/available_flight.htm
+      reason: 返回 {"status":-1,"errorMsg":"userId error!"} → 需登录
+    - url: https://flight.qunar.com/touch/api/flightlist
+      reason: SPA 兜底页，无数据
+    - url: https://flight.qunar.com/site/oneway_list.htm
+      reason: PC 端页面壳（2798 字节），无数据
+    - url: https://m.qunar.com
+      reason: 主站 HTML，无数据
+  auxiliary_endpoints:
+    - name: nearby-recommend
+      method: GET
+      url: https://r.fliggy.com/recommend/inter/nearby
+      query: {depCity: "", arrCity: "", depDate: "", arrDate: "", tripType: ""}
+      purpose: 「北京飞曼谷，还有哪些更便宜的目的地」
+      validation_status: verified_working
+    - name: timezone
+      method: GET
+      url: https://sijipiao.fliggy.com/ie/timeZoneQuery.do
+      query: {cityCode: ""}
+      purpose: 返回 {"result":"2026-12-04"}
+      validation_status: verified_working
+    - name: travel-alert
+      method: GET
+      url: https://sijipiao.fliggy.com/sop/alert/listing
+      query: {bizType: "2", clientSource: "0", pageSource: "1", transferType: "0", depCityCode: "", arrCityCode: "", depTime: ""}
+      purpose: 签证等出行提示文案
+      validation_status: verified_working
