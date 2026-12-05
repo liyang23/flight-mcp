@@ -18,6 +18,13 @@
 | `search_flights` | 飞猪 `/searchow/search.htm` | ✅ | **完整航班明细**（航班号/时刻/航站楼/机型/舱位） |
 | `search_qunar_flights` | 去哪儿 `/flight/api/touchInnerList` | ⚠️ 需人工登录一次 | 去哪儿自有完整列表 |
 
+> ⚠️ **上表是 Python 参考实现自己的工具名**，与 Phase 2 Go 服务的最终工具名**不是同一套**。
+> Go 服务的最终 7 个工具是 `search_flights_multi_source` / `search_airports` /
+> `compare_itinerary_options` / `suggest_itinerary_variants` / `search_flight_details` /
+> `search_cheapest_dates` / `check_channel_health`，
+> **以 Go 注册表 `internal/channel/registry.go` 与 `docs/spec` 的规格为准**（见根目录 `README.md`）。
+> 上表保留旧名是因为它描述的是本目录 Python 代码里**真实注册的函数**。
+
 ### 为什么去哪儿价格可能低于飞猪
 
 去哪儿聚合多个渠道的报价。实测北京→杭州 2026-12-21：

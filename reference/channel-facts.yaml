@@ -14,6 +14,10 @@
 #   direct_http —— Go 直接发起 HTTP
 #   sidecar —— Go 只做编排，浏览器能力走本地 sidecar
 #   unsupported —— 暂不支持
+#
+# go_id：比价渠道额外带一个 go_id 字段，作为「事实标识 name → Go 常量 / JSON 输出 / 夹具目录 ID」
+# 的显式映射（见 meta.go_id_map）。Go 侧与测试侧一律用 go_id，不要用事实标识 name。
+# 唯一 name 与 go_id 不同的是 fliggy_intl_poller → fliggy_intl_detail。
 
 meta:
   version: 1
@@ -34,6 +38,20 @@ meta:
     fliggy_intl_calendar: [fliggy-intl-calendar]
     qunar_list: [qunar-list-session, qunar-list]
     fliggy_intl_poller: [fliggy-intl-poller]
+  # go_id 映射：事实标识 name → Go 常量 / JSON 输出字段 / 夹具目录 ID。
+  # 测试侧一律按本表生成夹具与渠道 ID 映射，不要自行推导或混用 name。
+  # 只有 fliggy_intl_poller 的 name 与 go_id 不同：
+  #   name   = fliggy_intl_poller（记的是「国际明细」这个接口本身）
+  #   go_id  = fliggy_intl_detail（它在 Go 侧的产品 ID）
+  # 其余 4 条比价渠道的 go_id 与 name 相同。
+  # qunar_airport_suggest 不是比价渠道：它落在 Go 的 internal/geo 与 search_airports，
+  # 不进 channelsOk / channelsSkipped / channelsFailed，因此不设 go_id。
+  go_id_map:
+    qunar_lowprice: qunar_lowprice
+    qunar_list: qunar_list
+    fliggy_domestic: fliggy_domestic
+    fliggy_intl_calendar: fliggy_intl_calendar
+    fliggy_intl_poller: fliggy_intl_detail
   validation_status_enum:
     verified_working: 已验证可用
     verified_blocked: 已验证被拦
@@ -76,6 +94,8 @@ channels:
 
   - name: qunar_airport_suggest
     id_aliases: [qunar-airport-suggest]
+    # 非比价渠道：落在 Go 的 internal/geo 与 search_airports，不设 go_id
+    experimental: false
     title: 去哪儿城市/机场码解析
     capability: 城市名 → 机场码枚举
     method: GET
@@ -139,6 +159,7 @@ channels:
       - {file: reference/python/tests/fixtures/qunar.json, line: null, what: "夹具 suggest_beijing / suggest_shanghai"}
     go_port:
       recommendation: direct_http
+      automated_acceptance: included
       reason: 纯 GET、无签名、纯 JSON/JSONP，无浏览器依赖
       implementation_notes:
         - 同时兼容 JSON 与 JSONP 两种包裹
@@ -148,6 +169,8 @@ channels:
 
   - name: qunar_lowprice
     id_aliases: [qunar-lowest, qunar-lowprice]
+    go_id: qunar_lowprice
+    experimental: false
     title: 去哪儿聚合最低价
     capability: 航线+日期 → 跨渠道最低价
     method: POST
@@ -241,8 +264,10 @@ channels:
       - {file: reference/python/tests/fixtures/qunar.json, line: null, what: "夹具 price_two / price_empty"}
     go_port:
       recommendation: direct_http
+      automated_acceptance: included
       reason: 纯 POST + JSON，无签名、无浏览器依赖
       implementation_notes:
+        - Go 侧的渠道常量 / JSON 输出字段 / 夹具目录名一律用 go_id qunar_lowprice，不要用事实标识名
         - price 是字符串必须转 int（strconv.Atoi 失败按无价处理，不要 panic）
         - 批量按 25 切分
         - 区分「无价」与「HTTP/解析错误」两种失败
@@ -250,6 +275,8 @@ channels:
 
   - name: fliggy_domestic
     id_aliases: [fliggy-domestic]
+    go_id: fliggy_domestic
+    experimental: false
     title: 飞猪国内完整航班列表
     capability: 航线+日期 → 完整航班明细
     method: GET
@@ -370,8 +397,10 @@ channels:
       - {file: reference/python/tests/fixtures/fliggy.json, line: null, what: "夹具 city_search_xian / search_two_flights"}
     go_port:
       recommendation: direct_http
+      automated_acceptance: included
       reason: 两个纯 GET、无签名、无浏览器依赖
       implementation_notes:
+        - Go 侧的渠道常量 / JSON 输出字段 / 夹具目录名一律用 go_id fliggy_domestic，不要用事实标识名
         - city_search 返回 JSONP，必须剥 cb(...) 包裹
         - depCityName / arrCityName 必须传中文名（内部维护「飞猪城市码 ↔ 中文名」映射，或每次查询前先查 city_search）
         - 价格是三级回退（price → ticketPrice → buildPrice）且可能是 string，写统一 toInt 辅助
@@ -379,6 +408,8 @@ channels:
 
   - name: fliggy_intl_calendar
     id_aliases: [fliggy-intl-calendar]
+    go_id: fliggy_intl_calendar
+    experimental: false
     title: 飞猪国际低价日历
     capability: 未来 7 天每日最低价（国际）
     method: GET
@@ -458,8 +489,10 @@ channels:
       - {file: scripts/x5/intl_run.log, line: null, what: "真实运行输出"}
     go_port:
       recommendation: direct_http
+      automated_acceptance: included
       reason: 接口本身无签名无浏览器挑战，纯 GET 即可
       implementation_notes:
+        - Go 侧的渠道常量 / JSON 输出字段 / 夹具目录名一律用 go_id fliggy_intl_calendar，不要用事实标识名
         - 一个渠道一个全局冷却门，不能并发，不能每个 goroutine 各自退避
         - 冷却时长按 300s 起步（实测 4~5.5 分钟，留余量）
         - 区分「限流」与「无数据」：连续两次失败判无数据并缓存，否则会拖垮整个查询链路
@@ -467,6 +500,8 @@ channels:
 
   - name: qunar_list
     id_aliases: [qunar-list-session, qunar-list]
+    go_id: qunar_list
+    experimental: false
     title: 去哪儿登录态完整列表
     capability: 去哪儿自有完整列表
     method: POST
@@ -616,11 +651,13 @@ channels:
       - {file: docs/qunar-flight-feasibility.md, line: null, what: "签名链路与篡改实验"}
     go_port:
       recommendation: sidecar
+      automated_acceptance: excluded
       reason: >
         三条理由：(1) Bella 的 enhanceBase/nonSecure/buildBParam 是自研加密，纯 Go 复现成本远高于收益；
         (2) 登录含人工滑块 + 短信验证码，任何纯服务端方案都绕不过；
         (3) 登录态是状态机，需要持久化 profile、过期检测、人工重新登录的完整流程。
       implementation_notes:
+        - Go 侧的渠道常量 / JSON 输出字段 / 夹具目录名一律用 go_id qunar_list，不要用事实标识名
         - sidecar 形态：复用 Playwright（Node）起本地 HTTP 服务，暴露「计算签名 / 取 cookie / 发起列表请求」
         - Python 参考实现 qunar_session.py 已跑通该流程，可直接作为 sidecar 的行为规格
         - 凭证基线（硬约束）：sidecar 不得把明文 cookie 写进仓库任何目录
@@ -631,6 +668,8 @@ channels:
 
   - name: fliggy_intl_poller
     id_aliases: [fliggy-intl-poller]
+    go_id: fliggy_intl_detail
+    experimental: true
     title: 飞猪国际航班明细
     capability: 国际完整航班明细
     errors:
@@ -706,12 +745,18 @@ channels:
       - {file: scripts/x5/poller.jsonl, line: null, what: "抓包证据：原始记录"}
     go_port:
       recommendation: unsupported
+      automated_acceptance: excluded
       reason: >
         x5 是浏览器指纹 + 交互 + 服务端会话三者耦合的风控，Go 侧没有等价能力；
-        已验证可行的形态是「驱动真实页面 + 监听页面自己发出的 XHR 响应」，本质是浏览器自动化而非 HTTP 客户端；
-        即使走 sidecar，x5 冷却窗口长、连续请求即触发风控，收益远低于成本。
+        已验证可行的是「驱动真实页面 + 监听页面自己发出的 XHR 响应」，本质是浏览器自动化而非 HTTP 客户端。
+        准确口径：**已验证被拦的是「重放 / 合成」路径**；「让真实页面自己发起请求」曾成功（见 validation_correction），
+        但那只在 sidecar 的真实浏览器上下文里才可能出现 —— **Go 直连必被拦**，
+        只有 sidecar 保留真实浏览器上下文时才可能通。
+        因此本渠道标 experimental，不进自动化验收；国际线以 fliggy_intl_calendar 为主。
       implementation_notes:
-        - 国际线以 fliggy_intl_calendar 为主（可直连、强限流但稳定）
+        - Go 侧的渠道常量 / JSON 输出字段 / 夹具目录名一律用 go_id fliggy_intl_detail，不要用事实标识名 fliggy_intl_poller
+        - 标 experimental、不进自动化验收：不得写进 Phase 2 的必过用例，也不得参与 cheapest 结论
+        - 国际线以 go_id fliggy_intl_calendar 为主（可直连、强限流但稳定）
         - 低价日历给出「未来 7 天每日到手价」，足够支撑「换个日期/换个中转站更便宜」的行程建议
         - 需要国际航班明细时，退回用低价日历 + 人工核对
 
@@ -719,11 +764,15 @@ channels:
 cross_channel:
   price_normalization:
     note: 聚合排序前必须统一成「到手价 = 票面价 + 税费」
+    comparable_semantics: >
+      comparable=true —— 该渠道的到手价口径已实测确证，可参与跨渠道比价与 cheapest 结论；
+      comparable=false —— 口径仍是未实测确证的假设。确证前该渠道报价不进 cheapest 结论，
+      也不得宣称与其他渠道语义等价。夹具按本文件生成，假设被当成事实会直接污染用例断言。
     rules:
-      - {channel: qunar_lowprice, to_final_price: "price 直接当作到手价（含税）"}
-      - {channel: fliggy_domestic, to_final_price: "cabin.price（或 ticketPrice/buildPrice）直接当作到手价"}
-      - {channel: fliggy_intl_calendar, to_final_price: "price + tax"}
-      - {channel: qunar_list, to_final_price: "price 直接当作到手价（含税）"}
+      - {channel: qunar_lowprice, comparable: true, to_final_price: "price 直接当作到手价（含税）"}
+      - {channel: fliggy_domestic, comparable: false, verified: false, to_final_price: "cabin.price（或 ticketPrice/buildPrice）直接当作到手价", note: "飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价", until_confirmed: "确证前该渠道报价 comparable=false、不进 cheapest 结论；确证后回填 to_final_price 并删除本条注记"}
+      - {channel: fliggy_intl_calendar, comparable: true, to_final_price: "price + tax"}
+      - {channel: qunar_list, comparable: false, verified: false, to_final_price: "price 直接当作到手价（含税）", note: "去哪儿列表渠道未端到端打通，到手价口径待实测确证，跨渠道报价不得宣称语义等价", until_confirmed: "确证前该渠道报价 comparable=false、不进 cheapest 结论；确证后回填 to_final_price 并删除本条注记"}
   city_code_systems:
     systems:
       - {system: 去哪儿, sample: "北京 PEK / 大兴 PKX", resolver: "/touch/api/suggest"}

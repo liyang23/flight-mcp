@@ -216,8 +216,15 @@ Node sidecar（Playwright + 系统 Chrome）
 |---|---|
 | 某条航线**哪天最便宜** | `fliggy_intl_calendar`（直连，强限流但稳定） |
 | 某条航线的**完整航班列表**（国内） | `fliggy_domestic`（直连） |
-| 某条航线的**完整航班列表**（国际） | ⚠️ 暂不支持（`fliggy_intl_poller` 标 `unsupported`），退回低价日历 + 人工核对 |
+| 某条航线的**完整航班列表**（国际） | ⚠️ 暂不支持（`fliggy_intl_poller` 标 `unsupported` + `experimental`，**不进自动化验收**），退回低价日历 + 人工核对 |
 | 去哪儿**完整列表** | `qunar_list` 走 sidecar（用户可提供 cookie，见鉴权设计稿） |
+
+> ⚠️ **国际明细渠道的准确口径**（别简化为「已验证被拦」）：
+> 被拦的是**重放 / 合成请求**；**让真实页面自己发起**曾成功（见第五节）。
+> 但那只在 **sidecar 的真实浏览器上下文**里才可能出现 —— **Go 直连必被拦**，
+> 只有 sidecar 才可能通，且 sidecar 形态本身稳定性不足。
+> 所以该渠道在契约里标 **`experimental`、不进自动化验收**，
+> 不得写进 Phase 2 的必过用例，也不得参与 cheapest 结论。
 
 ---
 

@@ -85,7 +85,7 @@ sidecar 进程由 Go 托管（子进程，stdio JSON-RPC），**不走网络栈*
 用户（浏览器插件/手工导出 cookie）
   → 写文件 ~/.config/flight-mcp/qunar.cookies.json（不在仓库内）
   → Go 启动时读取 → 解析归一化 → 只留内存
-  → 用户调用 MCP 工具 search_flights（去哪儿渠道）
+  → 用户调用 MCP 工具 search_flights_multi_source（去哪儿渠道）
   → Go 从 CredentialStore 取凭证 → 通过 sidecar RPC 的 params 传给 Node
   → Node: ctx.addCookies(...) → 导航 → window.Bella(body) → fetch
   → Node 只回传结果与错误分类，**不回传 cookie**

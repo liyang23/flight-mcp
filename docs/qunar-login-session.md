@@ -229,4 +229,4 @@ search_flights()
 3. 服务端是否有账号级 QPS 限流
 
 第 1 项需要用户手动完成一次登录（拖滑块 + 短信验证码）才能确认。
-MCP 工具 `search_qunar_flights` 会在首次调用时自动拉起浏览器引导登录。
+MCP 工具 `search_flights_multi_source` 会在首次调用时自动拉起浏览器引导登录。

@@ -83,6 +83,13 @@
 > `qunar_airport_suggest` / `qunar_lowprice` / `fliggy_domestic` /
 > `fliggy_intl_calendar` / `qunar_list` / `fliggy_intl_poller`。
 > 连字符版仅作历史别名，映射表见 `reference/channel-facts.yaml` 的 `meta.channel_id_aliases`。
+>
+> **Go 侧另用 `go_id`**（Go 常量 / JSON 输出字段 / 夹具目录名），
+> 映射见 `reference/channel-facts.yaml` 的 `meta.go_id_map`：
+> 5 条比价渠道的 go_id 与 name 相同，唯一例外是
+> `fliggy_intl_poller` → **`fliggy_intl_detail`**；
+> `qunar_airport_suggest` 不是比价渠道（落在 `internal/geo` 与 `search_airports`），
+> **不设 go_id**，不进 `channelsOk` / `channelsSkipped` / `channelsFailed`。
 
 ### 2.1 飞猪线 —— x5 路线**基本不可行**
 
@@ -150,8 +157,8 @@
 | # | 坑 | 表现 | 处理 |
 |---|---|---|---|
 | 1 | **接口限流** | `fliggy_intl_calendar` 服务端令牌桶，约 5 分钟放行一次；紧接着的第二次立即失败（`success=false`） | Go 侧**全局串行队列 + 300s 冷却**；**连续两次失败判定为「无数据」**并缓存，否则会拖垮整条查询链路 |
-| 2 | **x5 风控** | 国际线 poller 被拦；前端还有**客户端侧**风控会**直接不发请求** | 国际线以低价日历为主；poller 标 `unsupported`；需要浏览器能力的走 sidecar |
-| 3 | **profile 路径不一致** | 代码默认 `~/.qunar-flight/profile`，实验期实际在 tmp；复用性未验证 | Phase 2 落地前**必须实测一次**默认路径下的登录→复用闭环，否则 `search_qunar_flights` 工具不能对外承诺 |
+| 2 | **x5 风控** | 国际线 poller 的**重放/合成请求**被拦（页面自身发起的曾成功）；前端还有**客户端侧**风控会**直接不发请求** | 国际线以低价日历为主；poller 标 `unsupported` + `experimental`，**不进自动化验收**；Go 直连必被拦，只有 sidecar 的真实浏览器上下文才可能通 |
+| 3 | **profile 路径不一致** | 代码默认 `~/.qunar-flight/profile`，实验期实际在 tmp；复用性未验证 | Phase 2 落地前**必须实测一次**默认路径下的登录→复用闭环，否则 `search_flights_multi_source` 的去哪儿列表来源不能对外承诺 |
 | 4 | **Python README 的绝对路径已失效** | 原文写死 `/Users/liyang129/code/resource-share/qunar-flight/.venv/bin/python`、`PYTHONPATH=.../src`、`../fliggy-flight/scripts/fliggy_fetch.py` | **已在 `reference/python/README.md` 里改成仓库内相对路径**；注意目录扁平化后 `src/` 已不存在 |
 | 5 | **`qunar_session.py` 是唯一碰凭证的模块** | 它同时持有 cookie 采集、Bella 签名、profile 路径 | **必须保持「绝不写明文 cookie 文件」的基线**。Go 侧移植时：凭证只在内存，profile 路径走环境变量，仓库内不落任何 cookie 文件。详见 `docs/qunar-auth-cookie-design.md` |
 | 6 | **低价库覆盖缺口** | 去哪儿低价库只有主机场：北京 `PKX`、上海 `PVG`、成都 `TFU` **查不到**；城际短途（广↔深）**完全不收录** | `all_airports` 只是「尽量覆盖」，仍可能 MISS；这些缺口要靠 `fliggy_domestic` 的完整列表补 |
@@ -170,9 +177,14 @@
 **要做的事**
 
 1. 建 `cmd/`（stdio MCP 入口）+ `internal/{channel,aggregate,city,credential,ratelimit}`。
+   渠道注册表落在 `internal/channel/registry.go`：**渠道 ID ↔ `go_id` ↔ 适配器的映射，
+   以及对外暴露的 MCP 工具名，都以此为准**。
 2. 逐个实现 6 条渠道的适配器。**契约以 `reference/channel-facts.md` 为准，不要照抄 Python 实现**
    （Python 的 MCP SDK 用法、目录结构、缓存策略都和 Go 目标不一样）。
+   渠道在 Go 侧一律用 `go_id` 标识，不要用事实标识 name（唯一例外 `fliggy_intl_detail`）。
 3. 实现跨渠道聚合：并行请求 → **到手价统一** → 去重 → **按价格升序**。
+   ⚠️ `comparable=false` 的渠道（当前是 `fliggy_domestic` 与 `qunar_list`，
+   到手价含税口径尚未实测确证）**不进 cheapest 结论**，见 `reference/channel-facts.md` §7.1。
 4. 实现渠道无关的城市/机场模型与缓存（Python 版每次调用都重解析城市码，Go 侧要缓存）。
 5. 实现 `fliggy_intl_calendar` 的全局令牌桶（300s，强制串行）。
 6. 移植凭证处理：`CredentialStore`（内存）+ `Redactor` + 5 类错误映射，
@@ -185,7 +197,7 @@
 | 依赖 | 用途 |
 |---|---|
 | `reference/channel-facts.md` | **主契约**：URL、参数、header、响应字段、限流、验证状态、参考实现行号 |
-| `reference/channel-facts.yaml` | 同字段的机器可读版，可用于生成适配器骨架 / 夹具 |
+| `reference/channel-facts.yaml` | 同字段的机器可读版，可用于生成适配器骨架 / 夹具；**`meta.go_id_map` 是渠道 ID 映射的权威来源** |
 | `reference/python/qunar_flight/qunar_client.py` | 去哪儿 suggest + lowest 的可执行规格 |
 | `reference/python/qunar_flight/fliggy_client.py` | 飞猪国内 list + city_search 的可执行规格 |
 | `reference/python/qunar_flight/qunar_session.py` | 去哪儿登录态流程规格（→ sidecar 行为规格） |
@@ -206,8 +218,8 @@
 
 1. 落在 `skills/flight-price-planner/`（当前 `skills/README.md` 只是占位说明）。
 2. 组合 Phase 2 的 MCP 工具，实现：
-   - **固定日期** → `compare_prices` 给最便宜方案 + 候选航班；
-   - **无固定日期** → `search_price_calendar` 扫日期窗口，找出便宜的那天；
+   - **固定日期** → `compare_itinerary_options` 给最便宜方案 + 候选航班；
+   - **无固定日期** → `search_cheapest_dates` 扫日期窗口，找出便宜的那天；
    - **换中转站** → 用 `fliggy_domestic` 的经停字段做组合试算；
    - **经停顺序调优** → 例如「上海-首尔-釜山-上海」→「上海-釜山-首尔-上海」；
    - **周边更便宜目的地** → `r.fliggy.com/recommend/inter/nearby`（已验证可用，见 channel-facts 7.6）。
@@ -218,11 +230,28 @@
 
 | 依赖 | 用途 |
 |---|---|
-| Phase 2 的 MCP 工具（`compare_prices` / `search_price_calendar` / `search_flights` / `search_airports`） | skill 的全部数据来源 |
+| Phase 2 的 MCP 工具（见下方「最终 7 个工具」表） | skill 的全部数据来源 |
 | `reference/channel-facts.md` 第 7 节 | 价格口径统一规则（「到手价」怎么算） |
 | `reference/channel-facts.md` 第 7.6 节 | 周边目的地 / 时区 / 出行提示三个辅助接口 |
 | `docs/fliggy-international-feasibility.md` | 国际线的可查范围与限制（决定 skill 能承诺什么） |
 | `reference/python/tests/fixtures/*.json` | skill 联调时的离线数据 |
+
+**最终 7 个 MCP 工具**
+
+| 工具 | 用途 |
+|---|---|
+| `search_flights_multi_source` | 多渠道航班聚合、到手价统一、按价升序 |
+| `search_airports` | 城市名 → 城市码 + 全部机场码 |
+| `compare_itinerary_options` | 行程方案对比（换日期 / 换中转站 / 经停顺序） |
+| `suggest_itinerary_variants` | 行程变体建议（周边更便宜目的地、经停顺序调优） |
+| `search_flight_details` | 单条航线的完整航班明细 |
+| `search_cheapest_dates` | 每日最低价序列（国际线走此工具，内部标 experimental） |
+| `check_channel_health` | 各渠道可用性 / 限流 / 凭证状态 |
+
+> ⚠️ **工具名以 Go 注册表 `internal/channel/registry.go` 与 `docs/spec` 的规格为准。**
+> 早期草稿里的 `compare_prices` / `search_price_calendar` / `search_flights` /
+> `search_lowest_price` / `search_qunar_flights` **已作废**，不要实现，也不要在文档里再引用。
+> 国际日历不单设工具，走 `search_cheapest_dates` 内部标 experimental。
 
 ### 4.3 一条贯穿两个阶段的架构结论
 
@@ -232,6 +261,11 @@
 > **Go 侧只做编排与聚合**。
 > 这条结论同时写在 `reference/channel-facts.md`（渠道 5 / 渠道 6）、
 > `docs/fliggy-x5-experiment.md`（第六节）和本文件里。
+>
+> ⚠️ **飞猪国际 poller 的口径**（别简化为「已验证被拦」）：
+> 被拦的是**重放 / 合成请求**；**让真实页面自己发起**曾成功。
+> 但那只在 **sidecar 的真实浏览器上下文**里才可能出现，**Go 直连必被拦**——
+> 所以该渠道标 **experimental、不进自动化验收**，国际线以 `fliggy_intl_calendar` 为主。
 
 ---
 
@@ -241,7 +275,7 @@
 
 1. **去哪儿登录态的端到端闭环**（坑 #3）：用 `~/.qunar-flight/profile` 这个**代码默认路径**
    人工完成一次登录（拖滑块 + 短信），确认下次调用能复用并拿到 `code=0` 与完整 `flights`。
-   这是 `search_qunar_flights` 能不能对外承诺的唯一前提。
+   这是 `search_flights_multi_source` 的去哪儿列表来源能不能对外承诺的唯一前提。
 2. **sidecar 契约的落地形态**（`docs/qunar-auth-cookie-design.md` 第八节）：
    Node sidecar 用 stdio JSON-RPC 还是本地 HTTP？`qunar.list` 方法的四步
    （注入 → 导航 → 签名 → 请求）如何在 Go 侧被可靠调用？

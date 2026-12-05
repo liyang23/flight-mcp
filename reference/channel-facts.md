@@ -22,18 +22,26 @@
 
 ## 0. 渠道总览
 
-| # | 渠道名 | 能力 | 登录 | 签名 | 浏览器挑战 | 限流 | 验证状态 | Go 端口方案 |
-|---|---|---|---|---|---|---|---|---|
-| 1 | `qunar_airport_suggest` | 城市名 → 机场码枚举 | 否 | 否 | 否 | 无实测限制 | **已验证可用** | 直接 HTTP |
-| 2 | `qunar_lowprice` | 航线+日期 → 跨渠道最低价 | 否 | 否 | 否 | 分钟级 | **已验证可用** | 直接 HTTP |
-| 3 | `fliggy_domestic` | 航线+日期 → 完整航班明细 | 否 | 否 | 否 | 未观察到限流 | **已验证可用** | 直接 HTTP |
-| 4 | `fliggy_intl_calendar` | 未来 7 天每日最低价（国际） | 否 | 否 | 否 | **约 5 分钟 1 次** | **已验证可用** | 直接 HTTP（强制串行） |
-| 5 | `qunar_list` | 去哪儿自有完整列表 | **是** | **是**（Bella） | 滑块 + 短信 | 未验证 | **部分验证**（签名通过，缺登录态） | **需 sidecar** |
-| 6 | `fliggy_intl_poller` | 国际完整航班明细 | 否 | 否 | **是**（阿里 x5） | 连续请求触发风控 | **已验证被拦**（重放路线） | **需 sidecar**，且只有限定形态可用 |
+| # | 渠道名（事实标识 name） | Go 侧 ID（go_id） | 能力 | 登录 | 签名 | 浏览器挑战 | 限流 | 验证状态 | Go 端口方案 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | `qunar_airport_suggest` | —（非比价渠道） | 城市名 → 机场码枚举 | 否 | 否 | 否 | 无实测限制 | **已验证可用** | 直接 HTTP |
+| 2 | `qunar_lowprice` | `qunar_lowprice` | 航线+日期 → 跨渠道最低价 | 否 | 否 | 否 | 分钟级 | **已验证可用** | 直接 HTTP |
+| 3 | `fliggy_domestic` | `fliggy_domestic` | 航线+日期 → 完整航班明细 | 否 | 否 | 否 | 未观察到限流 | **已验证可用** | 直接 HTTP |
+| 4 | `fliggy_intl_calendar` | `fliggy_intl_calendar` | 未来 7 天每日最低价（国际） | 否 | 否 | 否 | **约 5 分钟 1 次** | **已验证可用** | 直接 HTTP（强制串行） |
+| 5 | `qunar_list` | `qunar_list` | 去哪儿自有完整列表 | **是** | **是**（Bella） | 滑块 + 短信 | 未验证 | **部分验证**（签名通过，缺登录态） | **需 sidecar** |
+| 6 | `fliggy_intl_poller` | **`fliggy_intl_detail`** | 国际完整航班明细 | 否 | 否 | **是**（阿里 x5） | 连续请求触发风控 | **已验证被拦**（重放路线） | **需 sidecar**，且只有限定形态可用 |
 
 **汇总**：4 条渠道可以纯 HTTP 直连（Go 直接实现）；2 条渠道需要浏览器能力（Go 侧走 sidecar）。
 其中 5 号「签名链路已逆向清楚但服务端要求登录」，6 号「页面自身请求可成功、手工重放被拦」，
 两者的可自动化形态都依赖真实浏览器 → **Go 侧不重写浏览器挑战**。
+
+> **go_id 是 Go 侧与测试侧唯一要用的渠道 ID。**
+> 上表「渠道名」是**事实标识 name**（描述这个接口是什么），
+> `go_id` 是**产品 ID**（Go 常量 / JSON 输出字段 / 夹具目录名），
+> 两者由 `channel-facts.yaml` 的 `meta.go_id_map` 显式映射。
+> 唯一不同的一条是 6 号：`fliggy_intl_poller`（name）→ `fliggy_intl_detail`（go_id）。
+> 1 号 `qunar_airport_suggest` 不是比价渠道，落在 Go 的 `internal/geo` 与 `search_airports`，
+> 不进 `channelsOk` / `channelsSkipped` / `channelsFailed`，**不设 go_id**。
 
 ### 渠道 ID 命名约定
 
@@ -41,14 +49,14 @@
 连字符版只作为历史别名保留（`channel-facts.yaml` 的 `id_aliases` 字段已登记），
 便于对账早期文档与外部材料。
 
-| 渠道 ID（PRD，下划线） | 历史别名（连字符） | 端点 |
-|---|---|---|
-| `qunar_airport_suggest` | `qunar-airport-suggest` | `GET https://m.flight.qunar.com/touch/api/suggest` |
-| `qunar_lowprice` | `qunar-lowest`（Phase 1 初稿）、`qunar-lowprice`（PRD 草稿） | `POST https://m.flight.qunar.com/lowFlightInterface/api/getAsyncPrice` |
-| `fliggy_domestic` | `fliggy-domestic` | `GET https://sjipiao.fliggy.com/searchow/search.htm` + `city_search.do` |
-| `fliggy_intl_calendar` | `fliggy-intl-calendar` | `GET https://r.fliggy.com/cheapestCalendar/pc` |
-| `qunar_list` | `qunar-list-session`（Phase 1 初稿）、`qunar-list`（PRD 草稿） | `POST https://m.flight.qunar.com/flight/api/touchInnerList` |
-| `fliggy_intl_poller` | `fliggy-intl-poller` | `GET https://sijipiao.fliggy.com/ie/flight_search_result_poller.do` |
+| 渠道 ID（PRD，下划线） | 历史别名（连字符） | go_id | 端点 |
+|---|---|---|---|
+| `qunar_airport_suggest` | `qunar-airport-suggest` | —（非比价渠道） | `GET https://m.flight.qunar.com/touch/api/suggest` |
+| `qunar_lowprice` | `qunar-lowest`（Phase 1 初稿）、`qunar-lowprice`（PRD 草稿） | `qunar_lowprice` | `POST https://m.flight.qunar.com/lowFlightInterface/api/getAsyncPrice` |
+| `fliggy_domestic` | `fliggy-domestic` | `fliggy_domestic` | `GET https://sjipiao.fliggy.com/searchow/search.htm` + `city_search.do` |
+| `fliggy_intl_calendar` | `fliggy-intl-calendar` | `fliggy_intl_calendar` | `GET https://r.fliggy.com/cheapestCalendar/pc` |
+| `qunar_list` | `qunar-list-session`（Phase 1 初稿）、`qunar-list`（PRD 草稿） | `qunar_list` | `POST https://m.flight.qunar.com/flight/api/touchInnerList` |
+| `fliggy_intl_poller` | `fliggy-intl-poller` | **`fliggy_intl_detail`** | `GET https://sijipiao.fliggy.com/ie/flight_search_result_poller.do` |
 
 > ⚠️ **文件名与渠道 ID 不是一回事**：`docs/fliggy-domestic-feasibility.md`、
 > `docs/fliggy-international-feasibility.md`、`docs/fliggy-x5-experiment.md`
@@ -60,8 +68,10 @@
 
 | 字段 | 含义 |
 |---|---|
-| `name` | 渠道 ID（下划线版，PRD 口径） |
+| `name` | **事实标识**：这个接口是什么（下划线版，PRD 口径） |
 | `id_aliases` | 历史别名（连字符版） |
+| `go_id` | **Go 侧 ID**：Go 常量 / JSON 输出字段 / 夹具目录名。**只有 5 条比价渠道有**；`qunar_airport_suggest` 无此字段。映射表见 `meta.go_id_map` |
+| `experimental` | 该渠道是否处于实验态。`true` = 标 experimental，**不进自动化验收** |
 | `method` / `url` / `query` / `body` | 请求契约 |
 | `headers` | 关键 header（含已验证的固定 `Referer` / `User-Agent`） |
 | `response` | 响应结构：`fields[]`（路径 + 类型 + 说明）、`price_field`、`price_type`、`currency`、`tax_included`、航司/航班/时刻字段 |
@@ -71,7 +81,7 @@
 | `rate_limit` | 限流与冷却（观测值 + 客户端最小间隔 + 建议频率） |
 | `validation_status` | 验证状态（见下表） |
 | `reference_implementation[]` | Python 参考实现的 `file` + `line` + `what` |
-| `go_port` | Go 端口方案：`recommendation`（`direct_http` / `sidecar` / `unsupported`）+ `reason` + `implementation_notes` |
+| `go_port` | Go 端口方案：`recommendation`（`direct_http` / `sidecar` / `unsupported`）+ `automated_acceptance`（`included` / `excluded`）+ `reason` + `implementation_notes` |
 
 `validation_status` 的取值（YAML 用英文枚举，中文对照见下表）：
 
@@ -183,6 +193,9 @@ Referer: https://m.flight.qunar.com/
 **直接 HTTP。** 纯 GET、无签名、纯 JSON/JSONP，无浏览器依赖。
 实现要点：① 同时兼容 JSON 与 JSONP 两种包裹；② `type` 映射为 `city/airport/other`；
 ③ 缓存城市→机场码映射（城市码基本不变），避免每次查询都打两遍接口。
+
+> 本渠道**不是比价渠道**，不设 `go_id`；它落在 Go 的 `internal/geo` 与 `search_airports`，
+> 不进 `channelsOk` / `channelsSkipped` / `channelsFailed`。
 
 ---
 
@@ -325,6 +338,7 @@ Content-Type: application/json
 ### Go 端口建议
 
 **直接 HTTP。** 纯 POST + JSON，无签名、无浏览器依赖。
+Go 侧渠道常量 / JSON 输出字段 / 夹具目录名一律用 **go_id `qunar_lowprice`**。
 实现要点：
 ① `price` 是**字符串**必须转 int（用 `strconv.Atoi`，失败按无价处理，**不要 panic**）；
 ② 批量按 **25** 切分；
@@ -476,6 +490,11 @@ Referer: https://sjipiao.fliggy.com/homeow/trip_flight_search.htm?tripType=0&dep
 **价格语义**：币种 **CNY**；接口**没有单独的税费字段**，
 展示口径为含税总价（**这一点未单独验证**，Go 侧不要自行拆分税）。
 
+> ⚠️ **未实测确证的假设**：把 `cabin.price` 当作到手价，依赖的是「展示口径为含税总价」这一**未实测确证**的假设。
+> 确证前该渠道报价 **`comparable=false`、不进 cheapest 结论**，
+> 固定注记文案：**「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」**。
+> 确证后回填并去掉该注记（见 §7.1 与 `channel-facts.yaml` 的 `cross_channel.price_normalization`）。
+
 ### 认证 / 签名 / 风控
 
 | 项 | 结论 |
@@ -516,6 +535,7 @@ Referer: https://sjipiao.fliggy.com/homeow/trip_flight_search.htm?tripType=0&dep
 ### Go 端口建议
 
 **直接 HTTP。** 两个纯 GET、无签名、无浏览器依赖。
+Go 侧渠道常量 / JSON 输出字段 / 夹具目录名一律用 **go_id `fliggy_domestic`**。
 实现要点：
 ① 城市码解析返回 **JSONP**，必须剥 `cb(...)` 包裹；
 ② `depCityName`/`arrCityName` **必须传中文名**——Go 侧应内部维护一份
@@ -639,6 +659,7 @@ Referer: https://sijipiao.fliggy.com/
 
 **直接 HTTP，但必须强制串行 + 自建令牌桶。**
 理由：接口本身无签名无浏览器挑战，纯 GET 即可。
+Go 侧渠道常量 / JSON 输出字段 / 夹具目录名一律用 **go_id `fliggy_intl_calendar`**。
 实现要点：
 ① **一个渠道一个全局冷却门**——不能并发，不能每个 goroutine 各自退避；
 ② 冷却时长按 300s 起步（实测 4~5.5 分钟，留余量）；
@@ -822,6 +843,7 @@ june_v   = '1683616182042'（静态常量，非时间戳）
 ### Go 端口建议
 
 **需 sidecar（浏览器），Go 侧只做编排。**
+Go 侧渠道常量 / JSON 输出字段 / 夹具目录名一律用 **go_id `qunar_list`**。
 
 理由三条：
 1. **签名不可复现**：`enhanceBase`/`nonSecure`/`buildBParam` 是自研加密，纯 Go 复现成本远高于收益；
@@ -839,9 +861,10 @@ Python 参考实现（`qunar_session.py`）已经把这套流程跑通，**可�
 
 ---
 
-## 6. `fliggy_intl_poller` — 飞猪国际航班明细（**已验证被拦**）
+## 6. `fliggy_intl_poller` — 飞猪国际航班明细（**重放路径已验证被拦**，`experimental`）
 
 > 这条不是「可用接口」，但必须写进契约：**否则 Go 侧会误以为国际明细可以直连。**
+> go_id：`fliggy_intl_detail`。
 
 ### 请求（页面自身发出的形态）
 
@@ -936,7 +959,18 @@ GET https://sijipiao.fliggy.com/ie/flight_search_result_poller.do
 
 ### Go 端口建议
 
-**需 sidecar（浏览器），且仅在「页面驱动」形态下有意义。**
+**需 sidecar（浏览器），且仅在「页面驱动」形态下有意义。本渠道标 `experimental`，不进自动化验收。**
+
+Go 侧渠道常量 / JSON 输出字段 / 夹具目录名一律用 **go_id `fliggy_intl_detail`**
+（事实标识名 `fliggy_intl_poller` 只用于指向这个接口，不要拿去当 ID 用）。
+
+**准确口径**（勿简化为「已验证被拦」）：
+- **已验证被拦的是「重放 / 合成」路径**——手工拼参数、复用会话标识重发，8 种绕过方式全败；
+- **「让真实页面自己发起请求」曾成功**——2026-12-05 08:30 会话中 6 条 poller 请求 HTTP 200、
+  响应体 220~255KB 的真实航班明细（回调名 `jsonp742` / `jsonp756` 是页面自己的 JSONP 计数器）；
+- 由此推出：**Go 直连必被拦**（没有浏览器指纹与交互，拿不到 x5 会话）；
+  **只有 sidecar 的真实浏览器上下文才可能通**；
+- 而 sidecar 形态本身稳定性不足（x5 冷却窗口长、连续请求即触发风控）。
 
 理由：
 1. x5 是浏览器指纹 + 交互 + 服务端会话三者耦合的风控，**Go 侧没有等价能力**；
@@ -948,8 +982,10 @@ GET https://sijipiao.fliggy.com/ie/flight_search_result_poller.do
 **Phase 2 的现实取舍建议**：
 - **国际线以 `fliggy_intl_calendar` 为主**（可直连、强限流但稳定），
   低价日历给出「未来 7 天每日到手价」，足够支撑「换个日期/换个中转站更便宜」的行程建议；
-- `fliggy_intl_poller` **列为暂不支持**（在 channel-facts.yaml 里标 `go_support: unsupported`），
-  需要国际**航班明细**时，退回用国内/国际低价日历 + 人工核对。
+- `fliggy_intl_poller` **列为暂不支持**（`channel-facts.yaml` 里 `go_port.recommendation: unsupported`），
+  同时标 `experimental: true`、`go_port.automated_acceptance: excluded` ——
+  **不得写进 Phase 2 的必过用例，也不得参与 cheapest 结论**；
+- 需要国际**航班明细**时，退回用国内/国际低价日历 + 人工核对。
 
 ---
 
@@ -957,15 +993,29 @@ GET https://sijipiao.fliggy.com/ie/flight_search_result_poller.do
 
 ### 7.1 价格口径不统一
 
-| 渠道 | 价格字段 | 是否含税 | 是否有税费字段 | 粒度 |
-|---|---|---|---|---|
-| `qunar_lowprice` | `data.asyncResultMap[fc].price`（string） | **是** | 否 | 单个最低价 |
-| `fliggy_domestic` | `cabin.price` / `ticketPrice` / `buildPrice`（int/string） | 是（未单独验证） | 否 | 每航班每舱位 |
-| `fliggy_intl_calendar` | `result[].price`（float） | **否** | **是**（`tax`） | 每日最低价 |
-| `qunar_list` | `data.flights[].price`（int） | 是 | 否 | 每航班 |
+| 渠道 | 价格字段 | 是否含税 | 是否有税费字段 | 粒度 | `comparable` |
+|---|---|---|---|---|---|
+| `qunar_lowprice` | `data.asyncResultMap[fc].price`（string） | **是** | 否 | 单个最低价 | `true` |
+| `fliggy_domestic` | `cabin.price` / `ticketPrice` / `buildPrice`（int/string） | **未实测确证**（假设含税） | 否 | 每航班每舱位 | **`false`** |
+| `fliggy_intl_calendar` | `result[].price`（float） | **否** | **是**（`tax`） | 每日最低价 | `true` |
+| `qunar_list` | `data.flights[].price`（int） | **未实测确证**（渠道未端到端打通） | 否 | 每航班 | **`false`** |
 
 → **聚合排序前必须统一成「到手价 = 票面价 + 税费」**。
 只有 `fliggy_intl_calendar` 需要自己加 `tax`；其余渠道的 `price` 直接当作到手价用。
+（**归一化公式**与**可比性**是两件事：`comparable=false` 的渠道照上式归一化，
+但确证前不参与跨渠道比价，也不进 cheapest 结论。）
+
+> ⚠️ **`comparable` 的含义（Go 侧必须照此实现）**：
+> - `comparable=true` —— 到手价口径**已实测确证**，可参与跨渠道比价与 cheapest 结论；
+> - `comparable=false` —— 口径仍是**未实测确证的假设**。确证前该渠道报价**不进 cheapest 结论**，
+>   也**不得宣称与其他渠道语义等价**。
+>
+> `fliggy_domestic` 的固定注记文案：**「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」**；
+> `qunar_list` 同理：**「去哪儿列表渠道未端到端打通，到手价口径待实测确证，跨渠道报价不得宣称语义等价」**。
+>
+> **为什么必须标**：测试夹具按 `channel-facts.yaml` 生成，
+> 把未验证的假设写成事实会**直接污染用例断言** —— 用例会围绕一个没验证过的含税口径去断言「谁更便宜」。
+> 确证后回填 `to_final_price` 并删除对应注记，`comparable` 才可置 `true`。
 
 ### 7.2 城市码三套体系，别混
 

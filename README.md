@@ -69,7 +69,11 @@ flight-mcp/
 | 3 | `fliggy_domestic` | 航线+日期 → 完整航班明细 | 否 | 否 | 否 | 未观察到限流 | **已验证可用** | 直接 HTTP |
 | 4 | `fliggy_intl_calendar` | 未来 7 天每日最低价（国际） | 否 | 否 | 否 | **≈5 分钟 1 次** | **已验证可用** | 直接 HTTP（强制串行） |
 | 5 | `qunar_list` | 去哪儿自有完整列表 | **是** | **是**（Bella） | 滑块+短信 | 未验证 | **部分验证**（签名通过，缺登录态） | **需 sidecar** |
-| 6 | `fliggy_intl_poller` | 国际完整航班明细 | 否 | 否 | **是**（x5） | 连续请求即触发风控 | **已验证被拦**（重放路径） | **需 sidecar / 暂不支持** |
+| 6 | `fliggy_intl_poller` | 国际完整航班明细 | 否 | 否 | **是**（x5） | 连续请求即触发风控 | **重放路径已验证被拦**（页面自身发起曾成功） | **需 sidecar / 暂不支持**，标 experimental |
+
+> 6 号的准确口径：**被拦的是「重放 / 合成」请求**；「让真实页面自己发起」曾成功。
+> 但那只在 **sidecar 的真实浏览器上下文**里才可能出现，**Go 直连必被拦** ——
+> 该渠道标 **experimental，不进自动化验收**。
 
 **一句话**：4 条渠道可以纯 HTTP 直连；2 条需要浏览器能力，走 sidecar。
 **Go 侧不实现浏览器挑战、不复现 Bella 签名**——只做编排与聚合。
@@ -81,6 +85,12 @@ flight-mcp/
 > 映射表见 `reference/channel-facts.yaml` 的 `meta.channel_id_aliases`
 > 与 `reference/channel-facts.md` 第 0 节。
 > ⚠️ `docs/fliggy-domestic-feasibility.md` 等是**文档文件名**，不是渠道 ID。
+>
+> **go_id**：上表是**事实标识 name**；Go 常量 / JSON 输出字段 / 夹具目录名用 **`go_id`**，
+> 映射见 `reference/channel-facts.yaml` 的 `meta.go_id_map`。
+> 5 条比价渠道的 go_id 与 name 相同，唯一例外是
+> `fliggy_intl_poller` → **`fliggy_intl_detail`**；
+> `qunar_airport_suggest` 不是比价渠道，**不设 go_id**。
 
 ---
 
@@ -125,6 +135,7 @@ python3 -m venv .venv
 | `cmd/` | MCP 服务入口（stdio transport） |
 | `internal/channel/qunar/` | 去哪儿适配器（suggest + lowest） |
 | `internal/channel/fliggy/` | 飞猪适配器（domestic + intl-calendar） |
+| `internal/channel/registry.go` | **渠道注册表**：事实标识 name ↔ `go_id` ↔ 适配器映射。**MCP 工具名以此为准** |
 | `internal/channel/sidecar/` | sidecar 客户端（去哪儿列表 / 国际 poller） |
 | `internal/aggregate/` | 多渠道聚合、去重、**到手价统一**、排序 |
 | `internal/city/` | 渠道无关的城市/机场模型 + 码制转换 + 缓存 |
@@ -134,18 +145,28 @@ python3 -m venv .venv
 
 ### MCP 工具（规划）
 
-| 工具 | 入参 | 返回 |
-|---|---|---|
-| `search_airports` | `city` | 城市码 + 全部机场码 |
-| `search_lowest_price` | `dep`, `arr`, `date`, `all_airports` | 跨渠道最低价 |
-| `search_price_calendar` | `dep`, `arr`, `start_date`, `days` | 每日最低价序列 |
-| `search_flights` | `dep`, `arr`, `date`, `max_price`, `limit` | 完整航班明细（按价升序） |
-| `search_qunar_flights` | `dep`, `arr`, `date`, `allow_login_prompt` | 去哪儿自有列表（需凭证） |
-| `compare_prices` | `dep`, `arr`, `date`（或日期窗口） | **多渠道聚合、到手价统一、按价升序**（新增能力，Python 版没有） |
+**最终 7 个工具**：
+
+| 工具 | 入参 | 返回 | 主要渠道（go_id） |
+|---|---|---|---|
+| `search_flights_multi_source` | `dep`, `arr`, `date`, `max_price`, `limit` | **多渠道聚合、到手价统一、按价升序**的航班结果（Python 版没有的能力） | `qunar_lowprice` / `fliggy_domestic` / `qunar_list`（有凭证时） |
+| `search_airports` | `city` | 城市码 + 全部机场码 | `qunar_airport_suggest`（非比价渠道） |
+| `compare_itinerary_options` | `dep`, `arr`, `date`（或日期窗口） | 行程方案对比：换日期 / 换中转站 / 经停顺序调优后的可比报价 | 聚合层 |
+| `suggest_itinerary_variants` | `dep`, `arr`, `date` | 行程变体建议（周边更便宜目的地、更优经停顺序） | 聚合层 + 周边目的地辅助接口 |
+| `search_flight_details` | `dep`, `arr`, `date`, `max_price`, `limit` | 单条航线的完整航班明细（航班号 / 时刻 / 航站楼 / 机型 / 舱位） | `fliggy_domestic` / `qunar_list` |
+| `search_cheapest_dates` | `dep`, `arr`, `start_date`, `days` | 每日最低价序列 | `fliggy_intl_calendar`（国际线走此工具，内部标 experimental） |
+| `check_channel_health` | — | 各渠道可用性 / 限流 / 凭证状态 | 全部 |
+
+> ⚠️ **工具名以 Go 注册表 `internal/channel/registry.go` 与 `docs/spec` 的规格为准。**
+> 早期草稿里的 `search_lowest_price` / `search_price_calendar` / `search_flights` /
+> `search_qunar_flights` / `compare_prices` **已作废**，不要实现，也不要在文档里再引用。
+> 国际日历不单设工具，走 `search_cheapest_dates` 内部标 experimental。
 
 ### 关键设计约束（来自实测，务必遵守）
 
 1. **到手价统一**：只有 `fliggy_intl_calendar` 的价格需要 `+ tax`；其余渠道的 `price` 直接当作到手价。
+   但 **`fliggy_domestic` 与 `qunar_list` 的含税口径尚未实测确证**，确证前 `comparable=false`、
+   不进 cheapest 结论 —— 详见 `reference/channel-facts.md` §7.1。
 2. **区分「无数据」与「失败」**：结果模型至少要能区分 `ok / no_data / blocked / error`。
 3. **国际日历强制串行**：全局令牌桶，冷却 300s；连续两次失败判定为「无数据」并缓存。
 4. **城市码三套体系**：去哪儿（IATA 机场码）、飞猪（自有城市码）、IATA —— 必须由适配层转换，
@@ -169,7 +190,8 @@ python3 -m venv .venv
 **当用户没有固定日期时，主动微调行程找更便宜的方案**。
 
 - 落地位置：`skills/flight-price-planner/`（当前 `skills/README.md` 只是占位说明）
-- 依赖：Phase 2 的 MCP 工具（尤其 `compare_prices` 与 `search_price_calendar`）
+- 依赖：Phase 2 的 MCP 工具（尤其 `compare_itinerary_options` 与 `search_cheapest_dates`）
+  ——**工具名以 Go 注册表 `internal/channel/registry.go` 与 `docs/spec` 的规格为准**
 - 能力点：
   - 换日期比价（国际线靠 `fliggy_intl_calendar` 的 7 天窗口）
   - 换中转站比价（靠 `fliggy_domestic` 的经停字段 + 组合查询）
