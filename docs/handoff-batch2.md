@@ -85,7 +85,7 @@
 | **整体超时的产出点** | `httpx` 不产出 `ErrTimeout` ⇒ 对外 `Timeout` 的**唯一**产出点是聚合层；判定用**聚合层自己的 ctx 状态**，不从渠道错误反推 | 方案 v7 §10.1（第三批实现） |
 | **工具级耗尽的两种边界** | 已有渠道结果 → `ok=true`、未完成渠道按渠道级失败进 `channelsFailed`（`ChannelUnavailable`，cause=整体预算耗尽）；一个结果都没有 → `ok=false` + `Timeout` + 四集合全空 | 方案 v7 §10.1 |
 | **不变式落点** | 「渠道级失败集合里不得出现 `Timeout`」落在**聚合层**，**不在 `coverage.Build` 加硬校验** | 与测试侧已对齐 |
-| **可测断言边界清单** | 25 行 v2（第 17 行改写 + 第 25 行新增），已交产品只读复核 | `outbox/boundary-list-v2.md` |
+| **可测断言边界清单** | **26 行 v3**（第 12/13/15/18/20 行按 PRD v1.8 修正 + 新增第 26 行「整体超时」），已交产品复核 | `docs/boundary-list.md` |
 | **`totalDurationMin`** | 拿不到时刻出 **`null`** 不是 `0`；规则原文在 PRD **§7.6 与 §4.5**（不是 §7.5） | 方案 v7 |
 | **PRD §4.1 reason 枚举** | 第四个值 `malformed_credential` **已由产品补上**（PRD v1.8，`2f23f2b`）—— 只补列举、未改口径 | `2f23f2b` |
 
