@@ -7,7 +7,7 @@
 
 `class` 列是**内部 kind**（诊断用），`errorType` 列是**对外值**（PRD §4.0 枚举）。两者**绝不能混** —— 内部 kind 不出现在响应的 `errorType` 字段（TC-AC4-11）。
 
-## v3 相对 v2 的改动（5 处生效 + 1 处按裁定不改，其余 20 行逐字不变）
+## v3 相对 v2 的改动（6 处生效 + 1 处按裁定不改，其余 20 行逐字不变）
 
 | # | 改哪 | 改成什么 | 依据 |
 |---|---|---|---|
@@ -17,6 +17,7 @@
 | 4 | **新增第 26 行** | 「整体超时（工具级 15 秒墙钟耗尽、未取得任何渠道结果）」 | PRD §7.1 第 1113 行（v1.7 新增的第 22 行）+ 李阳裁定的工具级两种边界。**内部 kind 另立，不复用渠道级的 `network`** |
 | 5 | 第 10 行 重试列 | 「否（等 `retryAfterSec`）」→「否（`retryAfterSec` 是给用户的等待提示，**不在工具内 sleep**）」 | PRD §7.2：限流**不重试**、不得密集重试。若实现侧照字面在工具内等 300 秒，会顶穿工具级 15 秒预算、整体退化成 `Timeout`（老四-产品提示） |
 | 6 | 第 15 / 18 行 | 加注 PRD 出处 | 第 15 行（`bstatus.code=-50`）只在 §3.7.2 判定表有锚点、§7.1 矩阵无单独行；第 18 行（响应体过大）在 PRD 无出处 —— 两行都是**实现侧兜底**，标注出来免得测试侧找不着依据 |
+| 7 | 第 16 行 输入 | 补半句「**按网络类同处理**」 | 李阳对「第 10 / 16 行措辞」的裁定（台账 §6.2）：PRD §7.2 的重试行字面只写「网络超时 / 5xx → 重试」，「网络不可达」不在字面里 —— **这半句正是把它纳入重试的那半句**。**行为不变**（重试列仍是「工具内退避重试 2 次」），只是把依据写进清单 |
 
 ### 与产品复核意见的一处差异（按裁定执行）
 
@@ -43,7 +44,7 @@
 | 13 | HTTP 4xx（除 401/403/407/**404**/429） | `http_status` | `ChannelUnavailable` | `channelsFailed` + `channelsQueried` | 否 | true | 不由它决定 |
 | 14 | 上游 `code=-1` / `bstatus.code=1999` | `upstream` | `ChannelUnavailable`（文案细分 `signature_failed`） | `channelsFailed` + `channelsQueried` | 否 | true | 不由它决定 |
 | 15 | 上游 `bstatus.code=-50`（**实现侧兜底**，PRD §3.7.2 判定表有锚点、§7.1 矩阵无单独行） | `upstream` | `ChannelUnavailable`（文案细分 `upstream_param_error`） | `channelsFailed` + `channelsQueried` | 否 | true | 不由它决定 |
-| 16 | 网络不可达 | `network` | `ChannelUnavailable` | `channelsFailed` + `channelsQueried` | 工具内退避重试 2 次 | true | 不由它决定 |
+| 16 | 网络不可达（**按网络类同处理**） | `network` | `ChannelUnavailable` | `channelsFailed` + `channelsQueried` | 工具内退避重试 2 次 | true | 不由它决定 |
 | 17 | **渠道级**单次请求超时（该渠道自己的请求预算耗尽） | `network` | `ChannelUnavailable` | `channelsFailed` + `channelsQueried` | 工具内退避重试 2 次 | true | 不由它决定 |
 | 18 | 响应体过大（解析不出结构）（**实现侧兜底**，PRD 无对应行） | `parse` | `ChannelUnavailable` | `channelsFailed` + `channelsQueried` | 否 | true | 不由它决定 |
 | 19 | 2xx + 合法 JSON，且**不在**已列业务码里 | —（正常） | — | `channelsSucceeded` + `channelsQueried` | — | true | 由 A 类渠道报价条数决定 |
@@ -55,11 +56,12 @@
 | 25 | **凭证格式非法**（凭证文件在，但内容/字段格式非法；**本地判定、不触网**，请求从未发出） | `credential_invalid`（内部细分 `malformed_credential`） | `CredentialExpired`（诊断用） | `channelsSkipped`（reason=`malformed_credential`），**不进** `channelsQueried`、**不进** `channelsFailed` | 否 | true | 不由它决定 |
 | 26 | **整体超时**（工具级 15 秒墙钟耗尽、未取得任何渠道结果） | `timeout`（`apperr.ErrTimeout`，**整体级哨兵；不复用**渠道级的 `network`） | `Timeout` | **四集合全空** | 否 | **false** | — |
 
-## 三条实现约束（与第 12 / 13 / 20 / 26 行直接相关）
+## 四条实现约束（与第 12 / 13 / 20 / 26 行直接相关）
 
 1. **第 20 行与 `apperr` 层的内部映射不冲突**：`KindCode(ErrNoData) == "NoData"` 这条**内部**断言保留；但**聚合层不得把 `no_data` 写进响应体的 `errorType`** —— 渠道正常但无报价 ⇒ `dataEmpty=true` + `quotes=[]`，响应体**不得出现** `errorType`（PRD §4.0 / §7.1 / AC-4.6）。第三批聚合层落地时补一条断言守它。
 2. **第 4 行与第 25 行在哨兵层不可区分**：`apperr.ErrCredentialInvalid` 与 `apperr.ErrAuthRequired` 是**同一个 error 值**（`apperr.go` 的别名）⇒「HTTP 401/407（failed 语义）」与「凭证格式非法（skipped 语义）」只能靠 coverage 的 `reason` 字段区分。**实现侧不许拿同一个哨兵同时表达 skipped 与 failed**：failed 用哨兵、skipped 用 `reason`，两处分别断言。
 3. **第 26 行的唯一产出点是聚合层**：`httpx` 自此**不产出任何 `ErrTimeout`**（渠道级任何超时都归 `ChannelUnavailable`，见第 17 行）⇒ 对外 `Timeout` 若聚合层不实现，就是**永不出现的枚举值**。判定用**聚合层自己的 ctx 状态**（`DeadlineExceeded`），不从渠道错误反推。工具级 15 秒耗尽的另一种边界（**已有渠道结果**）⇒ 整体 `ok=true`、未完成渠道按**渠道级失败**进 `channelsFailed`（`ChannelUnavailable`，cause=整体预算耗尽）、已完成渠道结果照常（李阳裁定）。
+4. **出参层的「未知」不许塌成 `0`（第三批硬约束）**：领域层 `Suggestion.DurationDeltaMin` 的类型是 `int`（它的字段注释自己写着「不代表『与基准持平』，未知请看 `Delta.DurationMin == nil`」）—— **领域层这样可以**（旁边有 `*int` 能判未知），但 `internal/mcpserver` 填出参时，**对外的「时长差 / 多花多少分钟」字段必须能表达未知（`null`），不许把领域层的 `0` 直接搬出去**。依据 PRD §7.6（拿不到时刻出 `null` 不是 `0`）、§4.5、AC-9.7。验收点：**时长未知 ⇒ 对外的时长差字段是 `null`；`durationKnown == false` 时不许出现任何「差 0 分钟 / 与基准持平」的表述**。同理，**排序时 `nil` 必须显式排到末尾**（PRD 第 622 行「`null` 排最后」）—— 不许用 `0` 或 `-1` 顶替 `nil`。
 
 ## 四条不变式（`coverage.Validate` 会实际校验，测试侧可直接构造 `coverage.Build` 的输入来断言）
 
