@@ -112,8 +112,16 @@ const (
 	KindCredentialInvalid = "credential_invalid"
 	// KindRiskControl 是风控拦截（code=7 / bstatus.code=10004 / 滑块 / x5 / HTTP 403）。
 	KindRiskControl = "risk_control"
-	// KindNetwork 是网络不可达 / 超时。
+	// KindNetwork 是网络不可达 / **渠道级**超时（单次请求超时、该渠道连同重试与
+	// 退避超过自身预算）。
 	KindNetwork = "network"
+	// KindTimeout 是**整体超时**（工具级墙钟耗尽、未取得任何渠道结果）。
+	//
+	// 它与渠道级超时**严格分开**：渠道级任何超时都归 KindNetwork，整体超时是
+	// **聚合层**的判定（对外 `Timeout`）。若两者共用同一个内部 kind，同一个值就会
+	// 同时描述两种含义（对外一个是 ChannelUnavailable、一个是 Timeout），诊断时
+	// 分不开（李阳裁定 2026-12-05）。
+	KindTimeout = "timeout"
 	// KindHTTPStatus 是 HTTP 状态码异常（429 单独走 RateLimited）。
 	KindHTTPStatus = "http_status"
 	// KindParse 是上游响应结构变了（解析不出结构）。
@@ -152,6 +160,7 @@ const (
 	ClassCredentialInvalid = KindCredentialInvalid
 	ClassRiskControl       = KindRiskControl
 	ClassNetwork           = KindNetwork
+	ClassTimeout           = KindTimeout
 	ClassHTTPStatus        = KindHTTPStatus
 	ClassParse             = KindParse
 	ClassUpstream          = KindUpstream
@@ -301,7 +310,8 @@ func KindCode(err error) string {
 //
 // 取值与内部 kind 同一套词表：调用方拿到的 class 可以直接对应本包文档里的
 // 「内部 kind → 对外 errorType」表。ErrUpstreamChanged 归 parse、
-// ErrChannelUnavailable 归 network、ErrRateLimited 归 http_status。
+// ErrChannelUnavailable 归 network、ErrRateLimited 归 http_status、
+// ErrTimeout 归 timeout（**整体级**，与渠道级超时的 network 分开）。
 func ClassOf(err error) string {
 	return KindOf(err)
 }
@@ -317,8 +327,8 @@ func KindOf(err error) string {
 	if errors.As(err, &e) && e.Class != "" {
 		switch e.Class {
 		case ClassAuthRequired, ClassCredentialInvalid, ClassRiskControl, ClassNetwork,
-			ClassHTTPStatus, ClassParse, ClassUpstream, ClassNoData, ClassInvalidInput,
-			ClassNotFound, ClassLoginRequired, ClassInternal:
+			ClassTimeout, ClassHTTPStatus, ClassParse, ClassUpstream, ClassNoData,
+			ClassInvalidInput, ClassNotFound, ClassLoginRequired, ClassInternal:
 			return e.Class
 		}
 	}
@@ -353,8 +363,13 @@ func KindOf(err error) string {
 		return KindUpstream
 	case errors.Is(err, ErrUpstreamChanged):
 		return KindParse
-	case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
+	case errors.Is(err, ErrChannelUnavailable):
 		return KindNetwork
+	case errors.Is(err, ErrTimeout):
+		// 整体超时的内部 kind 单独一个值，不与渠道级超时的 network 混用
+		//（李阳裁定 2026-12-05：对外分别是 Timeout 与 ChannelUnavailable，
+		// 内部再同值就分不开了）。
+		return KindTimeout
 	default:
 		return KindInternal
 	}
@@ -389,7 +404,9 @@ func IsRetryable(err error) bool {
 		errors.Is(err, ErrLoginAbandoned),
 		errors.Is(err, ErrLoginStateMissing),
 		errors.Is(err, ErrBrowserUnavailable),
-		errors.Is(err, ErrCredentialStoreUnwritable):
+		errors.Is(err, ErrCredentialStoreUnwritable),
+		errors.Is(err, ErrTimeout):
+		// 整体超时 = 工具级预算已经耗尽，再重试没有意义（边界清单第 26 行：重试「否」）。
 		return false
 	default:
 		return true
