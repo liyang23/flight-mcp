@@ -1,7 +1,7 @@
 # 细化需求说明：flight-mcp —— Go 版多渠道比价 MCP 服务 + 行程票价建议 skill
 
-- 文档版本：**v1.7**
-- 日期：2026-12-05（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 同日增补）
+- 文档版本：**v1.8**
+- 日期：2026-12-05（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 同日增补）
 - 作者：老四-产品（v1.3 的改动由 大姐夫-研发 按 李阳-项目经理 的裁定代改，老四-产品复核并补全 §11 Q10 及相关条目）
 - 需求方：李阳-项目经理（转 owner 2026-12-05 两句话需求 + 三条追加决定）
 - 实施： 大姐夫-研发　　测试： 老大-测试
@@ -60,6 +60,10 @@
 4. **§7.1 表下补两条注**：①「**超时口径（v1.7 收口）**」——**渠道级任何超时**（单次请求超时、该渠道重试+退避超过自身预算）→ `ChannelUnavailable`；**`Timeout` 只用于整体级**（工具级 15 秒墙钟耗尽且未取得任何渠道结果时）；②「**403 一律判风控**」——状态码即判据、不看响应体，误判代价可控（渠道级失败、其余渠道照常、整体 `ok=true`）。
 5. **AC-5.1** 的行数从「v1.2 起共 17 行」改成「**v1.7 起共 22 行**」——AC-5.1 要求按 §7.1 **逐行**构造输入，没有「整体超时」这一行测试侧无法逐行覆盖。
 6. **新增 AC-1.8**：把 §3.2 表下**已有**的 `fliggy_intl_detail`（二期）边界注落成可测条目（**不改口径**）——`comparable == true` 但仍 experimental 的渠道，二期启用前不参与任何跨渠道 `cheapest` 结论（skill 侧对应 SP-17，测试侧 `TC-AC9-11【二期】`）。
+
+**v1.8 变更**（李阳-项目经理 2026-12-05 批准；**只补列举，口径一个字未改**）：
+
+1. **§4.1 的 `channelsSkipped.reason` 取值枚举补第四个值 `malformed_credential`**：§4.0 的 `CredentialExpired` 行与 §7.1 的「鉴权渠道**凭证格式非法**」行（v1.7）**已经用上** `reason="malformed_credential"`，而 §4.1 只列了三个值（`no_credential` / `disabled_by_user` / `not_applicable`）——同一份 PRD 两处不一致。**只补列举**：该形态仍属「主动跳过」而非失败（本地判定、不触网，不进 `channelsFailed`），**§4.0 / §7.1 的口径与 §4.1 的三条不变式①②③一律不动**。实现侧已落（研发 `f53e035` 的 `internal/coverage` `coverage.ReasonMalformedCredential`），测试侧按同一值断言。
 
 ---
 
@@ -611,7 +615,7 @@ flight-mcp（Go 服务，stdio）
 | `channelsSkipped` | **主动跳过**的渠道（如鉴权渠道无凭证） | `[{"channel":"qunar_list","reason":"no_credential"}]` |
 | `channelsFailed` | **失败**的渠道（带 errorType） | `[{"channel":"fliggy_intl_calendar","errorType":"RateLimited",...}]` |
 
-> **鉴权渠道无凭证属于 `channelsSkipped`，不属于 `channelsFailed`**——它不是故障，是「这一条没走」。`channelsSkipped` 的 `reason` 取值：`no_credential`（缺凭证）/ `disabled_by_user`（用户显式关闭该渠道）/ `not_applicable`（本次查询形态不适用）。
+> **鉴权渠道无凭证属于 `channelsSkipped`，不属于 `channelsFailed`**——它不是故障，是「这一条没走」。`channelsSkipped` 的 `reason` 取值：`no_credential`（缺凭证）/ `disabled_by_user`（用户显式关闭该渠道）/ `not_applicable`（本次查询形态不适用）/ `malformed_credential`（**凭证格式非法**；本地判定、**不触网**，见 §4.0 `CredentialExpired` 行与 §7.1 对应行）。
 
 > **四个集合的三条不变式**（v1.4 收口，与测试侧用例集 §1.2.2 一致）：① `channelsQueried == channelsSucceeded ⊎ channelsFailed`（并集相等、互斥）；② `channelsSkipped ∩ channelsQueried == ∅`（无凭证的鉴权渠道**只在** `channelsSkipped`，**不得**出现在 `channelsQueried`）；③ `AllChannelsUnavailable` 只在**实际尝试的渠道非空且全部失败**时触发。**示例与表格冲突时以表格为准，示例按表格改。**
 
