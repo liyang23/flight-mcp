@@ -218,6 +218,7 @@ flight-mcp（Go 服务，stdio）
 | `bookable` | 是否为可出票报价 | **首批全部为 `false`**——低价库与日历价都是「当前报价，不保证可出票」 |
 | `stale` / `observedAt` | 是否来自缓存、数据观测时刻 | 缓存命中必须 `stale=true` |
 | `segments` | 分段明细 | 仅 `detailLevel=list` 时非空 |
+| `segments[].durationMin` | 该航段的飞行时长（分钟） | 拿不到该航段的真实起降时刻 ⇒ **`null`**（**不写 0**）；判「未知」只认 `durationKnown`，见 §7.6 |
 
 **各渠道的四个固定值（`kind` / `priceBasis` / `comparable` / `note`）**
 
@@ -1165,6 +1166,8 @@ flight-mcp（Go 服务，stdio）
 - 首批**国内航线**可以完整验证 owner 的示例 ①（中转时长权衡）。
 - 国际线要支持示例 ①，需要 `fliggy_intl_detail`（sidecar）。**建议研发把 `scripts/x5/poller_resps.jsonl` 里的真实响应固化为 fixture**，用它验证国际明细的解析、字段口径（含 `adultPrice` 单位为分、`transferCity` 列表解析）与时长口径逻辑，不依赖实时过风控。实时抓取放到二期。
 - 若确实需要给国际线一个估算时长，必须用 `durationEstimated=true` 标记，并假设中转最短衔接时间，skill 必须向用户明说「中转时长为估算，未从实时时刻表核验」。
+- **时长「未知」一律出 `null`，不写 0；且判「未知」只认 `durationKnown`，不认「数值是不是 0」**：拿不到真实时刻的字段（`totalDurationMin` / `transferDurationMin` / `segments[].durationMin`，见 §3.2、§4.5）出 `null`；**已知 0 是合法值** —— 例如 §4.5 的 `delta.durationMin: 0` 表示「调顺序不增加总时长」，**不得**被当成「未知」改写成 `null`，也不得用「值是不是 0」反推未知。
+- **行程方案（option）的逐段时长不在对外字段里**：option 的 leg 只有出发/到达/日期与该段的 `totalPrice` / `quote` / `priced`（§4.5），**不带时长字段**；option 级的时长只用 `totalDurationMin` / `transferDurationMin` / `durationKnown`（§4.5、§5.1）。**对外响应不得在 option 的 leg 上另加 `durationMin`** —— 逐航段的时长已由报价的 `segments[].durationMin` 表达（§3.2），且只在明细级报价（`detailLevel=list`）时才有。
 
 ---
 
