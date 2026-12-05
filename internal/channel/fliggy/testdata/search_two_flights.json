@@ -1,0 +1,48 @@
+{
+  "data": {
+    "aircodeNameMap": {
+      "CZ": "南方航空",
+      "MU": "东方航空"
+    },
+    "airportMap": {
+      "PKX": "北京大兴",
+      "HGH": "杭州萧山"
+    },
+    "flight": [
+      {
+        "flightNo": "CZ8853",
+        "airlineCode": "CZ",
+        "depTime": "2026-12-21 21:30:00",
+        "arrTime": "2026-12-21 23:35:00",
+        "depAirport": "PKX",
+        "depTerm": "T4",
+        "arrAirport": "HGH",
+        "arrTerm": "T4",
+        "stop": "0",
+        "flightType": "波音737-800",
+        "cabin": {
+          "price": 330,
+          "specialType": "经济舱",
+          "discount": "8.5"
+        }
+      },
+      {
+        "flightNo": "MU5193",
+        "airlineCode": "MU",
+        "depTime": "2026-12-21 07:25:00",
+        "arrTime": "2026-12-21 09:30:00",
+        "depAirport": "PKX",
+        "depTerm": "",
+        "arrAirport": "HGH",
+        "arrTerm": "T3",
+        "stop": "0",
+        "flightType": "空客320",
+        "cabin": {
+          "ticketPrice": "400",
+          "specialType": "经济舱",
+          "discount": "9.0"
+        }
+      }
+    ]
+  }
+}

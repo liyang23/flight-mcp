@@ -1,0 +1,1 @@
+cb({"synthetic": true, "_note": "合成用例：city_search.do 的 JSONP 包裹（callback=cb），标记在 JSON 载荷内部。", "result": [{"cityCode": "SIA", "cityName": "西安", "py": "xa", "hasAirport": true, "isProvince": false}, {"cityCode": "XIAN", "cityName": "西安咸阳", "py": "xianyang", "hasAirport": true, "isProvince": false}]})

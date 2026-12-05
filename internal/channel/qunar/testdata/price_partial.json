@@ -1,0 +1,12 @@
+{
+  "synthetic": true,
+  "_note": "合成用例：请求里给了 3 个 flightCode（PEK_HGH / SHA_CAN / PKX_SZX），响应只命中 1 个；缺 key 表示该条无价，不是失败。",
+  "data": {
+    "asyncResultMap": {
+      "PEK_HGH_2026-12-21": {
+        "flightCode": "PEK_HGH_2026-12-21",
+        "price": "310"
+      }
+    }
+  }
+}

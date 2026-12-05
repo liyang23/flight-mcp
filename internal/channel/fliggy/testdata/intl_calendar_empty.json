@@ -1,0 +1,6 @@
+{
+  "synthetic": true,
+  "_note": "合成用例：请求成功但该日期段没有预置价格。",
+  "success": true,
+  "result": []
+}

@@ -1,0 +1,118 @@
+{
+  "synthetic": true,
+  "note": "人工合成的多渠道报价夹具，不是真实抓包数据，不含任何凭证明文。仅供 internal/price 的排序与口径回归使用（PRD AC-2.6）。",
+  "prd": "PRD v1.3 §3.2 / §4.1 / AC-2.6",
+  "query": {
+    "dep": "北京",
+    "arr": "杭州",
+    "date": "2026-12-20",
+    "tripType": "oneway",
+    "adult": 1
+  },
+  "quotes": [
+    {
+      "channel": "qunar_lowprice",
+      "date": "2026-12-20",
+      "totalPriceCents": 38000,
+      "totalDurationMin": null,
+      "stops": 0,
+      "cabin": "",
+      "detailLevel": "lowest",
+      "currency": "CNY",
+      "passenger": { "adult": 1, "child": 0, "infant": 0 },
+      "priceBreakdownKnown": false,
+      "observedAt": "2026-12-05T10:12:03+08:00"
+    },
+    {
+      "channel": "fliggy_domestic",
+      "date": "2026-12-20",
+      "totalPriceCents": 31000,
+      "totalDurationMin": 165,
+      "stops": 0,
+      "cabin": "经济舱",
+      "detailLevel": "list",
+      "currency": "CNY",
+      "passenger": { "adult": 1, "child": 0, "infant": 0 },
+      "priceBreakdownKnown": false,
+      "observedAt": "2026-12-05T10:12:03+08:00"
+    },
+    {
+      "channel": "qunar_list",
+      "date": "2026-12-20",
+      "totalPriceCents": 28000,
+      "totalDurationMin": null,
+      "stops": 0,
+      "cabin": "经济舱",
+      "detailLevel": "list",
+      "currency": "CNY",
+      "passenger": { "adult": 1, "child": 0, "infant": 0 },
+      "priceBreakdownKnown": false,
+      "observedAt": "2026-12-05T10:12:03+08:00"
+    },
+    {
+      "channel": "fliggy_domestic",
+      "date": "2026-12-20",
+      "totalPriceCents": 42000,
+      "totalDurationMin": 120,
+      "stops": 0,
+      "cabin": "经济舱",
+      "detailLevel": "list",
+      "currency": "CNY",
+      "passenger": { "adult": 1, "child": 0, "infant": 0 },
+      "priceBreakdownKnown": false,
+      "observedAt": "2026-12-05T10:12:03+08:00"
+    },
+    {
+      "channel": "qunar_lowprice",
+      "date": "2026-12-20",
+      "totalPriceCents": 36000,
+      "totalDurationMin": null,
+      "stops": 0,
+      "cabin": "",
+      "detailLevel": "lowest",
+      "currency": "CNY",
+      "passenger": { "adult": 1, "child": 0, "infant": 0 },
+      "priceBreakdownKnown": false,
+      "observedAt": "2026-12-05T10:12:03+08:00"
+    },
+    {
+      "channel": "fliggy_domestic",
+      "date": "2026-12-20",
+      "totalPriceCents": 28000,
+      "totalDurationMin": null,
+      "stops": 0,
+      "cabin": "经济舱",
+      "detailLevel": "list",
+      "currency": "CNY",
+      "passenger": { "adult": 1, "child": 0, "infant": 0 },
+      "priceBreakdownKnown": false,
+      "observedAt": "2026-12-05T10:12:03+08:00"
+    },
+    {
+      "channel": "qunar_list",
+      "date": "2026-12-20",
+      "totalPriceCents": 35000,
+      "totalDurationMin": 180,
+      "stops": 1,
+      "cabin": "经济舱",
+      "detailLevel": "list",
+      "currency": "CNY",
+      "passenger": { "adult": 1, "child": 0, "infant": 0 },
+      "priceBreakdownKnown": false,
+      "observedAt": "2026-12-05T10:12:03+08:00"
+    },
+    {
+      "channel": "fliggy_domestic",
+      "date": "2026-12-20",
+      "totalPriceCents": 31000,
+      "totalDurationMin": null,
+      "stops": 1,
+      "cabin": "经济舱",
+      "detailLevel": "list",
+      "currency": "CNY",
+      "passenger": { "adult": 1, "child": 0, "infant": 0 },
+      "priceBreakdownKnown": false,
+      "observedAt": "2026-12-05T10:12:03+08:00"
+    }
+  ]
+}

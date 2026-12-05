@@ -1,0 +1,63 @@
+{
+  "synthetic": true,
+  "_note": "合成用例：success=true，未来 7 天每日票面价 + 税费；总价 = price + tax。",
+  "success": true,
+  "result": [
+    {
+      "leaveDate": "2026-12-15",
+      "backDate": null,
+      "price": 344.0,
+      "tax": 550.0,
+      "discount": 0.75,
+      "url": "https://sijipiao.fliggy.com/ie/flight_search_result.htm?depCity=SHA&arrCity=TYO&depDate=2026-12-15"
+    },
+    {
+      "leaveDate": "2026-12-16",
+      "backDate": null,
+      "price": 380.0,
+      "tax": 550.0,
+      "discount": 0.78,
+      "url": "https://sijipiao.fliggy.com/ie/flight_search_result.htm?depCity=SHA&arrCity=TYO&depDate=2026-12-16"
+    },
+    {
+      "leaveDate": "2026-12-17",
+      "backDate": null,
+      "price": 431.0,
+      "tax": 550.0,
+      "discount": 0.82,
+      "url": "https://sijipiao.fliggy.com/ie/flight_search_result.htm?depCity=SHA&arrCity=TYO&depDate=2026-12-17"
+    },
+    {
+      "leaveDate": "2026-12-18",
+      "backDate": null,
+      "price": 460.0,
+      "tax": 620.0,
+      "discount": 0.85,
+      "url": "https://sijipiao.fliggy.com/ie/flight_search_result.htm?depCity=SHA&arrCity=TYO&depDate=2026-12-18"
+    },
+    {
+      "leaveDate": "2026-12-19",
+      "backDate": null,
+      "price": 520.0,
+      "tax": 550.0,
+      "discount": 0.88,
+      "url": "https://sijipiao.fliggy.com/ie/flight_search_result.htm?depCity=SHA&arrCity=TYO&depDate=2026-12-19"
+    },
+    {
+      "leaveDate": "2026-12-20",
+      "backDate": null,
+      "price": 480.0,
+      "tax": 794.0,
+      "discount": 0.9,
+      "url": "https://sijipiao.fliggy.com/ie/flight_search_result.htm?depCity=SHA&arrCity=TYO&depDate=2026-12-20"
+    },
+    {
+      "leaveDate": "2026-12-21",
+      "backDate": null,
+      "price": 520.0,
+      "tax": 794.0,
+      "discount": 0.95,
+      "url": "https://sijipiao.fliggy.com/ie/flight_search_result.htm?depCity=SHA&arrCity=TYO&depDate=2026-12-21"
+    }
+  ]
+}

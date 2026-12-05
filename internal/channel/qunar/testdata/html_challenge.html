@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<!-- 合成夹具：模拟去哪儿风控验证页（human challenge）。不含任何真实凭证、会话或账号信息。 -->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>安全验证</title>
+</head>
+<body>
+  <div id="challenge" class="verify-page">
+    <h1>安全验证</h1>
+    <p>检测到异常访问，请完成滑块验证后继续。</p>
+    <div class="slider-wrap" data-token="SENTINEL_FAKE_CHALLENGE_TOKEN">
+      <span class="slider-text">向右滑动完成验证</span>
+    </div>
+    <form action="/verify" method="post">
+      <input type="hidden" name="token" value="SENTINEL_FAKE_CHALLENGE_TOKEN">
+      <input type="hidden" name="JSESSIONID" value="SENTINEL_FAKE_JSESSIONID_VALUE">
+      <button type="submit">提交</button>
+    </form>
+  </div>
+</body>
+</html>

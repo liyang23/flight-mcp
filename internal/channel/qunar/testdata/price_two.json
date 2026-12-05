@@ -1,0 +1,14 @@
+{
+  "data": {
+    "asyncResultMap": {
+      "PEK_HGH_2026-12-21": {
+        "flightCode": "PEK_HGH_2026-12-21",
+        "price": "310"
+      },
+      "SHA_CAN_2026-12-21": {
+        "flightCode": "SHA_CAN_2026-12-21",
+        "price": "360"
+      }
+    }
+  }
+}

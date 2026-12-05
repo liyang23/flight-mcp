@@ -1,0 +1,108 @@
+{
+  "synthetic": true,
+  "_note": "合成用例：25 条 flightCode，正好是低价库批量切分上限（BATCH_LIMIT=25）。",
+  "data": {
+    "asyncResultMap": {
+      "PEK_HGH_2026-12-21": {
+        "flightCode": "PEK_HGH_2026-12-21",
+        "price": "310"
+      },
+      "PEK_SHA_2026-12-21": {
+        "flightCode": "PEK_SHA_2026-12-21",
+        "price": "328"
+      },
+      "PEK_CAN_2026-12-21": {
+        "flightCode": "PEK_CAN_2026-12-21",
+        "price": "350"
+      },
+      "PEK_CTU_2026-12-21": {
+        "flightCode": "PEK_CTU_2026-12-21",
+        "price": "410"
+      },
+      "PEK_CKG_2026-12-21": {
+        "flightCode": "PEK_CKG_2026-12-21",
+        "price": "455"
+      },
+      "PEK_SZX_2026-12-21": {
+        "flightCode": "PEK_SZX_2026-12-21",
+        "price": "520"
+      },
+      "PEK_XIY_2026-12-21": {
+        "flightCode": "PEK_XIY_2026-12-21",
+        "price": "360"
+      },
+      "PEK_TFU_2026-12-21": {
+        "flightCode": "PEK_TFU_2026-12-21",
+        "price": "480"
+      },
+      "PEK_URC_2026-12-21": {
+        "flightCode": "PEK_URC_2026-12-21",
+        "price": "690"
+      },
+      "PEK_XMN_2026-12-21": {
+        "flightCode": "PEK_XMN_2026-12-21",
+        "price": "560"
+      },
+      "SHA_HGH_2026-12-21": {
+        "flightCode": "SHA_HGH_2026-12-21",
+        "price": "295"
+      },
+      "SHA_CAN_2026-12-21": {
+        "flightCode": "SHA_CAN_2026-12-21",
+        "price": "340"
+      },
+      "SHA_CTU_2026-12-21": {
+        "flightCode": "SHA_CTU_2026-12-21",
+        "price": "395"
+      },
+      "SHA_CKG_2026-12-21": {
+        "flightCode": "SHA_CKG_2026-12-21",
+        "price": "430"
+      },
+      "SHA_SZX_2026-12-21": {
+        "flightCode": "SHA_SZX_2026-12-21",
+        "price": "505"
+      },
+      "SHA_XIY_2026-12-21": {
+        "flightCode": "SHA_XIY_2026-12-21",
+        "price": "345"
+      },
+      "SHA_TFU_2026-12-21": {
+        "flightCode": "SHA_TFU_2026-12-21",
+        "price": "470"
+      },
+      "SHA_URC_2026-12-21": {
+        "flightCode": "SHA_URC_2026-12-21",
+        "price": "675"
+      },
+      "SHA_XMN_2026-12-21": {
+        "flightCode": "SHA_XMN_2026-12-21",
+        "price": "545"
+      },
+      "SZX_PEK_2026-12-21": {
+        "flightCode": "SZX_PEK_2026-12-21",
+        "price": "530"
+      },
+      "CAN_PEK_2026-12-21": {
+        "flightCode": "CAN_PEK_2026-12-21",
+        "price": "355"
+      },
+      "CTU_PEK_2026-12-21": {
+        "flightCode": "CTU_PEK_2026-12-21",
+        "price": "415"
+      },
+      "XIY_PEK_2026-12-21": {
+        "flightCode": "XIY_PEK_2026-12-21",
+        "price": "365"
+      },
+      "TFU_PEK_2026-12-21": {
+        "flightCode": "TFU_PEK_2026-12-21",
+        "price": "485"
+      },
+      "HGH_SHA_2026-12-21": {
+        "flightCode": "HGH_SHA_2026-12-21",
+        "price": "300"
+      }
+    }
+  }
+}

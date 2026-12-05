@@ -1,0 +1,6 @@
+{
+  "synthetic": true,
+  "_note": "合成用例：令牌桶耗尽，success=false 且 result=null（限流，不是无数据）。",
+  "success": false,
+  "result": null
+}

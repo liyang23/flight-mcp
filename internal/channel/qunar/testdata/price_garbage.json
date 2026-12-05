@@ -1,0 +1,20 @@
+{
+  "synthetic": true,
+  "_note": "合成用例：price 分别为空串、null、非法串，按「无价」处理，不得 panic。",
+  "data": {
+    "asyncResultMap": {
+      "PEK_HGH_2026-12-21": {
+        "flightCode": "PEK_HGH_2026-12-21",
+        "price": ""
+      },
+      "SHA_CAN_2026-12-21": {
+        "flightCode": "SHA_CAN_2026-12-21",
+        "price": null
+      },
+      "PKX_SZX_2026-12-21": {
+        "flightCode": "PKX_SZX_2026-12-21",
+        "price": "abc"
+      }
+    }
+  }
+}

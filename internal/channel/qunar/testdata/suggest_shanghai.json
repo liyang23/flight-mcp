@@ -1,0 +1,38 @@
+{
+  "data": {
+    "suggestData": {
+      "places": [
+        {
+          "code": "SHA",
+          "type": 1,
+          "typeName": "城市",
+          "cityName": "上海（不限机场）",
+          "suggestSearch": {
+            "searchParam": "上海",
+            "isInter": false
+          }
+        },
+        {
+          "code": "PVG",
+          "type": 7,
+          "typeName": "包含",
+          "airportName": "浦东机场",
+          "suggestSearch": {
+            "searchParam": "上海",
+            "airportCode": "PVG"
+          }
+        },
+        {
+          "code": "SHA",
+          "type": 7,
+          "typeName": "包含",
+          "airportName": "虹桥机场",
+          "suggestSearch": {
+            "searchParam": "上海",
+            "airportCode": "SHA"
+          }
+        }
+      ]
+    }
+  }
+}

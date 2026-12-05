@@ -1,0 +1,11 @@
+{
+  "synthetic": true,
+  "_note": "合成用例：x5 风控 punish 链路，x5secdata 用 SENTINEL_ 假值，不含任何真实凭证。",
+  "ret": [
+    "FAIL_SYS_USER_VALIDATE",
+    "RGV587_ERROR::SM::哎哟喂,被挤爆啦,请稍后重试"
+  ],
+  "data": {
+    "url": "https://sijipiao.fliggy.com/ie/flight_search_result_poller.do/_____tmd_____/punish?x5secdata=SENTINEL_FAKE_X5SECDATA_0000000000000000"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "synthetic": true,
+  "_note": "合成用例：飞猪城市码不是 IATA（西安=SIA / IATA=XIY），两条都是城市级码。",
+  "result": [
+    {
+      "cityCode": "SIA",
+      "cityName": "西安",
+      "py": "xa",
+      "hasAirport": true,
+      "isProvince": false
+    },
+    {
+      "cityCode": "XIAN",
+      "cityName": "西安咸阳",
+      "py": "xianyang",
+      "hasAirport": true,
+      "isProvince": false
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "result": [
+    {
+      "cityCode": "SIA",
+      "cityName": "西安",
+      "provinceName": "陕西"
+    },
+    {
+      "cityCode": "XIAN",
+      "cityName": "西安咸阳",
+      "provinceName": "陕西"
+    }
+  ]
+}

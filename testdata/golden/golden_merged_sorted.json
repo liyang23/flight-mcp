@@ -1,0 +1,25 @@
+{
+  "synthetic": true,
+  "note": "internal/price 排序结果的固化期望值（PRD AC-2.6：本地 golden 比对，不依赖 CI）。改动 multi_channel.json 必须同步重算本文件并更新 fixtureSha256。",
+  "source": "multi_channel.json",
+  "fixtureSha256": "987628dee731203dc477ab93efd7bafd85b2277b97d84c55a2cf549bb4ee1c6c",
+  "sorted": [
+    { "channel": "fliggy_domestic", "totalPriceCents": 28000, "kind": "flight_detail" },
+    { "channel": "qunar_list", "totalPriceCents": 28000, "kind": "flight_detail" },
+    { "channel": "fliggy_domestic", "totalPriceCents": 31000, "kind": "flight_detail" },
+    { "channel": "fliggy_domestic", "totalPriceCents": 31000, "kind": "flight_detail" },
+    { "channel": "qunar_list", "totalPriceCents": 35000, "kind": "flight_detail" },
+    { "channel": "qunar_lowprice", "totalPriceCents": 36000, "kind": "route_min" },
+    { "channel": "qunar_lowprice", "totalPriceCents": 38000, "kind": "route_min" },
+    { "channel": "fliggy_domestic", "totalPriceCents": 42000, "kind": "flight_detail" }
+  ],
+  "cheapest": null,
+  "cheapestAny": { "channel": "fliggy_domestic", "totalPriceCents": 28000, "kind": "flight_detail" },
+  "notes": [
+    "排序三键：totalPrice 升序 → totalDurationMin 升序（null 排最后）→ channel 字典序。",
+    "第 1、2 条同价 280 元且都没有时长：按第三键 channel 字典序，fliggy_domestic 在 qunar_list 前。",
+    "第 3、4 条同价 310 元：一条有 165 分钟、一条时长缺失，有时长的排前面。",
+    "本批三条渠道的 comparable 均为 false（qunar_lowprice 是 route_min 恒不可比；qunar_list 与 fliggy_domestic 的 priceBasis 是 tax_unknown 口径未确证），因此 cheapest 为 null（PRD §3.2 第 2 条 / AC-1.6）。",
+    "cheapestAny 显式给出列表最低价 280 元，即使它不可比：不可比不等于可以藏起来（PRD §3.2 第 4 条 / AC-1.7）。"
+  ]
+}

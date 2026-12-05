@@ -1,0 +1,7 @@
+HTTP/1.1 403 Forbidden
+Content-Type: text/plain;charset=UTF-8
+X-Synthetic-Fixture: true
+
+403 Forbidden
+Access Denied
+Risk control rejected the request before it reached the flight service. (synthetic fixture - no real credentials, no real session data)

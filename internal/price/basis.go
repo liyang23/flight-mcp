@@ -1,0 +1,272 @@
+package price
+
+import (
+	"os"
+	"regexp"
+
+	"flight-mcp/internal/apperr"
+	"flight-mcp/internal/channelid"
+)
+
+// 本文件是全服务唯一的「口径常量表 + 可比性判定」实现处。
+//
+// PRD v1.3 的硬约束：priceBasis 常量、comparable 判定、cheapest / cheapestAny
+// 选取必须共用同一份数据，不得各算一遍。因此：
+//
+//   - kind / priceBasis / note / 渠道标签 / 默认 detailLevel 只在 bases 里写一次；
+//   - comparable 的公式只在 Comparable 里实现一次；
+//   - BasisComparable（按渠道查表）与 QuoteComparable（按报价判定）复用同一套规则。
+//
+// 任何渠道的 comparable 值都不得手改，只能由公式推导（PRD §3.2 / AC-2.10）。
+
+// Basis 是单个渠道的固定口径常量（PRD §3.2「各渠道的四个固定值」）。
+type Basis struct {
+	// Channel 是渠道标识。
+	Channel channelid.ID
+	// Label 是渠道中文标签。
+	Label string
+	// Kind 是报价粒度：flight_detail（明细级）/ route_min（航线级聚合价）。
+	Kind Kind
+	// PriceBasis 是含税口径。
+	PriceBasis PriceBasis
+	// Note 是该渠道固定的口径提示文案（逐字断言，不得改写）。
+	Note string
+	// TaxConfirmed 表示含税口径是否已实测确证；未确证时 PriceBasis 必须是 tax_unknown。
+	TaxConfirmed bool
+	// DefaultDetailLevel 是该渠道的默认信息粒度。
+	DefaultDetailLevel DetailLevel
+}
+
+// bases 是 per-channel 口径常量表，顺序稳定（与 channelid.All() 一致）。
+//
+// 文案与 PRD §3.2 的「各渠道的四个固定值」表逐字一致。
+var bases = []Basis{
+	{
+		Channel:            channelid.QunarLowprice,
+		Label:              "去哪儿低价库",
+		Kind:               KindRouteMin,
+		PriceBasis:         PriceBasisTaxIncluded,
+		Note:               "去哪儿为航线级聚合参考价，新机场可能偏高",
+		TaxConfirmed:       true,
+		DefaultDetailLevel: DetailLevelLowest,
+	},
+	{
+		Channel:            channelid.QunarList,
+		Label:              "去哪儿列表",
+		Kind:               KindFlightDetail,
+		PriceBasis:         PriceBasisTaxUnknown,
+		Note:               "来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低",
+		TaxConfirmed:       false,
+		DefaultDetailLevel: DetailLevelList,
+	},
+	{
+		Channel:            channelid.FliggyDomestic,
+		Label:              "飞猪国内",
+		Kind:               KindFlightDetail,
+		PriceBasis:         PriceBasisTaxUnknown,
+		Note:               "飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价",
+		TaxConfirmed:       false,
+		DefaultDetailLevel: DetailLevelList,
+	},
+	{
+		Channel:            channelid.FliggyIntlCalendar,
+		Label:              "飞猪国际日历",
+		Kind:               KindRouteMin,
+		PriceBasis:         PriceBasisTaxIncluded,
+		Note:               "日期粒度最低价，无起降时刻，仅供国际线日期级比价",
+		TaxConfirmed:       true,
+		DefaultDetailLevel: DetailLevelCalendar,
+	},
+	{
+		Channel:            channelid.FliggyIntlDetail,
+		Label:              "飞猪国际明细",
+		Kind:               KindFlightDetail,
+		PriceBasis:         PriceBasisTaxIncluded,
+		Note:               "国际线明细级报价（fixture 回放口径）",
+		TaxConfirmed:       true,
+		DefaultDetailLevel: DetailLevelList,
+	},
+}
+
+// basisIndex 是 bases 的索引视图（查表用）。
+var basisIndex = func() map[channelid.ID]Basis {
+	m := make(map[channelid.ID]Basis, len(bases))
+	for _, b := range bases {
+		m[b.Channel] = b
+	}
+	return m
+}()
+
+// BasisOf 按渠道标识取该渠道的固定口径常量。
+func BasisOf(id channelid.ID) (Basis, bool) {
+	b, ok := basisIndex[id]
+	return b, ok
+}
+
+// AllBases 返回全部渠道的固定口径常量，顺序稳定（返回副本，调用方改不动内部表）。
+func AllBases() []Basis {
+	out := make([]Basis, len(bases))
+	copy(out, bases)
+	return out
+}
+
+// ComparableFormula 是 comparable 的唯一公式字符串（PRD v1.3 定稿，PRD §3.2 / AC-2.10）。
+//
+// 它与 reference/channel-facts.yaml 的 meta.comparable_formula 是同一条公式：
+// yaml 是事实侧的可读副本，本常量是 Go 侧的事实源，契约测试锁住两者一致。
+const ComparableFormula = "comparable = (kind == flight_detail && priceBasis == tax_included)"
+
+// EvaluateComparable 按 ComparableFormula 求值。
+//
+// 这是全服务唯一一处口径公式实现：按渠道判定、按报价判定、cheapest 与
+// cheapestAny 的筛选都走它，不得各写一份。
+func EvaluateComparable(kind Kind, priceBasis PriceBasis) bool {
+	return kind == KindFlightDetail && priceBasis == PriceBasisTaxIncluded
+}
+
+// BasisComparable 按渠道常量表推导该渠道的可比性。
+//
+// route_min 类渠道（qunar_lowprice、fliggy_intl_calendar）恒 false；
+// qunar_list 与 fliggy_domestic 因含税口径未确证（tax_unknown）恒 false；
+// fliggy_intl_detail 为 flight_detail + tax_included，按公式为 true。
+func BasisComparable(id channelid.ID) bool {
+	b, ok := BasisOf(id)
+	if !ok {
+		return false
+	}
+	return EvaluateComparable(b.Kind, b.PriceBasis)
+}
+
+// QuoteComparable 判断一条具体报价能否参与跨渠道 cheapest 结论。
+//
+// 判定只在这里实现一次，与 BasisComparable 共用 EvaluateComparable 的公式；
+// 附加条件按 PRD §3.2 的要求「只能让 comparable 更容易为 false，不得更容易为 true」：
+//
+//   - 币种非 CNY → false；
+//   - 成人乘客数 > 1 → false（首批口径是成人 1 人单程价）。
+//
+// 注意：本函数**不**给 Quote 赋值 comparable，只做判定，避免出现第二处口径。
+func QuoteComparable(q Quote) bool {
+	if !EvaluateComparable(q.Kind, q.PriceBasis) {
+		return false
+	}
+	if q.Currency != CurrencyCNY {
+		return false
+	}
+	if q.Passenger.Adult > 1 {
+		return false
+	}
+	return true
+}
+
+// Stamp 给一条报价盖上渠道的固定口径：kind / priceBasis / note / 渠道标签 /
+// 默认 detailLevel / 默认币种（CNY）。
+//
+// comparable 不在这里赋值：它由 QuoteComparable 从盖好的 kind 与 priceBasis 推导，
+// 避免出现第二处口径。未知渠道返回 apperr.ErrInvalidInput。
+func Stamp(q Quote, id channelid.ID) (Quote, error) {
+	b, ok := BasisOf(id)
+	if !ok {
+		return Quote{}, apperr.New(
+			apperr.ErrInvalidInput,
+			apperr.ClassInvalidInput,
+			string(id),
+			"price.Stamp",
+			"未知渠道标识："+string(id),
+		)
+	}
+	q.Channel = id
+	q.ChannelLabel = b.Label
+	q.Kind = b.Kind
+	q.PriceBasis = b.PriceBasis
+	q.Note = b.Note
+	q.DetailLevel = b.DefaultDetailLevel
+	q.Currency = CurrencyCNY
+	return q, nil
+}
+
+// FliggyPriceBasisDocPath 是飞猪国内含税口径的实测结论文档路径（相对仓库根目录）。
+//
+// 路径相对 internal/price 目录，因此是 "../../docs/fliggy-price-basis.md"。
+const FliggyPriceBasisDocPath = "../../docs/fliggy-price-basis.md"
+
+// priceBasisConclusionRe 识别实测结论文档里的结论行。
+//
+// 判定规则（明确、可机器判定，Step 3 回填时按此写文档）：
+//
+//	文档里出现形如「结论：含税」「- 结论: 不含税」「确证结论：含税」的行时，
+//	取第一个出现的结论；其后出现的结论行一律忽略。
+//
+// 取值只有三种：含税 / 不含税 / 未知（无法确证）。
+var priceBasisConclusionRe = regexp.MustCompile(`(?m)^[^\n]*结论[：:]\s*\**\s*(含税|不含税|未知|无法确证)`)
+
+// ExpectedFliggyDomesticPriceBasis 推导飞猪国内渠道「应该」取哪个 priceBasis。
+//
+// 判定依据是仓库根目录的 docs/fliggy-price-basis.md（PRD §3.3 的回填流程 / AC-2.13）：
+//
+//   - 该文档不存在 → 口径未实测确证 → tax_unknown；
+//   - 该文档存在且结论为「含税」 → tax_included；
+//   - 该文档存在且结论为「不含税」 → tax_excluded；
+//   - 该文档存在但结论写不出来（写的是「未知」/「无法确证」，或压根没有结论行）→ tax_unknown。
+//
+// 保守取向：判不出来就是 tax_unknown，不得默认猜 tax_excluded（PRD §3.2 priceBasis 行）。
+//
+// 这个函数是「回填判据」，供契约测试与 Step 3 回填流程使用；
+// comparable 仍然由公式自动推出，本函数不参与运行时判定。
+func ExpectedFliggyDomesticPriceBasis() PriceBasis {
+	raw, err := os.ReadFile(FliggyPriceBasisDocPath)
+	if err != nil {
+		// 文档不存在（含读不到的情况）：口径未确证。
+		return PriceBasisTaxUnknown
+	}
+	return parsePriceBasisConclusion(raw)
+}
+
+// parsePriceBasisConclusion 从实测结论文档的内容里解析出含税口径。
+//
+// 判定规则（与 priceBasisConclusionRe 的说明一致）：
+//
+//   - 出现「结论：含税」→ tax_included；
+//   - 出现「结论：不含税」→ tax_excluded；
+//   - 出现「结论：未知 / 无法确证」→ tax_unknown；
+//   - 没有可识别的结论行 → tax_unknown（判不出来就是 tax_unknown，不得默认猜 tax_excluded）。
+func parsePriceBasisConclusion(raw []byte) PriceBasis {
+	m := priceBasisConclusionRe.FindSubmatch(raw)
+	if m == nil {
+		return PriceBasisTaxUnknown
+	}
+	switch string(m[1]) {
+	case "含税":
+		return PriceBasisTaxIncluded
+	case "不含税":
+		return PriceBasisTaxExcluded
+	default: // 未知 / 无法确证
+		return PriceBasisTaxUnknown
+	}
+}
+
+// FliggyPriceBasisConfirmed 报告飞猪国内的含税口径是否已实测确证。
+//
+// 已确证（含税）时，bases 里该渠道的 priceBasis 必须是 tax_included，
+// 且 comparable 由公式自动变为 true（PRD §3.2 / AC-2.13）。
+func FliggyPriceBasisConfirmed() bool {
+	return ExpectedFliggyDomesticPriceBasis() == PriceBasisTaxIncluded
+}
+
+// NewQuote 按「渠道 + 日期 + 总价（分）」便捷构造一条已盖章的报价。
+//
+// 自动填 Currency=CNY 与 Passenger{Adult: 1}（首批口径是成人 1 人单程价）；
+// 票面与税的拆分未知时按 fare=total、tax=0 处理并置 PriceBreakdownKnown=false，
+// 上游确实给得出拆分时由调用方在返回后改写 FareCents / TaxCents / PriceBreakdownKnown。
+func NewQuote(id channelid.ID, date string, totalCents int64) (Quote, error) {
+	q := Quote{
+		TotalCents:          totalCents,
+		FareCents:           totalCents,
+		TaxCents:            0,
+		PriceBreakdownKnown: false,
+		Currency:            CurrencyCNY,
+		Passenger:           Passenger{Adult: 1},
+		Date:                date,
+	}
+	return Stamp(q, id)
+}
