@@ -326,7 +326,7 @@
 | `internal/price` | `CurrencyCNY` | 唯一支持的币种 |
 | `internal/price` | `FliggyPriceBasisDocPath` | 飞猪国内含税口径的实测结论文档路径（Step 3 产出，文件现在还不存在） |
 | `internal/channelid` | `AirportSuggestSource` | 机场码解析的来源名（`qunar_airport_suggest`） |
-| `internal/credential` | `FingerprintLength` | 指纹长度（sha256 前 8 位） |
+| `internal/redact`、`internal/credential` | `FingerprintLength` | 指纹长度（sha256 前 8 位）——**两个包各有一份同名同值的常量**（`go doc` 把 redact 的 const 块折叠成省略号，故首版未列出） |
 | `internal/credential` | `SessionCookieName` | 去哪儿会话 cookie 名（`JSESSIONID`，登录是否完成的判据） |
 | `internal/mcpserver` | `Instructions` | 服务说明（随 `tools/list` 出去的 instructions 字段） |
 
