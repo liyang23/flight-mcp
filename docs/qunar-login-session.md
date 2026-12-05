@@ -191,7 +191,7 @@ Bella: <浏览器环境算出的签名>
 
 ## 六、实现状态（2026-12-04 收尾）
 
-代码位于 `src/qunar_flight/qunar_session.py`，采用**浏览器作为签名 oracle**：
+代码位于 `reference/python/qunar_flight/qunar_session.py`，采用**浏览器作为签名 oracle**：
 
 ```
 search_flights()

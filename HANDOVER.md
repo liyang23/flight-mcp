@@ -163,7 +163,7 @@
 | 5 | **`qunar_session.py` 是唯一碰凭证的模块** | 它同时持有 cookie 采集、Bella 签名、profile 路径 | **必须保持「绝不写明文 cookie 文件」的基线**。Go 侧移植时：凭证只在内存，profile 路径走环境变量，仓库内不落任何 cookie 文件。详见 `docs/qunar-auth-cookie-design.md` |
 | 6 | **低价库覆盖缺口** | 去哪儿低价库只有主机场：北京 `PKX`、上海 `PVG`、成都 `TFU` **查不到**；城际短途（广↔深）**完全不收录** | `all_airports` 只是「尽量覆盖」，仍可能 MISS；这些缺口要靠 `fliggy_domestic` 的完整列表补 |
 | 7 | **三套城市码** | 去哪儿 `PEK`（机场码）、飞猪 `SIA`（自有码）、IATA `XIY` | 适配层做码制转换；上层行程逻辑不许直接碰各家码 |
-| 8 | **价格字段类型/口径不统一** | `qunar_lowprice` 是 **string**；`fliggy_domestic` 是 int 或 string 且**三级回退**；`fliggy_intl_calendar` 是 float 且**要自己加税** | 统一 `toInt/toFloat` 辅助 + 统一「到手价 = 票面价 + 税费」 |
+| 8 | **价格字段类型/口径不统一** | `qunar_lowprice` 是 **string**；`fliggy_domestic` 是 int 或 string 且**三级回退**；`fliggy_intl_calendar` 是 float 且**要自己加税**；`fliggy_intl_detail` 是 int（单位分，`adultPrice + adultTax`，experimental） | 统一 `toInt/toFloat` 辅助 + 统一「到手价 = 票面价 + 税费」。**可比性另算**：`comparable = (kind == flight_detail && priceBasis == tax_included)`，见 `reference/channel-facts.yaml` 的 `meta.comparable_formula` |
 | 9 | **批量超限静默丢弃** | `qunar_lowprice` 一次超过 25 条，超出部分**不报错**、只是没数据 | 严格按 25 切分 |
 | 10 | **「无数据」被误当「失败」** | 三个渠道都存在「请求成功但无价」 | 结果模型必须区分 `ok / no_data / blocked / error` |
 | 11 | **价格时效性** | 接口给的是当前报价，不保证可出票；同一航线几分钟内可 310↔420 波动 | 对外说明清楚；查询频率控制在分钟级 |
@@ -183,8 +183,15 @@
    （Python 的 MCP SDK 用法、目录结构、缓存策略都和 Go 目标不一样）。
    渠道在 Go 侧一律用 `go_id` 标识，不要用事实标识 name（唯一例外 `fliggy_intl_detail`）。
 3. 实现跨渠道聚合：并行请求 → **到手价统一** → 去重 → **按价格升序**。
-   ⚠️ `comparable=false` 的渠道（当前是 `fliggy_domestic` 与 `qunar_list`，
-   到手价含税口径尚未实测确证）**不进 cheapest 结论**，见 `reference/channel-facts.md` §7.1。
+   ⚠️ **可比性另算**，判据 `comparable = (kind == flight_detail && priceBasis == tax_included)`
+   （权威定义见 `reference/channel-facts.yaml` 的 `meta.comparable_formula`）。
+   按此判据，**当前进入比价的 4 条渠道全部 `comparable=false`**：
+   `qunar_lowprice` / `fliggy_intl_calendar` 是航线级 / 日期级最低价（粒度不同 + 低价库覆盖缺口），
+   `fliggy_domestic` / `qunar_list` 的含税口径未实测确证。
+   第 5 条 `fliggy_intl_detail`（`experimental`、不进自动化验收）按公式 `comparable=true`，
+   但那只是**口径声明**：**不得参与 cheapest 结论**、不得写进必过用例。
+   `comparable=false` 的报价**仍出现在按价格升序的列表里**，只是**不进入 cheapest 结论**，
+   不表示不可用或不可显示。详见 `reference/channel-facts.md` §7.1。
 4. 实现渠道无关的城市/机场模型与缓存（Python 版每次调用都重解析城市码，Go 侧要缓存）。
 5. 实现 `fliggy_intl_calendar` 的全局令牌桶（300s，强制串行）。
 6. 移植凭证处理：`CredentialStore`（内存）+ `Redactor` + 5 类错误映射，

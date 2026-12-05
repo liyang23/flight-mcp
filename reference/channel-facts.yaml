@@ -18,6 +18,13 @@
 # go_id：比价渠道额外带一个 go_id 字段，作为「事实标识 name → Go 常量 / JSON 输出 / 夹具目录 ID」
 # 的显式映射（见 meta.go_id_map）。Go 侧与测试侧一律用 go_id，不要用事实标识 name。
 # 唯一 name 与 go_id 不同的是 fliggy_intl_poller → fliggy_intl_detail。
+#
+# 可比性判据：comparable = (kind == flight_detail && priceBasis == tax_included)
+# 见 meta.comparable_formula（含两个条件与理由）。夹具生成器与实现侧共用这一份，不要各写一套。
+#
+# priceBasis 说的是「我们对外输出的那个总价的税处理」，不是上游某个原始字段的形态；
+# 渠道段里的 response.tax_included（true/false）说的是上游原始字段（票面含不含税）。
+# 两者不是一回事，别当成矛盾 —— 详见 cross_channel.price_normalization.rules 上方的注释。
 
 meta:
   version: 1
@@ -61,6 +68,26 @@ meta:
     direct_http: Go 直接发起 HTTP
     sidecar: Go 只做编排，浏览器能力走本地 sidecar
     unsupported: 暂不支持
+  # 可比性判据（机器可判定）：夹具生成器与实现侧共用这一份，不要各写一套
+  comparable_formula: "comparable = (kind == flight_detail && priceBasis == tax_included)"
+  comparable_formula_detail: >
+    条件一：kind == flight_detail —— 必须是一条具体航班的价格（带航班号 / 航班明细）；
+    航线级或日期级的最低价不满足。
+    条件二：priceBasis == tax_included —— 税口径已实测确证为含税。
+    理由一：去哪儿低价库是「某航线当日最低含税价」（无航班号），飞猪国内是「某条航班的含税价」——
+    两者即使税口径都确证了也不是同一个东西，不能进同一个严格结论。
+    理由二：新机场（PKX/PVG/TFU）在低价库里查不到，会系统性偏高，
+    混排会把「查不到」误读成「更贵」。
+  comparable_kind_enum:
+    flight_detail: 具体某条航班的价格（带航班号 / 航班明细）
+    route_min: 航线级或日期级的最低价，无航班明细、无起降时刻
+    unknown: 未归类；出现即视为 bug（用例应断言不出现）
+  # priceBasis 描述的是「我们对外输出的那个总价的税处理」，不是上游某个原始字段的形态。
+  # 枚举固定三值，不要出现第四种写法；判不出来就填 tax_unknown，不要用 tax_excluded 兜底。
+  comparable_price_basis_enum:
+    tax_included: 对外输出的总价含税（票面与税分开给的渠道，我们求和后属此类）
+    tax_excluded: 对外输出的总价不含税
+    tax_unknown: 对外输出的总价含不含税判不出来（未实测确证）
   error_codes:
     ok: 成功且有数据
     no_data: 请求成功但该航线/日期无数据（不是错误）
@@ -446,6 +473,9 @@ channels:
       price_type: float
       total_price_rule: 总价 = price + tax
       currency: CNY
+      # ⚠️ 这里的 tax_included 说的是**上游原始字段**（票面价含不含税），不是我们对外输出的总价：
+      # 上游 price 是票面价、不含税，但我们对外输出 totalPrice = price + tax（总价含税），
+      # 所以本渠道在 cross_channel.price_normalization.rules 里的 priceBasis 是 tax_included。
       tax_included: false
       airline_fields: null
       flight_fields: null
@@ -711,6 +741,11 @@ channels:
       Referer: "https://sijipiao.fliggy.com/ie/flight_search_result.htm"
       User-Agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     response:
+      price_fields: >
+        明细级价格字段（取自页面自身发起的 poller 响应，JSONP 包裹）：
+        adultPrice / adultTax / childPrice / childTax，单位是**分**（÷100 换算成元）；
+        票面与税**分开给**（票面不含税）→ 总价 = adultPrice + adultTax，对外输出的总价含税。
+        抓包样本见 scripts/x5/poller_resps.jsonl（如 adultPrice=34200 / adultTax=75400，单位分）。
       blocked_shape:
         ret: ["FAIL_SYS_USER_VALIDATE", "RGV587_ERROR::SM::哎哟喂,被挤爆啦,请稍后重试"]
         data.url: "https://sijipiao.fliggy.com/ie/flight_search_result_poller.do/_____tmd_____/punish?x5secdata=…"
@@ -765,14 +800,27 @@ cross_channel:
   price_normalization:
     note: 聚合排序前必须统一成「到手价 = 票面价 + 税费」
     comparable_semantics: >
-      comparable=true —— 该渠道的到手价口径已实测确证，可参与跨渠道比价与 cheapest 结论；
-      comparable=false —— 口径仍是未实测确证的假设。确证前该渠道报价不进 cheapest 结论，
-      也不得宣称与其他渠道语义等价。夹具按本文件生成，假设被当成事实会直接污染用例断言。
+      comparable 由 meta.comparable_formula 判定（唯一权威定义，夹具生成器与实现侧共用这一份）：
+      comparable = (kind == flight_detail && priceBasis == tax_included)。
+      comparable=true —— 该报价与同批报价同源同口径，可进入「严格可比」结论（如「最便宜的那条」）。
+      comparable=false —— 该报价不参与「严格可比」结论（不进入 cheapest），
+      但仍然出现在按价格升序的列表里，并由该条规则的 note 说明口径差异
+      （粒度不同、税口径未确证、或低价库覆盖缺口）。
+      comparable=false 不表示该报价不可用、不可显示或不可比较；
+      若它是列表里价格最低的一条，要显式给出（带 kind 与 note），让「更低但不可比」这件事可见，
+      而不是靠省略把它藏起来。
+    # ⚠️ 两处 tax_included 不是一回事，别当成矛盾：
+    #   渠道段里的 response.tax_included（true/false）描述**上游原始字段**——票面价里含不含税；
+    #   本节 price_normalization 的 priceBasis 描述**我们对外输出的总价的税处理**。
+    #   例：fliggy_intl_calendar 渠道段 tax_included: false（上游 price 是票面价、不含税），
+    #   但我们对外输出 totalPrice = price + tax → priceBasis: tax_included。
+    #   判 comparable 时只看 priceBasis，不要去读渠道段的 tax_included。
     rules:
-      - {channel: qunar_lowprice, comparable: true, to_final_price: "price 直接当作到手价（含税）"}
-      - {channel: fliggy_domestic, comparable: false, verified: false, to_final_price: "cabin.price（或 ticketPrice/buildPrice）直接当作到手价", note: "飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价", until_confirmed: "确证前该渠道报价 comparable=false、不进 cheapest 结论；确证后回填 to_final_price 并删除本条注记"}
-      - {channel: fliggy_intl_calendar, comparable: true, to_final_price: "price + tax"}
-      - {channel: qunar_list, comparable: false, verified: false, to_final_price: "price 直接当作到手价（含税）", note: "去哪儿列表渠道未端到端打通，到手价口径待实测确证，跨渠道报价不得宣称语义等价", until_confirmed: "确证前该渠道报价 comparable=false、不进 cheapest 结论；确证后回填 to_final_price 并删除本条注记"}
+      - {channel: qunar_lowprice, go_id: qunar_lowprice, kind: route_min, priceBasis: tax_included, verified: true, comparable: false, to_final_price: "price 直接当作到手价（含税）", note: "去哪儿低价库是航线级当日最低价（无航班号），与具体航班价不同源；且 PKX/PVG/TFU 等新机场在低价库查不到，会系统性偏高，混排会把「查不到」误读成「更贵」"}
+      - {channel: fliggy_domestic, go_id: fliggy_domestic, kind: flight_detail, priceBasis: tax_unknown, verified: false, comparable: false, to_final_price: "cabin.price（或 ticketPrice/buildPrice）直接当作到手价", note: "飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价", until_confirmed: "确证前该渠道报价 comparable=false、不进 cheapest 结论；确证后回填 to_final_price 并删除本条注记", after_confirmation: "回填 priceBasis: tax_included 与 verified: true；此时 kind == flight_detail 且 priceBasis == tax_included，comparable 即为 true"}
+      - {channel: fliggy_intl_calendar, go_id: fliggy_intl_calendar, kind: route_min, priceBasis: tax_included, verified: true, comparable: false, to_final_price: "price + tax", note: "国际低价日历是日期级最低价（无航班明细、无起降时刻），与具体航班价不同源，不能进同一个严格结论"}
+      - {channel: qunar_list, go_id: qunar_list, kind: flight_detail, priceBasis: tax_unknown, verified: false, comparable: false, to_final_price: "price 直接当作到手价（含税）", note: "去哪儿列表渠道未端到端打通，到手价口径待实测确证，跨渠道报价不得宣称语义等价", until_confirmed: "确证前该渠道报价 comparable=false、不进 cheapest 结论；确证后回填 to_final_price 并删除本条注记", after_confirmation: "回填 priceBasis: tax_included 与 verified: true；此时 kind == flight_detail 且 priceBasis == tax_included，comparable 即为 true"}
+      - {channel: fliggy_intl_poller, go_id: fliggy_intl_detail, kind: flight_detail, priceBasis: tax_included, verified: true, comparable: true, to_final_price: "adultPrice + adultTax（单位分，÷100 换算成元）", note: "国际线明细级报价", experimental: true, automated_acceptance: excluded, acceptance_note: "该渠道 experimental、不进自动化验收：不得写进 Phase 2 的必过用例，也不得参与 cheapest 结论"}
   city_code_systems:
     systems:
       - {system: 去哪儿, sample: "北京 PEK / 大兴 PKX", resolver: "/touch/api/suggest"}

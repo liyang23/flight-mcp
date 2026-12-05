@@ -74,7 +74,7 @@
 | `experimental` | 该渠道是否处于实验态。`true` = 标 experimental，**不进自动化验收** |
 | `method` / `url` / `query` / `body` | 请求契约 |
 | `headers` | 关键 header（含已验证的固定 `Referer` / `User-Agent`） |
-| `response` | 响应结构：`fields[]`（路径 + 类型 + 说明）、`price_field`、`price_type`、`currency`、`tax_included`、航司/航班/时刻字段 |
+| `response` | 响应结构：`fields[]`（路径 + 类型 + 说明）、`price_field`、`price_type`、`currency`、`tax_included`（**上游原始字段**：票面价含不含税；≠ 跨渠道段的 `priceBasis`，见 §7.1）、航司/航班/时刻字段 |
 | `auth` | `login_required` / `signature_required` / `browser_challenge_required` |
 | `errors[]` | 错误形态：`when` → `code` → `retryable` |
 | `risk_control_signals[]` | 风控/限流信号：`signal` → `meaning` |
@@ -491,9 +491,21 @@ Referer: https://sjipiao.fliggy.com/homeow/trip_flight_search.htm?tripType=0&dep
 展示口径为含税总价（**这一点未单独验证**，Go 侧不要自行拆分税）。
 
 > ⚠️ **未实测确证的假设**：把 `cabin.price` 当作到手价，依赖的是「展示口径为含税总价」这一**未实测确证**的假设。
-> 确证前该渠道报价 **`comparable=false`、不进 cheapest 结论**，
-> 固定注记文案：**「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」**。
-> 确证后回填并去掉该注记（见 §7.1 与 `channel-facts.yaml` 的 `cross_channel.price_normalization`）。
+>
+> 这里要分清**三件事**（Go 侧不要混用）：
+> 1. **接口可用性** —— 本渠道 `validation_status: verified_working`，接口本身**已验证可用**；
+> 2. **到手价口径是否已确证**（`verified`）—— 本渠道 ❌ **`false`**，含税口径仍只是假设；
+> 3. **是否可比**（`comparable`）—— 由 `meta.comparable_formula` 判定：
+>    `comparable = (kind == flight_detail && priceBasis == tax_included)`。
+>    本渠道 `kind = flight_detail` ✅ 但 `priceBasis = tax_unknown` ❌ → **`comparable = false`**。
+>
+> **`comparable = false` 的含义**：该报价**不参与「严格可比」结论**（**不进入 cheapest**），
+> **但仍然出现在按价格升序的列表里**，由固定注记文案说明口径差异：
+> **「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」**。
+> 它**不表示该报价不可用、不可显示或不可比较**。
+>
+> 确证含税口径后回填 `priceBasis: tax_included`、`verified: true` 并删除该注记，
+> `comparable` 才会变成 `true`（见 §7.1 与 `channel-facts.yaml` 的 `cross_channel.price_normalization`）。
 
 ### 认证 / 签名 / 风控
 
@@ -993,29 +1005,73 @@ Go 侧渠道常量 / JSON 输出字段 / 夹具目录名一律用 **go_id `fligg
 
 ### 7.1 价格口径不统一
 
-| 渠道 | 价格字段 | 是否含税 | 是否有税费字段 | 粒度 | `comparable` |
-|---|---|---|---|---|---|
-| `qunar_lowprice` | `data.asyncResultMap[fc].price`（string） | **是** | 否 | 单个最低价 | `true` |
-| `fliggy_domestic` | `cabin.price` / `ticketPrice` / `buildPrice`（int/string） | **未实测确证**（假设含税） | 否 | 每航班每舱位 | **`false`** |
-| `fliggy_intl_calendar` | `result[].price`（float） | **否** | **是**（`tax`） | 每日最低价 | `true` |
-| `qunar_list` | `data.flights[].price`（int） | **未实测确证**（渠道未端到端打通） | 否 | 每航班 | **`false`** |
+| 渠道 | 价格字段 | 粒度 `kind` | 税口径 `priceBasis` | 到手价算法 | `verified` | `comparable` |
+|---|---|---|---|---|---|---|
+| `qunar_lowprice` | `data.asyncResultMap[fc].price`（string） | `route_min` | `tax_included` | `price` 直接当到手价 | ✅ `true` | **`false`** |
+| `fliggy_domestic` | `cabin.price` / `ticketPrice` / `buildPrice`（int/string） | `flight_detail` | `tax_unknown` | `cabin.price` 直接当到手价（**含税是假设**） | ❌ `false` | **`false`** |
+| `fliggy_intl_calendar` | `result[].price`（float） | `route_min` | `tax_included` | `price + tax` | ✅ `true` | **`false`** |
+| `qunar_list` | `data.flights[].price`（int） | `flight_detail` | `tax_unknown` | `price` 直接当到手价（**含税是假设**） | ❌ `false` | **`false`** |
+| `fliggy_intl_detail`（name: `fliggy_intl_poller`） | `adultPrice` + `adultTax`（int，单位分） | `flight_detail` | `tax_included` | `adultPrice + adultTax`（÷100 换算成元） | ✅ `true` | **`true`** ⚠️ |
 
 → **聚合排序前必须统一成「到手价 = 票面价 + 税费」**。
-只有 `fliggy_intl_calendar` 需要自己加 `tax`；其余渠道的 `price` 直接当作到手价用。
-（**归一化公式**与**可比性**是两件事：`comparable=false` 的渠道照上式归一化，
-但确证前不参与跨渠道比价，也不进 cheapest 结论。）
+`fliggy_intl_calendar`（`price + tax`）与 `fliggy_intl_detail`（`adultPrice + adultTax`）需要自己加税；
+其余渠道的 `price` 直接当作到手价用。
+（**归一化算法**与**可比性**是两件事：`comparable=false` 的渠道照上式归一化，
+只是不进入「严格可比」结论。）
+
+> ⚠️ **两处 `tax_included` 不是一回事，别当成矛盾**：
+> - **渠道段 `response.tax_included`**（`true` / `false`）描述**上游原始字段** —— 票面价里含不含税；
+> - **本节的 `priceBasis`**（枚举 `tax_included` / `tax_excluded` / `tax_unknown`）描述
+>   **我们对外输出的那个总价的税处理**。
+>
+> 例：`fliggy_intl_calendar` 渠道段是 `tax_included: false`（上游 `price` 是票面价、不含税），
+> 但我们对外输出 `totalPrice = price + tax` → 该渠道的 `priceBasis` 是 **`tax_included`**。
+> 判 `comparable` 时**只看 `priceBasis`**，不要去读渠道段的 `tax_included`。
+> （同一条说明也写在 `channel-facts.yaml` 的文件头、`channels.fliggy_intl_calendar.response`
+> 与 `cross_channel.price_normalization.rules` 上方，三处口径一致。）
+
+> ⚠️ **`fliggy_intl_detail` 的 `comparable=true` 是「口径声明」，不是「已上线可比」**：
+> 该渠道是 **`experimental`**（重放路径已被阿里 x5 风控拦住，见 §6），
+> **不进自动化验收** —— 不得写进 Phase 2 的必过用例，**也不得参与 cheapest 结论**
+> （与 `channel-facts.yaml` 同名规则的 `experimental` / `automated_acceptance` / `acceptance_note` 一致）。
+
+#### 可比性判据（机器可判定，权威定义在 `channel-facts.yaml` 的 `meta.comparable_formula`）
+
+```
+comparable = (kind == flight_detail && priceBasis == tax_included)
+```
+
+- **条件一 `kind == flight_detail`** —— 必须是一条**具体航班**的价格（带航班号 / 航班明细）；
+  航线级或日期级的最低价不满足。
+- **条件二 `priceBasis == tax_included`** —— 税口径**已实测确证**为含税。
+
+**为什么是这两个条件（两条理由，缺一不可）**：
+
+1. **粒度不同，不是同一个东西** —— 去哪儿低价库是「某航线当日最低含税价」（**无航班号**），
+   飞猪国内是「某条航班的含税价」。两者**即使税口径都确证了**也不能进同一个严格结论。
+2. **低价库有覆盖缺口，会系统性偏高** —— 新机场（`PKX` / `PVG` / `TFU`）在低价库里**查不到**，
+   混排会把「**查不到**」误读成「**更贵**」。
 
 > ⚠️ **`comparable` 的含义（Go 侧必须照此实现）**：
-> - `comparable=true` —— 到手价口径**已实测确证**，可参与跨渠道比价与 cheapest 结论；
-> - `comparable=false` —— 口径仍是**未实测确证的假设**。确证前该渠道报价**不进 cheapest 结论**，
->   也**不得宣称与其他渠道语义等价**。
+> - `comparable=true` —— 该报价与同批报价**同源同口径**，可进入「严格可比」结论（如「最便宜的那条」）。
+> - `comparable=false` —— 该报价**不参与「严格可比」结论**（**不进入 cheapest**），
+>   **但仍然出现在按价格升序的列表里**，并由该条规则的 `note` 说明口径差异
+>   （粒度不同、税口径未确证、或低价库覆盖缺口）。
+>   **`comparable=false` 不表示该报价不可用、不可显示或不可比较。**
+>
+> **三件事必须分开看**：
+> ① `validation_status` —— 通道本身能不能用（接口是否验证可用）；
+> ② `verified` —— 该渠道的**到手价口径**是否已实测确证；
+> ③ `comparable` —— 由上面的**公式**判定，与 ①② 都不是同一件事。
 >
 > `fliggy_domestic` 的固定注记文案：**「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」**；
 > `qunar_list` 同理：**「去哪儿列表渠道未端到端打通，到手价口径待实测确证，跨渠道报价不得宣称语义等价」**。
 >
 > **为什么必须标**：测试夹具按 `channel-facts.yaml` 生成，
-> 把未验证的假设写成事实会**直接污染用例断言** —— 用例会围绕一个没验证过的含税口径去断言「谁更便宜」。
-> 确证后回填 `to_final_price` 并删除对应注记，`comparable` 才可置 `true`。
+> 把未验证的假设或不同粒度的报价写成可比事实，会**直接污染用例断言** ——
+> 用例会围绕一个没验证过的含税口径、或一个根本不是同一粒度的报价，去断言「谁更便宜」。
+> `fliggy_domestic` / `qunar_list` 确证含税口径并回填 `priceBasis: tax_included`、
+> `verified: true`、删除对应注记后，`comparable` 才会变成 `true`。
 
 ### 7.2 城市码三套体系，别混
 

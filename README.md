@@ -164,16 +164,30 @@ python3 -m venv .venv
 
 ### 关键设计约束（来自实测，务必遵守）
 
-1. **到手价统一**：只有 `fliggy_intl_calendar` 的价格需要 `+ tax`；其余渠道的 `price` 直接当作到手价。
-   但 **`fliggy_domestic` 与 `qunar_list` 的含税口径尚未实测确证**，确证前 `comparable=false`、
-   不进 cheapest 结论 —— 详见 `reference/channel-facts.md` §7.1。
-2. **区分「无数据」与「失败」**：结果模型至少要能区分 `ok / no_data / blocked / error`。
-3. **国际日历强制串行**：全局令牌桶，冷却 300s；连续两次失败判定为「无数据」并缓存。
-4. **城市码三套体系**：去哪儿（IATA 机场码）、飞猪（自有城市码）、IATA —— 必须由适配层转换，
+1. **到手价统一**：`fliggy_intl_calendar`（`price + tax`）与 `fliggy_intl_detail`
+   （`adultPrice + adultTax`，`experimental`）的价格需要自己加税；其余渠道的 `price` 直接当作到手价。
+2. **可比性另算**（与「到手价怎么算」是两件事）：判据是
+   `comparable = (kind == flight_detail && priceBasis == tax_included)`，
+   权威定义在 `reference/channel-facts.yaml` 的 `meta.comparable_formula`。
+   按此判据，当前**进入比价的 4 条渠道全部 `comparable=false`**：
+   - `qunar_lowprice` / `fliggy_intl_calendar` 是**航线级 / 日期级最低价**（无航班明细），
+     与具体航班价不同源；且低价库对 `PKX` / `PVG` / `TFU` 等新机场**查不到**，会系统性偏高，
+     混排会把「查不到」误读成「更贵」；
+   - `fliggy_domestic` / `qunar_list` 的**含税口径尚未实测确证**（`verified: false`）。
+
+   第 5 条 `fliggy_intl_detail`（`experimental`、不进自动化验收）按公式 `comparable=true`
+   （明细级 + 含税总价），但那只是**口径声明**：**不得参与 cheapest 结论**、不得写进必过用例。
+
+   `comparable=false` 的报价**仍出现在按价格升序的列表里**，只是**不进入 cheapest 结论** ——
+   它不表示不可用、不可显示。详见 `reference/channel-facts.md` §7.1。
+3. **区分「无数据」与「失败」**：结果模型至少要能区分 `ok / no_data / blocked / error`。
+4. **国际日历强制串行**：全局令牌桶，冷却 300s；连续两次失败判定为「无数据」并缓存。
+5. **城市码三套体系**：去哪儿（IATA 机场码）、飞猪（自有城市码）、IATA —— 必须由适配层转换，
    上层行程逻辑不许直接碰各家码。
-5. **价格字段类型不统一**：`qunar_lowprice` 是 **string**，`fliggy_domestic` 是 **int 或 string**，
-   `fliggy_intl_calendar` 是 **float** —— 统一用一个 `toInt/toFloat` 辅助。
-6. **批次上限 25**：`qunar_lowprice` 批量超限会被静默丢弃。
+6. **价格字段类型不统一**：`qunar_lowprice` 是 **string**，`fliggy_domestic` 是 **int 或 string**，
+   `fliggy_intl_calendar` 是 **float**，`fliggy_intl_detail` 是 **int（单位分）** ——
+   统一用一个 `toInt/toFloat` 辅助。
+7. **批次上限 25**：`qunar_lowprice` 批量超限会被静默丢弃。
 
 ### 明确不做
 
