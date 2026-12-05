@@ -1,6 +1,8 @@
 # Step 1 导出符号清单与口径对照表（测试侧引用基准）
 
-> **这份文档是谁写的**：李阳-项目经理**汇编**（研发那份「导出符号清单」迟迟未回，为了不让测试侧 L1/L2 空等，PM 先按代码现状机械生成）。**研发需核对并认领**；研发提交相关实现后，PM 会按新 commit 更新这份文档。
+> **这份文档是谁写的**：李阳-项目经理**汇编**（研发那份「导出符号清单」迟迟未回，为了不让测试侧 L1/L2 空等，PM 先按代码现状机械生成）。
+> **研发已核对通过并认领**（2026-12-05）：用 `go doc -all` 逐包机器比对，**符号名无错项**（代码有清单缺的 0 条、清单多列的 0 条），抽查 `suggest.IndexEntry` / `suggest.Leg` / `suggest.Suggestion` 与代码逐字段一致，§2 对照表与 `apperr.KindCode` 逐条一致，§3 与 `price.bases` 一致。核对时补出 **7 个首版漏列的符号**（见 §1.1），已补入本文档。
+> 研发提交相关实现后，PM 会按新 commit 更新这份文档。
 > **它是什么**：**实现现状**的清单，不是口径。**口径一律以 `docs/spec/prd-flight-mcp.md`（PRD）为准**；本文只回答「现在代码里有什么、签名是什么、内部 kind 对外表现成什么」。
 > **快照基线**：commit `1076a5b`（HEAD）；§1 由 `go doc -all` 机械生成。生成时间：2026-12-05 晚。
 
@@ -314,6 +316,21 @@
   - 字段：`Label string`、`Legs []Leg`、`TotalCents int64`、`DurationMin int`、`DurationKnown bool`、`SavingCents int64`、`DurationDeltaMin int`、`MeetsConstraints bool`、`Violations []Violation`、`NeedsUserConfirmation bool`、`Costs []Cost`、`Origin string`、`ChangeSummary string`
 - `type Violation struct {` —— Rule 是规则编号（R-1..R-10）。
   - 字段：`Rule string`、`Detail string`
+
+
+### §1.1 补充：首版生成时漏列的 7 个符号（研发核对时补出）
+
+| 包 | 符号 | 语义 |
+|---|---|---|
+| `internal/price` | `ComparableFormula` | comparable 的唯一公式字符串（`comparable = (kind == flight_detail && priceBasis == tax_included)`） |
+| `internal/price` | `CurrencyCNY` | 唯一支持的币种 |
+| `internal/price` | `FliggyPriceBasisDocPath` | 飞猪国内含税口径的实测结论文档路径（Step 3 产出，文件现在还不存在） |
+| `internal/channelid` | `AirportSuggestSource` | 机场码解析的来源名（`qunar_airport_suggest`） |
+| `internal/credential` | `FingerprintLength` | 指纹长度（sha256 前 8 位） |
+| `internal/credential` | `SessionCookieName` | 去哪儿会话 cookie 名（`JSESSIONID`，登录是否完成的判据） |
+| `internal/mcpserver` | `Instructions` | 服务说明（随 `tools/list` 出去的 instructions 字段） |
+
+> 这 7 个是首版脚本的抽取盲区（**不是**代码缺失），研发已核对确认存在。
 
 ---
 
