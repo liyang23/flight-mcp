@@ -132,6 +132,16 @@ const (
 	KindInternal = "internal"
 )
 
+// 对外 errorType 里**不由 KindCode 产生**的那一个值：「实际尝试的渠道非空且全部失败」
+// 时由聚合层翻译出来的整体级 errorType（PRD §4.0 的 `AllChannelsUnavailable` 行、
+// §7.1 的「全部渠道失败」行）。
+//
+// 它**不是**渠道级失败、也不是内部 kind：渠道级失败各自有自己的 errorType
+// （`ChannelUnavailable` / `RateLimited` / `ChallengeRequired` / `CredentialExpired`），
+// 一律由 KindCode 决定；「全部渠道失败」是**整体级**判定，所以单独给一个具名常量，
+// 免得聚合层到处硬写字面量。
+const ErrorTypeAllChannelsUnavailable = "AllChannelsUnavailable"
+
 // 分类（class）：渠道级失败的原因说明，取值与内部 kind 同一套词表。
 //
 // class 是**诊断字段**，不是 errorType：对外的 errorType 一律走 KindCode。
