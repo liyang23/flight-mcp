@@ -77,6 +77,15 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 | 2 | add_transfer 候选把 `DurationKnown` **硬编码 false** ⇒ **owner 示例①（加中转站省 500 元）永远无法 `meetsConstraints=true`** | §5.6 示例① / §5.4 | 中转时长从索引条目的 `DurationMin` 差值推出并回填 `DurationKnown` |
 | 3 | `durationKnown=false` 时**仍在算时长差并写进 `Costs`**（实测输出 `durationDeltaMin:-1440`、「总时长较基准少 1440 分钟」） | §5.5（国际线不得输出含时长代价的断言）/ AC-9.7 / 规格 SP-10 / §7.6 | `DurationKnown=false` 时不产出时长代价，`durationDeltaMin` 表达为「未知」（`*int`） |
 
+### 6.2 边界清单 v2 → v3 的四处修正（产品只读核出 25 行清单，PM 已裁）
+
+| # | 清单行 | 问题 | 裁定 |
+|---|---|---|---|
+| 1 | 第 20 行 | 对外 errorType 写 `NoData`，与 PRD v1.7 §4.0 冲突（`NoData` **仅内部诊断、不进响应体**） | **改**：对外 errorType 列写「**无**（不进响应体）」；内部 kind `no_data`、coverage 归属、`dataEmpty=true` 全部不动（PM 裁的第 ① 条，PRD v1.7 已落，AC-4.6） |
+| 2 | 第 13 行 | 「HTTP 4xx（除 401/403/407/429）」**漏排除 404** → 404 与第 12 行重复 | **改**：第 13 行措辞改为「HTTP 4xx（除 401/403/407/**404**/429）」，与 PM 原裁逐字一致；**第 12 行保留** |
+| 3 | — | **缺「整体超时」整行**（PRD §7.1 第 22 行无对应行）⇒ `Timeout` 出现在枚举里却无行产出（死枚举风险） | **补**：上游输入「工具级 15 秒墙钟耗尽且未取得任何渠道结果」→ 对外 `Timeout` → **四集合全空** → 整体 `ok=false`。归第三批聚合层，但**行必须先补进 v3**，不能等实现 |
+| 4 | 第 12 / 13 行 | 内部 kind 不齐（404 = `parse`、其余 4xx = `http_status`） | **不改**：404 单独成行、内部 kind `parse` 是**有意的细分**（区分「资源不存在」与「其它 4xx」）。PRD §7.1 是**对外矩阵**（一行一对外行为）、**不规定内部 kind**；两行对外行为完全一致（`ChannelUnavailable` + `channelsFailed` + 不重试 + `ok=true`），不冲突。内部 kind 不出现在响应体 `errorType`（TC-AC4-11），细分无对外风险 |
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
