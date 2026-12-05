@@ -205,6 +205,39 @@ func TestDoReturnsTimeoutWhenOverallDeadlinePassed(t *testing.T) {
 	}
 }
 
+// TestDoSingleRequestTimeoutIsChannelUnavailable：渠道级单次请求超时 → ChannelUnavailable。
+//
+// PRD §4.0：Timeout 只用于**整体超时**；渠道网络异常 / 5xx / 超时都归 ChannelUnavailable
+// （渠道级失败，进 channelsFailed，其余渠道结果照常、整体 ok=true）。
+func TestDoSingleRequestTimeoutIsChannelUnavailable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(300 * time.Millisecond) // 故意超过单次请求超时
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	cfg := testConfig()
+	cfg.Timeout = 50 * time.Millisecond // 单次请求超时先到
+	cfg.TotalTimeout = 5 * time.Second  // 整体超时远大于它
+	cfg.Retries = 0                     // 不退避重试，一次就返回
+	clock := &fakeClock{}
+	c := NewWithOptions(cfg, Options{Sleep: clock.sleep})
+
+	_, err := c.Do(context.Background(), Request{URL: srv.URL})
+	if err == nil {
+		t.Fatal("期望得到超时错误")
+	}
+	if !errors.Is(err, apperr.ErrChannelUnavailable) {
+		t.Fatalf("期望 ErrChannelUnavailable，得到 %v", err)
+	}
+	if errors.Is(err, apperr.ErrTimeout) {
+		t.Fatalf("渠道级单次请求超时不得归到 ErrTimeout（Timeout 只用于整体超时）：%v", err)
+	}
+	if got := apperr.KindCode(err); got != "ChannelUnavailable" {
+		t.Fatalf("期望 errorType ChannelUnavailable，得到 %q", got)
+	}
+}
+
 // TestDoReturnsTimeoutWhenCallerContextExpired：调用方 ctx 已过期 → ErrTimeout 且不发出请求。
 func TestDoReturnsTimeoutWhenCallerContextExpired(t *testing.T) {
 	var hits atomic.Int32

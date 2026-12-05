@@ -71,10 +71,13 @@ var (
 	ErrSignatureFailed = errors.New("signature failed")
 	// ErrUpstreamParamError 上游参数校验失败（bstatus.code=-50）。
 	ErrUpstreamParamError = errors.New("upstream param error")
-	// ErrChannelUnavailable 渠道不可用（网络不可达 / 超时 / sidecar 未就绪）。
+	// ErrChannelUnavailable 渠道不可用（网络不可达 / 5xx / 单次请求超时 / sidecar 未就绪）。
+	// 对外 errorType = ChannelUnavailable：渠道级失败，进 channelsFailed。
 	ErrChannelUnavailable = errors.New("channel unavailable")
 
-	// ErrTimeout 单次请求或整体流程超时。
+	// ErrTimeout **整体流程**超时（请求级预算耗尽，兜底级整体错误，不描述单个渠道）。
+	// 对外 errorType = Timeout。渠道级的单次请求超时用 ErrChannelUnavailable
+	// （PRD §4.0：ChannelUnavailable = 渠道网络异常 / 5xx / 超时；Timeout = 整体超时）。
 	ErrTimeout = errors.New("timeout")
 	// ErrUpstreamChanged 上游响应结构变了：能解析但关键字段缺失（禁止静默返回空）。
 	ErrUpstreamChanged = errors.New("upstream changed")

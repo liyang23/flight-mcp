@@ -191,14 +191,22 @@ func rawInt(raw json.RawMessage) (int, bool) {
 	return 0, false
 }
 
-// classifyTransport 把传输层错误分类：超时 → ErrTimeout，其余 → ErrChannelUnavailable。
+// classifyTransport 把传输层错误分类为**渠道级**失败。
+//
+// PRD §4.0 的 errorType 表把这两件事分得很清楚：
+//
+//   - ChannelUnavailable：渠道网络异常 / 5xx / **超时**（渠道级，进 channelsFailed）；
+//   - Timeout：**整体超时**（整体级，ok=false，不描述单个渠道）。
+//
+// 所以**单次请求超时归 ErrChannelUnavailable**（对外 ChannelUnavailable），
+// 整体超时由 contextError → ErrTimeout 承担（对外 Timeout）。
 func classifyTransport(err error) *apperr.Error {
 	switch {
 	case errors.Is(err, errBodyTooLarge):
 		return newErr(apperr.ErrUpstreamChanged, apperr.ClassParse, opDo,
 			"上游响应体过大，解析不出结构").WithCause(err)
 	case isTimeoutError(err):
-		return newErr(apperr.ErrTimeout, apperr.ClassNetwork, opDo,
+		return newErr(apperr.ErrChannelUnavailable, apperr.ClassNetwork, opDo,
 			"单次请求超时").WithAction(apperr.ActionRetryLater).WithCause(err)
 	default:
 		return newErr(apperr.ErrChannelUnavailable, apperr.ClassNetwork, opDo,
