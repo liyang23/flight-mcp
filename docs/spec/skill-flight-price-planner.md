@@ -1,6 +1,6 @@
 # 细化需求说明：flight-price-planner skill —— 行程票价建议 skill 的实现规格
 
-- 文档版本：**v1.3**
+- 文档版本：**v1.4**
 - 日期：2026-12-05
 - 作者：老四-产品
 - 需求方：李阳-项目经理（转 owner 2026-12-05 最终任务 2：flight-price-planner skill）
@@ -10,6 +10,7 @@
 - 交付物：`skills/flight-price-planner/SKILL.md`（PRD §12 交付物 5）+ 按本规格实现的行为
 
 **变更记录**
+- **v1.4（2026-12-05）**：把实现的既成事实写回规格，**不改任何口径**——① **§5.4** 补一条「❌ 用 `fliggy_intl_detail`（experimental）做跨渠道结论（F-6）」（与 F-6 / SP-17 一致）；② **§7.1** 表后补一条「⚠️ `CredentialExpired` 不做细分：上游同时给出风控信号与失效信号时**按风控算**（→ `ChallengeRequired`），skill 侧不用区分这两者谁先到，直接按工具给的 `errorType` 走对应行」（与 PRD v1.4 的**风控优先**一致）；③ **§2.3** 的 `search_flights_multi_source` 行，`quotes[]` 字段清单补 `detailLevel`（真实字段，原漏列）。另记两条裁定（李阳-项目经理 2026-12-05）：**对外字段名以 PRD 为准 = `needsUserConfirm`**——实现侧现名 `needsUserConfirmation` 需改，属**实现向 PRD 靠拢**，**不改 PRD、不改本规格口径**；**§9 的 SP↔TC 映射以本规格 §9 为唯一权威**，SKILL.md 不重复该列（避免两份映射表并存漂移）。**§9 的 SP-16 / SP-18 括注本版不动**（研发已按规格原文同步）。
 - **v1.3（2026-12-05）**：§8 开头补「**示例编号口径**」——示例①/② 指**建议类型**（①=加中转站类、②=调顺序类），可套在国内线或国际线上，落到哪一档由 `durationKnown` 决定（不查城市属国）；并写明本文件 §8.1/§8.2 是两个**固定的示范场景**（①=国内线加中转、②=国际线调序）。**两个示例的输出文本本身未动**，§6 逐字话术、§9 的 SP 编号、F-8 未动。与 PRD v1.6 口径一致（PRD §5.6「示例编号口径」）。
 - **v1.2（2026-12-05）**：§9 **SP-10 加「首批」限定**——标题改为「**首批**国际线输出口径」，正文补「本条仅适用于拿不到真实时刻的首批国际线（`durationKnown == false`）」，并写明拿到真实时刻后国际线按同一条门槛判定、可自动采纳，本条不适用（§5.1 补注、§11 D-5）。**SP 编号一律未动**（SP-1..SP-18 的 ID 不变，测试侧按 ID 引用）；SP-13 本就按 `durationKnown` 写，**未动**。§6 逐字话术、§8.2 示例② 未动。
 - **v1.1（2026-12-05）**：按 owner 2026-12-05 的三条拍板同步——① §5.1 补注「国际线不是天然只给待确认，拿到时刻后按同一条门槛自动采纳、无额外金额门槛」，**判定依据与 F-8 不变**；② §11 D-5 由「二期待拍板」改为**已定**；③ §11 D-2（Q1/Q4）由「待 owner 拍板」改为**已定**（儿童票/婴儿票首批不做独立工具、国际 poller sidecar 二期再开）。PRD §5.6 同步（commit `75d7b75`）。§6 逐字话术、§8.2 示例②、§9 SP-1..SP-18 **未动**。
@@ -93,7 +94,7 @@ flight-mcp Go 服务（8 个工具）──► 报价、delta、meetsConstraints
 |---|---|
 | `suggest_itinerary_variants` | `options[].{label, origin, changeSummary, totalPrice, totalDurationMin, durationKnown, transferDurationMin, stopCount, transferCities, nightsPerCity, totalDays, delta, meetsConstraints, violations, needsUserConfirm}`、`options[].legs[].{dep, arr, date, totalPrice, priced, quote}`、`options[].coverage.legsWithoutPrice`、`recommendation.{label, saving, costSummary}` |
 | `compare_itinerary_options` | 同上 + `options[].priceMode` / `priceStrict` / `comparable` |
-| `search_flights_multi_source` | `quotes[]`（含 `channel` / `channelLabel` / `kind` / `priceBasis` / `comparable` / `note` / `totalPrice` / `observedAt`）、`cheapest`、`cheapestAny`、`coverage` 四集合、`notes[]` |
+| `search_flights_multi_source` | `quotes[]`（含 `channel` / `channelLabel` / `kind` / `detailLevel` / `priceBasis` / `comparable` / `note` / `totalPrice` / `observedAt`）、`cheapest`、`cheapestAny`、`coverage` 四集合、`notes[]` |
 | `search_cheapest_dates` | `results[]`（**含 `totalPrice=null` 的 `not_covered` 天**）、`minPrice` / `cheapestDate` / `secondCheapestDate` / `deltaVsStartDate` / `coveredCount` / `totalCount` |
 | `reauth_channel` | `credentialPresent` / `credentialExpiresAt` / `loggedInAt`（**不得**向用户展示 cookie 或指纹以外的任何凭证信息；指纹可选展示） |
 
@@ -257,7 +258,8 @@ owner 的示例②「上海-首尔-釜山-上海 → 上海-釜山-首尔-上海
 
 - ❌ 输出「省 X 元、多花 Y 分钟」这类**含时长代价**的断言；
 - ❌ 编造航班号、时刻、舱位（国际日历渠道根本没有这些字段）；
-- ❌ 把**首批（拿不到时刻、`durationKnown == false`）**的国际线候选放进「推荐」区——这类一律「待你确认」；拿到真实时刻后按同一条门槛判定，可进「推荐」区（§5.1 补注、§11 D-5）。
+- ❌ 把**首批（拿不到时刻、`durationKnown == false`）**的国际线候选放进「推荐」区——这类一律「待你确认」；拿到真实时刻后按同一条门槛判定，可进「推荐」区（§5.1 补注、§11 D-5）；
+- ❌ 用 `fliggy_intl_detail`（experimental）做跨渠道结论（F-6）。
 
 ---
 
@@ -357,6 +359,8 @@ owner 的示例②「上海-首尔-釜山-上海 → 上海-釜山-首尔-上海
 | `dataEmpty == true`（渠道正常但无价） | §6.5「该航线暂无可查报价」 | 否 | 否 | 是（说明未覆盖的天） |
 | 全部渠道都无数据 | §6.5「全部渠道无数据」 | 否 | 否 | 否 |
 | `InvalidArgument` / `NotFound` | 直接回显工具 `error` | 否 | 否 | 否 |
+
+> ⚠️ **`CredentialExpired` 不做细分**：上游同时给出风控信号与失效信号时**按风控算**（→ `ChallengeRequired`），skill 侧不用区分这两者谁先到，直接按工具给的 `errorType` 走对应行。
 
 ### 7.2 登录引导流程（PRD §3.7.1）
 
