@@ -51,8 +51,8 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 | 角色 | 负责 | 当前状态 |
 |---|---|---|
 | 老四-产品 | PRD / 规格 / 用例集口径、逐字复核 | ✅ PRD **v1.8**（`2f23f2b`）、规格 v1.5（`94ac67b`）已入库，**v1.8 是唯一权威基准**；✅ **边界清单 v3 只读核已收口**（与 PRD v1.8 逐字对得上，第 12 行 = `parse` 维持）；✅ 跨层两笔（`*int` + 第 13 个内部 kind）判定为**非口径变更，PRD 一字不动**；✅ 已提醒「`null` 排最后不许用 0/-1 顶替」→ 落成 §6.4 与 `a992926` 第二句；⏳ 无待办 |
-| 大姐夫-研发 | Go 实现 | 🔄 **第一批代码写完但暂不入库**：19 个导出符号已实现、build 通过、tag 已解、全绿；**只读自评查出 3 个阻断项 + 4 条应改**（见第六节），修复 worker `ctx_312b13389bef` 在跑（`internal/suggest` 此刻在途、暂时编译不过）；🔄 **第二批（渠道适配器）已并行开工**（`ctx_2be9598f04df`，已落 `internal/channel/qunar/`）；已落 `cdcbd69` / `f53e035` / `7d449b0` / `f3e4c44` / `2e785e2`（补 `apperr.ErrorTypeAllChannelsUnavailable`）/ `a3339f2`（handoff）/ `a494156` + `84e80a2`（边界清单 v3 进仓库 `docs/boundary-list.md`，26 行）/ `a2183f8`（另立第 13 个内部 kind `timeout`）/ `2068d53`（纯 gofmt 5 个文件、无逻辑改动）/ `a992926`（清单补第 16 行半句「按网络类同处理」+ 出参层「未知」不许塌成 0）；⏳ 修完阻断项 → 回归全绿 → **一个 commit（显式路径，勿用目录 add：会卷进测试侧 3 个已跟踪的 `ac*_pending_l0_test.go`）** → 交 `go doc -all ./internal/suggest` 清单 + **sha 给测试侧复跑** |
-| 老大-测试 | L0/L1/L2 用例、验收 | ✅ **3 条红的 fixture 已修**（渠道级 → `apperr.ErrChannelUnavailable`、整体级 → `apperr.ErrTimeout`，**断言未动**）、**全量 `go test -count=1 ./...` 九个包全绿**；✅ **L0 44 条独立复跑 44 PASS / 0 FAIL**；✅ 用例集 **v4.12 / 166 条 / 🔒 47 / 追溯 111-111（判定断言逐字未动）**；✅ §1.2.4 **逐字抄进边界清单 v3 的 26 行**（脚本逐行 diff 断言、0 处差异）+ 三条实现约束；✅ TC-AC4-11 `NoData` 例外、TC-SUP-7 拆三条、§7.1 覆盖 22 行、第 25 行口径全部已落；✅ **已按纪律换会话**（handoff = `docs/handoff-test-l1l2.md`，commit `38e1fd3`）；⏳ 待办：改 `apperr_l1_test.go` 两处旧映射（207 / 418 行→`KindTimeout`，**另修 418 行的错误文案**）；⏳ 整体超时用例等第三批、L1 等第二批、L3 等 Step 4 schema、研发给 sha 后独立复跑 |
+| 大姐夫-研发 | Go 实现 | 🔄 **第一批代码写完但暂不入库**：19 个导出符号已实现、build 通过、tag 已解、全绿；**只读自评查出 3 个阻断项 + 4 条应改**（见第六节），修复 worker `ctx_312b13389bef` 在跑（`internal/suggest` 此刻在途、暂时编译不过）；🔄 **第二批（渠道适配器）已并行开工**（`ctx_2be9598f04df`，已落 `internal/channel/qunar/`）；已落 `cdcbd69` / `f53e035` / `7d449b0` / `f3e4c44` / `2e785e2`（补 `apperr.ErrorTypeAllChannelsUnavailable`）/ `a3339f2`（handoff）/ `a494156` + `84e80a2`（边界清单 v3 进仓库 `docs/boundary-list.md`，26 行）/ `a2183f8`（另立第 13 个内部 kind `timeout`）/ `2068d53`（纯 gofmt 5 个文件、无逻辑改动）/ `a992926`（清单补第 16 行半句「按网络类同处理」+ 出参层「未知」不许塌成 0）/ `763cdef`（**第二批去哪儿适配器 4 文件**，含 `qunar_contract_test.go`，未裹在途改动）；🔄 飞猪适配器在途（`internal/channel/fliggy/` 5 文件未入库）；⏳ 第一笔还没提——研发自测剩 **2 条红**（`TestStep1_GenerateCandidatesDerivesDurationKnown` / `TestStep1_GenerateCandidatesPropagatesDelta`）＝ 阻断项 ①③；修完 → 回归全绿 → **一个 commit（显式路径，不碰目录 add）** → 交 `go doc -all ./internal/suggest` 清单 + **sha 给测试侧复跑** |
+| 老大-测试 | L0/L1/L2 用例、验收 | ✅ **3 条红的 fixture 已修**（渠道级 → `apperr.ErrChannelUnavailable`、整体级 → `apperr.ErrTimeout`，**断言未动**）、**全量 `go test -count=1 ./...` 九个包全绿**；✅ **L0 44 条独立复跑 44 PASS / 0 FAIL**；✅ 用例集 **v4.12 / 166 条 / 🔒 47 / 追溯 111-111（判定断言逐字未动）**；✅ §1.2.4 **逐字抄进边界清单 v3 的 26 行**（脚本逐行 diff 断言、0 处差异）+ 三条实现约束；✅ TC-AC4-11 `NoData` 例外、TC-SUP-7 拆三条、§7.1 覆盖 22 行、第 25 行口径全部已落；✅ **已按纪律换会话**（handoff = `docs/handoff-test-l1l2.md`，commit `38e1fd3`）；✅ **两处旧映射已修**（207 / 418 行 → `KindTimeout`，418 行文案改为「整体超时的第 13 个内部 kind；渠道级仍是 `network`，两者不得同值」，渠道级那条断言未动），`go test ./internal/apperr/ -count=1` ok；✅ **8 个未跟踪用例文件已由 PM 统一入库**（`20244a3`；`apperr_l1l2_pending_test.go` 解除 tag 后改名 `apperr_l1l2_test.go`）；⏳ 待办：扫「与 12 个内部 kind 都不同值」残留改 13；整体超时用例等第三批、L1 等第二批、L3 等 Step 4 schema、研发给 sha 后独立复跑 |
 
 ## 五、共享工作区纪律（三方都适用）
 
@@ -63,11 +63,11 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 
 ## 六、下一步（按序）
 
-1. **研发（第一批收尾）**：修完下表 3 个阻断项（+ handoff 里的 4 条应改）→ 回归 `go build ./...` + `go test -count=1 ./...` 全绿 → **一个 commit** 带 `internal/suggest/*`（显式路径 add，不带测试侧文件）→ 交 `go doc -all ./internal/suggest` 导出符号清单 → **PM 刷 `docs/step1-symbol-inventory.md` 并转测试侧**。
-2. **研发（第二批）**：渠道适配器（Step 2 去哪儿低价 + Step 3 飞猪国内，**钉死含税口径**）→ **第三批 `mcpserver` 聚合层与出参填充**（L4 golden 前置，第二批一落地就起；方案 v7 §10.1 的聚合层超时规则必须实现）。
+1. **研发（第一批收尾）**：修完下表 3 个阻断项（+ handoff 里的 4 条应改）→ 回归 `go build ./...` + `go test -count=1 ./...` 全绿 → **一个 commit** 带 `internal/suggest/*`（显式路径 add；测试侧那 3 个已跟踪的 `ac*_pending_l0_test.go` 由研发那笔一并带上，为保 HEAD 绿）→ 交 `go doc -all ./internal/suggest` 导出符号清单 → **PM 刷 `docs/step1-symbol-inventory.md` 并转测试侧**。⏳ 当前：研发自测里还剩 **2 条红**（`TestStep1_GenerateCandidatesDerivesDurationKnown`、`TestStep1_GenerateCandidatesPropagatesDelta`）＝ 阻断项 ①③ 未收口，第一笔还没提。
+2. **研发（第二批）**：渠道适配器（Step 2 去哪儿低价 **已落 `763cdef`**；Step 3 飞猪国内在途，`internal/channel/fliggy/` 5 个文件未入库，**钉死含税口径**）→ **第三批 `mcpserver` 聚合层与出参填充**（L4 golden 前置，第二批一落地就起；方案 v9 §10.1 的聚合层超时规则必须实现，§6.4 两条出参硬约束必须实现）。
 3. **测试**：新会话从 `docs/handoff-test-l1l2.md` 续；等研发交符号清单后作 L1 断言基准；研发提交第一批后**独立复跑 L0 44 条**；整体超时用例等第三批；**用例集头部指针已从 PRD v1.7 切到 v1.8（`2f23f2b`，用例集 v4.12 已切）**；**扫一眼用例集里「与 12 个内部 kind 都不同值」那条断言的残留，12 要改 13**。
-4. **产品**：研发改完 24 行清单后再核一次（只读、回结论）。
-5. **PM**：研发每次动 `internal/suggest` / `internal/mcpserver` 后重刷 `docs/step1-symbol-inventory.md`；L4 golden 开跑前把基准锁死；**统一提交测试侧那 8 个未跟踪 `*_test.go`**（等研发提交 `internal/suggest` 后一起提，否则主干红）。
+4. **产品**：✅ 边界清单 v3 只读核**已收口**（与 PRD v1.8 逐字对得上，第 12 行 = `parse` 维持）；⏳ 无待办。
+5. **PM**：研发每次动 `internal/suggest` / `internal/mcpserver` 后重刷 `docs/step1-symbol-inventory.md`；L4 golden 开跑前把基准锁死；~~统一提交测试侧那 8 个未跟踪 `*_test.go`~~ → **已完成（`20244a3`）**，并**在干净 clone 里验证 HEAD 全绿**（`go build ./...` + `go vet ./...` + `go test ./... -count=1` 十三个包全 ok）。
 
 ### 6.1 第一批的 3 个阻断项（研发自评，PM 已核依据成立；详见 `docs/handoff-batch2.md` §3）
 
@@ -126,7 +126,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 | **429 Token Plan 配额上限** | 老大-测试本轮**被 429 打断**（回信中断）；研发的实施 worker 也在提交前被 429 打断（产出已完整落在工作区）；工作区产物均未丢 | **需 owner 提额或买积分**；配额恢复后**逐条重发指令**、先核对工作区未提交文件再决定收尾或换人；**不降规格**。**另按第八节压消耗**（当前实测 374M 原始 token / 折算等效 67.6M，cache_read 占 95.7%） |
 | 共享工作区并发提交 | 研发在途文件与测试未跟踪文件并存 | 纪律已传达；每次提交自查 `git diff --cached --name-only` |
 | 国际 poller sidecar 20 秒 vs 工具级 15 秒 | 二期 sidecar 落地时要定边界：sidecar 启动/抓取超时应 ≤ 工具级预算，否则**整体先中止 → 整体 `Timeout`**，而不是渠道级 `ChannelUnavailable` | 记在案，sidecar 开工时定；**不写进 PRD** |
-| **工作区当前是红的** | 测试侧未跟踪的 `internal/apperr/apperr_l1_test.go` 仍写死旧映射（207 / 418 行 `KindNetwork`），研发另立第 13 个内部 kind `timeout`（`a2183f8`）后这两处不匹配 | **Go 会编译未跟踪的 `*_test.go`**——「文件不在主干里所以主干绿」这个推理不成立，别拿「主干绿」当信号。已给测试侧精确行号与改法；**改完我才统一提那 8 个未跟踪测试文件** |
+| ~~工作区当前是红的~~ | **已解除**（`20244a3`）：测试侧两处旧映射已修（207 / 418 行 → `KindTimeout`，418 行文案改为「整体超时的第 13 个内部 kind；渠道级仍是 network，两者不得同值」）；8 个未跟踪用例文件已由 PM 统一入库 | **Go 会编译未跟踪的 `*_test.go`**——「文件不在主干里所以主干绿」这个推理不成立，别拿「主干绿」当信号。**现在 HEAD 已在干净 clone 里验证全绿**，改完记得重跑该验证 |
 | `Timeout` 成为死枚举 | 只要**渠道级兜底预算不低于**工具级 15 秒即可避免（见第三节第 6 条） | 已写进研发实现约束 |
 
 ## 八、token 消耗纪律（2026-12-05 owner 要求分析后落地）
