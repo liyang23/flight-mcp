@@ -163,13 +163,13 @@ func handleMultiSource(cfg config.Config) func(context.Context, *mcp.CallToolReq
 				TripType:   "oneway",
 				Passengers: Passenger{Adult: 1},
 			},
-			Quotes:     []Quote{},
-			Cheapest:   nil,
+			Quotes:      []Quote{},
+			Cheapest:    nil,
 			CheapestAny: nil,
-			PriceRange: PriceRange{},
-			Coverage:   emptyCoverage(),
-			Notes:      []string{"渠道适配器尚未接入（Step 2 起逐渠道落地），本次没有报价"},
-			DataEmpty:  true,
+			PriceRange:  PriceRange{},
+			Coverage:    emptyCoverage(),
+			Notes:       []string{"渠道适配器尚未接入（Step 2 起逐渠道落地），本次没有报价"},
+			DataEmpty:   true,
 		}
 		out := Envelope[MultiSourceData]{OK: true, Data: &data}
 		return nil, out, nil
@@ -283,12 +283,12 @@ func handleChannelHealth(cfg config.Config) func(context.Context, *mcp.CallToolR
 		channels := make([]ChannelHealth, 0, len(channelid.All()))
 		for _, id := range channelid.All() {
 			channels = append(channels, ChannelHealth{
-				Channel:             id.String(),
-				Status:              "unavailable",
-				LastCheckedAt:       "",
-				LastError:           &notReady,
+				Channel:              id.String(),
+				Status:               "unavailable",
+				LastCheckedAt:        "",
+				LastError:            &notReady,
 				CooldownRemainingSec: 0,
-				ConsecutiveFailures: 0,
+				ConsecutiveFailures:  0,
 			})
 		}
 		data := ChannelHealthData{

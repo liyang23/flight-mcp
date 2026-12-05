@@ -67,14 +67,14 @@ func Default() Config {
 	}
 	base := filepath.Join(home, ".config", "flight-mcp")
 	return Config{
-		CredentialDir:     base,
-		CredentialFile:    DefaultCredentialFile,
-		StateDir:          filepath.Join(base, "state"),
-		ChromeProfileDir:  filepath.Join(base, "chrome-profile"),
-		CDPDebugPort:      DefaultCDPDebugPort,
+		CredentialDir:       base,
+		CredentialFile:      DefaultCredentialFile,
+		StateDir:            filepath.Join(base, "state"),
+		ChromeProfileDir:    filepath.Join(base, "chrome-profile"),
+		CDPDebugPort:        DefaultCDPDebugPort,
 		AllowToolCredential: false,
-		Smoke:             false,
-		Live:              false,
+		Smoke:               false,
+		Live:                false,
 	}
 }
 

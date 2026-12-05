@@ -60,12 +60,12 @@ type Config struct {
 // DefaultConfig 返回默认配置。
 func DefaultConfig() Config {
 	return Config{
-		Timeout:       DefaultTimeout,
-		TotalTimeout:  DefaultTotalTimeout,
-		Retries:       DefaultRetries,
-		MinInterval:   DefaultMinInterval,
+		Timeout:        DefaultTimeout,
+		TotalTimeout:   DefaultTotalTimeout,
+		Retries:        DefaultRetries,
+		MinInterval:    DefaultMinInterval,
 		MaxConcurrency: DefaultMaxConcurrency,
-		UserAgent:     DefaultUserAgent,
+		UserAgent:      DefaultUserAgent,
 	}
 }
 

@@ -139,14 +139,14 @@ type ChannelFailed struct {
 
 // Coverage 是本次查询的渠道覆盖情况（PRD §4.1 的四个集合）。
 type Coverage struct {
-	ChannelsQueried   []string         `json:"channelsQueried"`
-	ChannelsSucceeded []string         `json:"channelsSucceeded"`
-	ChannelsSkipped   []ChannelSkipped `json:"channelsSkipped"`
-	ChannelsFailed    []ChannelFailed  `json:"channelsFailed"`
-	DepAirportsQueried []string        `json:"depAirportsQueried"`
-	ArrAirportsQueried []string        `json:"arrAirportsQueried"`
-	Partial           bool             `json:"partial"`
-	Note              string           `json:"note"`
+	ChannelsQueried    []string         `json:"channelsQueried"`
+	ChannelsSucceeded  []string         `json:"channelsSucceeded"`
+	ChannelsSkipped    []ChannelSkipped `json:"channelsSkipped"`
+	ChannelsFailed     []ChannelFailed  `json:"channelsFailed"`
+	DepAirportsQueried []string         `json:"depAirportsQueried"`
+	ArrAirportsQueried []string         `json:"arrAirportsQueried"`
+	Partial            bool             `json:"partial"`
+	Note               string           `json:"note"`
 }
 
 // QueryEcho 是回显的查询条件。
@@ -172,11 +172,11 @@ type MultiSourceData struct {
 
 // FlightDetailsData 是 search_flight_details 的数据体。
 type FlightDetailsData struct {
-	Quotes   []Quote   `json:"quotes"`
-	Count    int       `json:"count"`
-	MinPrice *Money    `json:"minPrice"`
-	MaxPrice *Money    `json:"maxPrice"`
-	Coverage Coverage  `json:"coverage"`
+	Quotes   []Quote  `json:"quotes"`
+	Count    int      `json:"count"`
+	MinPrice *Money   `json:"minPrice"`
+	MaxPrice *Money   `json:"maxPrice"`
+	Coverage Coverage `json:"coverage"`
 }
 
 // AirportEntry 是一个地点的解析结果（placeType 不是 kind）。
@@ -215,16 +215,16 @@ type CheapestDateResult struct {
 
 // CheapestDatesData 是 search_cheapest_dates 的数据体。
 type CheapestDatesData struct {
-	StartDate           string                `json:"startDate"`
-	Days                int                   `json:"days"`
-	Results             []CheapestDateResult  `json:"results"`
-	MinPrice            *Money                `json:"minPrice"`
-	CheapestDate        string                `json:"cheapestDate"`
-	SecondCheapestDate  string                `json:"secondCheapestDate"`
-	DeltaVsStartDate    *Money                `json:"deltaVsStartDate"`
-	CoveredCount        int                   `json:"coveredCount"`
-	TotalCount          int                   `json:"totalCount"`
-	Coverage            Coverage              `json:"coverage"`
+	StartDate          string               `json:"startDate"`
+	Days               int                  `json:"days"`
+	Results            []CheapestDateResult `json:"results"`
+	MinPrice           *Money               `json:"minPrice"`
+	CheapestDate       string               `json:"cheapestDate"`
+	SecondCheapestDate string               `json:"secondCheapestDate"`
+	DeltaVsStartDate   *Money               `json:"deltaVsStartDate"`
+	CoveredCount       int                  `json:"coveredCount"`
+	TotalCount         int                  `json:"totalCount"`
+	Coverage           Coverage             `json:"coverage"`
 }
 
 // ItineraryLeg 是行程的一段。
@@ -319,8 +319,8 @@ type DeferredChannel struct {
 
 // ChannelHealthData 是 check_channel_health 的数据体。
 type ChannelHealthData struct {
-	Channels          []ChannelHealth  `json:"channels"`
-	SupportedChannels []string         `json:"supportedChannels"`
+	Channels          []ChannelHealth   `json:"channels"`
+	SupportedChannels []string          `json:"supportedChannels"`
 	DeferredChannels  []DeferredChannel `json:"deferredChannels"`
 }
 
@@ -328,9 +328,9 @@ type ChannelHealthData struct {
 //
 // 硬约束：只允许这五个字段，不得回显 cookie、cookie 片段、请求头原文或浏览器上下文内容。
 type ReauthData struct {
-	Channel              string `json:"channel"`
-	CredentialPresent    bool   `json:"credentialPresent"`
+	Channel               string `json:"channel"`
+	CredentialPresent     bool   `json:"credentialPresent"`
 	CredentialFingerprint string `json:"credentialFingerprint"`
-	CredentialExpiresAt  string `json:"credentialExpiresAt"`
-	LoggedInAt           string `json:"loggedInAt"`
+	CredentialExpiresAt   string `json:"credentialExpiresAt"`
+	LoggedInAt            string `json:"loggedInAt"`
 }

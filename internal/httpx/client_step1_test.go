@@ -96,11 +96,11 @@ func TestDoRetriesOn5xxThenSucceeds(t *testing.T) {
 // TestDoDoesNotRetryOnClientErrors：4xx / 429 一律不重试，且分类正确。
 func TestDoDoesNotRetryOnClientErrors(t *testing.T) {
 	cases := []struct {
-		name        string
-		status      int
-		wantSentin  error
-		wantClass   string
-		wantKind    string
+		name       string
+		status     int
+		wantSentin error
+		wantClass  string
+		wantKind   string
 	}{
 		{"400 参数错误", http.StatusBadRequest, apperr.ErrUpstreamParamError, apperr.ClassHTTPStatus, "ChannelUnavailable"},
 		{"403 风控拦截", http.StatusForbidden, apperr.ErrRiskControl, apperr.ClassRiskControl, "ChallengeRequired"},
@@ -428,7 +428,7 @@ func TestDoSendsFixedHeaders(t *testing.T) {
 	_, err := c.Do(context.Background(), Request{
 		URL: srv.URL,
 		Headers: map[string]string{
-			"X-Channel":       "override-value",
+			"X-Channel":        "override-value",
 			"X-Requested-With": "XMLHttpRequest",
 		},
 	})
