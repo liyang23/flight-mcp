@@ -50,8 +50,8 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 
 | 角色 | 负责 | 当前状态 |
 |---|---|---|
-| 老四-产品 | PRD / 规格 / 用例集口径、逐字复核 | ✅ PRD **v1.8**（`2f23f2b`）、规格 v1.5（`94ac67b`）已入库，**v1.8 是唯一权威基准**；✅ **边界清单 v3 只读核已收口**（与 PRD v1.8 逐字对得上，第 12 行 = `parse` 维持）；✅ 跨层两笔（`*int` + 第 13 个内部 kind）判定为**非口径变更，PRD 一字不动**；✅ 已提醒「`null` 排最后不许用 0/-1 顶替」→ 落成 §6.4 与 `a992926` 第二句；⏳ 无待办 |
-| 大姐夫-研发 | Go 实现 | 🔄 **第一批代码写完但暂不入库**：19 个导出符号已实现、build 通过、tag 已解、全绿；**只读自评查出 3 个阻断项 + 4 条应改**（见第六节），修复 worker `ctx_312b13389bef` 在跑（`internal/suggest` 此刻在途、暂时编译不过）；🔄 **第二批（渠道适配器）已并行开工**（`ctx_2be9598f04df`，已落 `internal/channel/qunar/`）；已落 `cdcbd69` / `f53e035` / `7d449b0` / `f3e4c44` / `2e785e2`（补 `apperr.ErrorTypeAllChannelsUnavailable`）/ `a3339f2`（handoff）/ `a494156` + `84e80a2`（边界清单 v3 进仓库 `docs/boundary-list.md`，26 行）/ `a2183f8`（另立第 13 个内部 kind `timeout`）/ `2068d53`（纯 gofmt 5 个文件、无逻辑改动）/ `a992926`（清单补第 16 行半句「按网络类同处理」+ 出参层「未知」不许塌成 0）/ `763cdef`（**第二批去哪儿适配器 4 文件**，含 `qunar_contract_test.go`，未裹在途改动）；🔄 飞猪适配器在途（`internal/channel/fliggy/` 5 文件未入库）；⏳ 第一笔还没提——研发自测剩 **2 条红**（`TestStep1_GenerateCandidatesDerivesDurationKnown` / `TestStep1_GenerateCandidatesPropagatesDelta`）＝ 阻断项 ①③；修完 → 回归全绿 → **一个 commit（显式路径，不碰目录 add）** → 交 `go doc -all ./internal/suggest` 清单 + **sha 给测试侧复跑** |
+| 老四-产品 | PRD / 规格 / 用例集口径、逐字复核 | ✅ PRD **v1.8**（`2f23f2b`）、规格 v1.5（`94ac67b`）已入库，**v1.8 是唯一权威基准**；✅ **边界清单 v3 只读核已收口**（与 PRD v1.8 逐字对得上，第 12 行 = `parse` 维持）；✅ 跨层两笔（`*int` + 第 13 个内部 kind）判定为**非口径变更，PRD 一字不动**；✅ **PRD 补三处澄清已落库**（`d1a8193`，只带 PRD 一个文件、3 insertions、**版本号仍 v1.8**）：§3.2 的 `segments[].durationMin` null 规则、§7.6 的「未知一律 null / 判未知只认 `durationKnown` / 已知 0 是合法值」、以及「**option 的 leg 不带时长字段**」；✅ **第三批「不加 per-leg `durationMin`」已裁**（对外字段集是口径 ⇒ 加字段要 v1.9；逐航段时长在 `Quote.Segments[].durationMin`）；⏳ 无待办（变更记录那行已补：`35edfca`） |
+| 大姐夫-研发 | Go 实现 | 🔄 **第一批代码写完但暂不入库**：19 个导出符号已实现、build 通过、tag 已解、全绿；**只读自评查出 3 个阻断项 + 4 条应改**（见第六节），修复 worker `ctx_312b13389bef` 在跑（`internal/suggest` 此刻在途、暂时编译不过）；🔄 **第二批（渠道适配器）已并行开工**（`ctx_2be9598f04df`，已落 `internal/channel/qunar/`）；已落 `cdcbd69` / `f53e035` / `7d449b0` / `f3e4c44` / `2e785e2`（补 `apperr.ErrorTypeAllChannelsUnavailable`）/ `a3339f2`（handoff）/ `a494156` + `84e80a2`（边界清单 v3 进仓库 `docs/boundary-list.md`，26 行）/ `a2183f8`（另立第 13 个内部 kind `timeout`）/ `2068d53`（纯 gofmt 5 个文件、无逻辑改动）/ `a992926`（清单补第 16 行半句「按网络类同处理」+ 出参层「未知」不许塌成 0）/ `f90d1f1`（实现约束细化：整体超时必带 `ClassTimeout` + 出参层未知不许塌成 0 的三个字段）/ `763cdef`（**第二批去哪儿适配器 4 文件**）/ `c5bbc79`（**第三批飞猪国内适配器**，含税口径钉死 `tax_unknown`）；🔄 **第一批 2 条红（阻断项 ①③）已修绿、十三个包全 ok，但提交压着未提**（修复 worker 仍在 working，提在它��在途改动上会变成两笔）；⏳ worker 一报告 → 按显式路径提**一笔** → 交 `go doc -all ./internal/suggest` 清单 + **sha 给测试侧复跑** |
 | 老大-测试 | L0/L1/L2 用例、验收 | ✅ **3 条红的 fixture 已修**（渠道级 → `apperr.ErrChannelUnavailable`、整体级 → `apperr.ErrTimeout`，**断言未动**）、**全量 `go test -count=1 ./...` 九个包全绿**；✅ **L0 44 条独立复跑 44 PASS / 0 FAIL**；✅ 用例集 **v4.12 / 166 条 / 🔒 47 / 追溯 111-111（判定断言逐字未动）**；✅ §1.2.4 **逐字抄进边界清单 v3 的 26 行**（脚本逐行 diff 断言、0 处差异）+ 三条实现约束；✅ TC-AC4-11 `NoData` 例外、TC-SUP-7 拆三条、§7.1 覆盖 22 行、第 25 行口径全部已落；✅ **已按纪律换会话**（handoff = `docs/handoff-test-l1l2.md`，commit `38e1fd3`）；✅ **两处旧映射已修**（207 / 418 行 → `KindTimeout`，418 行文案改为「整体超时的第 13 个内部 kind；渠道级仍是 `network`，两者不得同值」，渠道级那条断言未动），`go test ./internal/apperr/ -count=1` ok；✅ **8 个未跟踪用例文件已由 PM 统一入库**（`20244a3`；`apperr_l1l2_pending_test.go` 解除 tag 后改名 `apperr_l1l2_test.go`）；⏳ 待办：扫「与 12 个内部 kind 都不同值」残留改 13；整体超时用例等第三批、L1 等第二批、L3 等 Step 4 schema、研发给 sha 后独立复跑 |
 
 ## 五、共享工作区纪律（三方都适用）
@@ -60,14 +60,15 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 2. 提交前跑 `git diff --cached --name-only` 自查；**禁止 `git add -A`、禁止目录级 add、禁止 `git commit -a`**。
 3. 要取消暂存别人的文件只能用 `git restore --staged <file>`，**不许 checkout / 删除**。
 4. 当前工作区常有两方未提交文件并存（研发的 `internal/suggest/*` 在途 + 测试的 `*_test.go` 未跟踪）——**各自只提自己的文件**。
+5. **引用未入库（in-flight）文件的行号前，先确认文件是否刚被改过**：未入库文件不在 `git log` 里，行号会漂（2026-12-05 实例：产品读的 `price.go` 行号是旧快照，实际落点已前移）。**行号只作定位线索，不作结论依据。**
 
 ## 六、下一步（按序）
 
-1. **研发（第一批收尾）**：修完下表 3 个阻断项（+ handoff 里的 4 条应改）→ 回归 `go build ./...` + `go test -count=1 ./...` 全绿 → **一个 commit** 带 `internal/suggest/*`（显式路径 add；测试侧那 3 个已跟踪的 `ac*_pending_l0_test.go` 由研发那笔一并带上，为保 HEAD 绿）→ 交 `go doc -all ./internal/suggest` 导出符号清单 → **PM 刷 `docs/step1-symbol-inventory.md` 并转测试侧**。⏳ 当前：研发自测里还剩 **2 条红**（`TestStep1_GenerateCandidatesDerivesDurationKnown`、`TestStep1_GenerateCandidatesPropagatesDelta`）＝ 阻断项 ①③ 未收口，第一笔还没提。
-2. **研发（第二批）**：渠道适配器（Step 2 去哪儿低价 **已落 `763cdef`**；Step 3 飞猪国内在途，`internal/channel/fliggy/` 5 个文件未入库，**钉死含税口径**）→ **第三批 `mcpserver` 聚合层与出参填充**（L4 golden 前置，第二批一落地就起；方案 v9 §10.1 的聚合层超时规则必须实现，§6.4 两条出参硬约束必须实现）。
+1. **研发（第一批收尾）**：修完下表 3 个阻断项（+ handoff 里的 4 条应改）→ 回归 `go build ./...` + `go test -count=1 ./...` 全绿 → **一个 commit** 带 `internal/suggest/*`（显式路径 add；测试侧那 3 个已跟踪的 `ac*_pending_l0_test.go` 由研发那笔一并带上，为保 HEAD 绿；**测试侧新增的 `ac8_candidates_l0_test.go` 不进研发那笔，由 PM 统一入库**——但**必须等实现入库后**才能提，见 §6.5）→ 交 `go doc -all ./internal/suggest` 导出符号清单 → **PM 刷 `docs/step1-symbol-inventory.md` 并转测试侧**。⏳ 当前：**2 条红（阻断项 ①③）已修绿**，十三个包全 ok，但**提交压着没提**——修复 worker 仍在 working，提在它的在途改动上会变成两笔；worker 一报告就按显式路径提一笔、随即交 sha + 清单。**那个 sha 才是「第一批实现绿」的验收点**（见 §6.5 第一条澄清）。
+2. **研发（第二批）**：渠道适配器（Step 2 去哪儿低价 **已落 `763cdef`**；Step 3 飞猪国内 **已落 `c5bbc79`**，含税口径钉死 `tax_unknown`）→ **第三批 `mcpserver` 聚合层与出参填充**（L4 golden 前置，第二批一落地就起；方案 v9 §10.1 的聚合层超时规则必须实现，§6.4 两条出参硬约束必须实现）。**第三批明确「不加」option 的 per-leg `durationMin`**（产品核过：对外响应字段集是口径、在 PRD 没写处加字段 = 口径变更 ⇒ 要 v1.9；逐航段时长已在 `Quote.Segments[].durationMin`，option 级时长用 `totalDurationMin` / `transferDurationMin` / `durationKnown`）。**若第三批确实需要逐段分钟数 ⇒ 回产品走 v1.9，不许在实现里临时加字段。**
 3. **测试**：新会话从 `docs/handoff-test-l1l2.md` 续；等研发交符号清单后作 L1 断言基准；研发提交第一批后**独立复跑 L0 44 条**；整体超时用例等第三批；**用例集头部指针已从 PRD v1.7 切到 v1.8（`2f23f2b`，用例集 v4.12 已切）**；**扫一眼用例集里「与 12 个内部 kind 都不同值」那条断言的残留，12 要改 13**。
 4. **产品**：✅ 边界清单 v3 只读核**已收口**（与 PRD v1.8 逐字对得上，第 12 行 = `parse` 维持）；⏳ 无待办。
-5. **PM**：研发每次动 `internal/suggest` / `internal/mcpserver` 后重刷 `docs/step1-symbol-inventory.md`；L4 golden 开跑前把基准锁死；~~统一提交测试侧那 8 个未跟踪 `*_test.go`~~ → **已完成（`20244a3`）**，并**在干净 clone 里验证 HEAD 全绿**（`go build ./...` + `go vet ./...` + `go test ./... -count=1` 十三个包全 ok）。
+5. **PM**：研发每次动 `internal/suggest` / `internal/mcpserver` 后重刷 `docs/step1-symbol-inventory.md`；L4 golden 开跑前把基准锁死；~~统一提交测试侧那 8 个未跟踪 `*_test.go`~~ → **已完成（`20244a3`）**；⏳ **待办：研发那笔实现入库后，统一提测试侧新增的 `internal/suggest/ac8_candidates_l0_test.go`**（守门位用例，现在**不能**单独提——它调用 `suggest.GenerateCandidates` 等**尚未入库**的实现符号，单独提会把主干带红）；⏳ **研发交 sha 后，在干净 clone 里复验那一版 HEAD**（那次才是「第一批实现绿」的证明，见 §6.5 第一条）。
 
 ### 6.1 第一批的 3 个阻断项（研发自评，PM 已核依据成立；详见 `docs/handoff-batch2.md` §3）
 
@@ -119,6 +120,39 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 1. **不许给 `durationMin` / `totalDurationMin` / `durationKnown` 加 `omitempty`**。这几个 tag 现在**本来就没有** `omitempty`，所以 nil 会序列化成 `null`、字段不会整条消失；一旦有人加了 `omitempty`，「未知 = null」就变成「未知 = 字段不见了」，PRD 契约（§4.5 / §7.6）直接破。**这是实现层的雷，不是口径问题。**（老四-产品提出，已转研发）
 2. **排序时 nil 显式排末尾，不许用 0 或 -1 顶替 nil**——PRD 第 622 行「`null` 排最后」。
 
+### 6.5 「HEAD 全绿」到底证明了什么 + 两条实现层收口（2026-12-05）
+
+**① 澄清（研发指出，PM 认）**：`20244a3` 之后那次干净 clone 复验证明的是「**已跟踪内容自洽**」（不缺文件、测试侧那 8 个文件入库后没把主干带红），**不是「第一批实现是绿的」**——那时 HEAD 的 `internal/suggest/` 只有 `types.go` + 4 个带 `//go:build l0_pending` 的用例文件，实现尚未入库。**第一批实现的验收点是研发那一笔提交后的 sha**，PM 会在干净 clone 里复验那一版，那次才有含金量。
+
+**实测佐证（测试侧与 PM 各自独立验出）**：在干净 clone 里跑 `go test ./internal/suggest/ -count=1 -v`，HEAD **实际只执行了 6 条**用例（全是阈值/规则字面量那几条），带 `l0_pending` tag 的 4 个文件**一条没跑** ⇒ 那次是「**空绿**」。**第一批实现入库前，「HEAD 全绿」一律不能当验收依据。**
+
+**测试侧的对照数据**（`git archive HEAD` 掏干净检出，不动工作树）：**工作树 259 条顶层 PASS vs HEAD 干净检出 209 条**，差的 **50 条全在 `internal/suggest`**（HEAD 里该包只跑 6 条，其余 29 条 L0 仍带 tag、默认构建一条不跑）。
+
+**② 测试侧新增守门位用例 `internal/suggest/ac8_candidates_l0_test.go`**（未跟踪）：补上了「候选 `durationKnown == true` 且 `meetsConstraints == true`」这条缝（阻断项 ①③ 正是从这里漏过去的），底线写死（`durationKnown == false` ⇒ `durationDeltaMin` 必须是 **nil**，不得是 0 或 -1440）。**它现在不能单独入库**（调用 `suggest.GenerateCandidates` 等尚未入库的实现符号）⇒ 等研发那笔落库后由 PM 统一提。
+
+**③ 两条实现层收口**：
+
+1. **域层 `price.go` 的闸门必须排在「塞指针」之前**（现已是先闸门后塞指针，落点正确，worker 改完别改回去）——先判后写，反了就等于没判。**闸门是四个条件**（`judge.go:47-49`，含「两边总时长都必须为正」），未知值辅助函数是 **`durationPtr`**（`judge.go:292-298`）。
+2. **判「未知」只能靠 `durationKnown`，不能靠「数值是不是 0」**——PRD 第 771 行「调顺序不增加总时长」的**已知 0 保持 0**；§7.6 / §5.5 的「未知 → null」规则**只作用于 `durationKnown == false`**。
+3. **`Option.DurationMin` / `IndexEntry.DurationMin` 保持 `int`**（PM 裁）——它们的 `0` 是「**这条报价/这个候选没有真实时长**」的哨兵，而真实航班时长不可能是 0 分钟，哨兵安全，**不必改成 `*int`**；**但出参层碰到这两个的 `0` 必须翻译成 `null` + `durationKnown=false`，不许把 0 搬出去**（= `f90d1f1` 实现约束④ 的残留风险点 = 本节 §6.4 第一条）。**注意三个 0 含义不同**：「已知 0 保持 0」只针对 **`DurationDeltaMin`**（相对基线的差值），不针对 `Option.DurationMin` / `IndexEntry.DurationMin`。
+
+**④ PRD 补澄清这半句 —— 已落地**：**要补、不动版本号**（属澄清既有规则：owner 早已拍板「档位只看 `durationKnown`」，PRD §5.5 也是这么写的）。已落两笔：**`d1a8193`**（PRD 一个文件、3 insertions：§3.2 补 `segments[].durationMin` 的 null 规则；§7.6 补「未知一律 null / 判未知只认 `durationKnown` / 已知 0 是合法值不得改写成 null」；补「option 的 leg 不带时长字段」）+ **`35edfca`**（变更记录加一行，标题「**v1.8 澄清（不动版本号，2026-12-05；只把既有规则写明确，口径未变）**」，追加在 `d1a8193` 上面、**未改历史**）。**版本号仍 v1.8，三处指针（SKILL.md / 用例集 / 台账）均不牵动。**
+
+**⑤ 「三个 0 的含义分别是什么」要不要写进 PRD —— 裁定：不写**（PM 采纳产品建议）。PRD 只管**对外表达**（未知一律 `null`）；「哨兵 → `null`」的翻译是实现层的事，由 `f90d1f1` 实现约束④ 管住，写进 PRD 会把 PRD 变成实现文档。测试侧照 §3.2 + §7.6 两条对外断言即可。
+
+**⑥ 入库顺序（三方一致，PM 与测试侧各自独立验出）**：
+
+| 步 | 谁做 | 做什么 | 之后 HEAD |
+|---|---|---|---|
+| 1 | 研发 | 一笔提交：实现 7 个文件 + 测试侧那 3 个已跟踪的 `ac*_pending_l0_test.go`（**不含** `ac8_candidates_l0_test.go`） | 绿 |
+| 2 | **PM** | 单独提 `internal/suggest/ac8_candidates_l0_test.go`（守门位，**必须后于实现**——它调用 `suggest.GenerateCandidates` / `suggest.NewPriceIndex` / `IndexEntry.Dep` / 本地 `l0IntPtr`，这些在实现入库前不在 HEAD 上，单独提会**编译失败**） | 绿 |
+| 3 | **PM** | 干净 clone 复验那一版 HEAD ⇒ **一次同时覆盖实现 + 3 个已跟踪适配 + 守门位** | — |
+| 4 | 测试侧 | 在那个 sha 上独立全量复跑（405 条），失败按四类分开报 | — |
+
+**为什么不能反过来**（测试侧先用 `git archive HEAD` 实测、PM 用 `git ls-tree` + `git show HEAD:types.go` 独立核过）：HEAD 的 `internal/suggest/` 只有 `types.go`（且只有 `DefaultConfig`）+ 4 个带 tag 的用例文件 ⇒ 先提守门位文件会得到 `undefined: suggest.Option` / `undefined: suggest.NewPriceIndex` / `unknown field Dep: IndexEntry` / `undefined: l0IntPtr`，**主干当场变红**。
+
+**⑦ 一处 PM 计数错误（已认）**：PM 说 `ac8_pending_l0_test.go` 里要改「12 处 `DurationMin: 600`」，测试侧按类型核对只有 **9 处**——PM 多算的是 `Option.DurationMin` 与 `IndexEntry.DurationMin` 两处，而这两处**本就不该改**（见本节 ③）。**以 9 处为准。**
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
@@ -126,7 +160,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 | **429 Token Plan 配额上限** | 老大-测试本轮**被 429 打断**（回信中断）；研发的实施 worker 也在提交前被 429 打断（产出已完整落在工作区）；工作区产物均未丢 | **需 owner 提额或买积分**；配额恢复后**逐条重发指令**、先核对工作区未提交文件再决定收尾或换人；**不降规格**。**另按第八节压消耗**（当前实测 374M 原始 token / 折算等效 67.6M，cache_read 占 95.7%） |
 | 共享工作区并发提交 | 研发在途文件与测试未跟踪文件并存 | 纪律已传达；每次提交自查 `git diff --cached --name-only` |
 | 国际 poller sidecar 20 秒 vs 工具级 15 秒 | 二期 sidecar 落地时要定边界：sidecar 启动/抓取超时应 ≤ 工具级预算，否则**整体先中止 → 整体 `Timeout`**，而不是渠道级 `ChannelUnavailable` | 记在案，sidecar 开工时定；**不写进 PRD** |
-| ~~工作区当前是红的~~ | **已解除**（`20244a3`）：测试侧两处旧映射已修（207 / 418 行 → `KindTimeout`，418 行文案改为「整体超时的第 13 个内部 kind；渠道级仍是 network，两者不得同值」）；8 个未跟踪用例文件已由 PM 统一入库 | **Go 会编译未跟踪的 `*_test.go`**——「文件不在主干里所以主干绿」这个推理不成立，别拿「主干绿」当信号。**现在 HEAD 已在干净 clone 里验证全绿**，改完记得重跑该验证 |
+| ~~工作区当前是红的~~ | **已解除**（`20244a3`）：测试侧两处旧映射已修（207 / 418 行 → `KindTimeout`，418 行文案改为「整体超时的第 13 个内部 kind；渠道级仍是 network，两者不得同值」）；8 个未跟踪用例文件已由 PM 统一入库。**注意那次复验只证明「已跟踪内容自洽」（第一批实现尚未入库），不是「第一批实现绿」**——见 §6.5 ① | **Go 会编译未跟踪的 `*_test.go`**——「文件不在主干里所以主干绿」这个推理不成立，别拿「主干绿」当信号。改完记得在干净 clone 里重跑该验证 |
 | `Timeout` 成为死枚举 | 只要**渠道级兜底预算不低于**工具级 15 秒即可避免（见第三节第 6 条） | 已写进研发实现约束 |
 
 ## 八、token 消耗纪律（2026-12-05 owner 要求分析后落地）
