@@ -77,14 +77,31 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 | 2 | add_transfer 候选把 `DurationKnown` **硬编码 false** ⇒ **owner 示例①（加中转站省 500 元）永远无法 `meetsConstraints=true`** | §5.6 示例① / §5.4 | 中转时长从索引条目的 `DurationMin` 差值推出并回填 `DurationKnown` |
 | 3 | `durationKnown=false` 时**仍在算时长差并写进 `Costs`**（实测输出 `durationDeltaMin:-1440`、「总时长较基准少 1440 分钟」） | §5.5（国际线不得输出含时长代价的断言）/ AC-9.7 / 规格 SP-10 / §7.6 | `DurationKnown=false` 时不产出时长代价，`durationDeltaMin` 表达为「未知」（`*int`） |
 
-### 6.2 边界清单 v2 → v3 的四处修正（产品只读核出 25 行清单，PM 已裁）
+### 6.2 边界清单 v2 → v3 的四处修正（产品只读核出 25 行清单，PM 已裁）—— **已落地**
 
-| # | 清单行 | 问题 | 裁定 |
-|---|---|---|---|
-| 1 | 第 20 行 | 对外 errorType 写 `NoData`，与 PRD v1.7 §4.0 冲突（`NoData` **仅内部诊断、不进响应体**） | **改**：对外 errorType 列写「**无**（不进响应体）」；内部 kind `no_data`、coverage 归属、`dataEmpty=true` 全部不动（PM 裁的第 ① 条，PRD v1.7 已落，AC-4.6） |
-| 2 | 第 13 行 | 「HTTP 4xx（除 401/403/407/429）」**漏排除 404** → 404 与第 12 行重复 | **改**：第 13 行措辞改为「HTTP 4xx（除 401/403/407/**404**/429）」，与 PM 原裁逐字一致；**第 12 行保留** |
-| 3 | — | **缺「整体超时」整行**（PRD §7.1 第 22 行无对应行）⇒ `Timeout` 出现在枚举里却无行产出（死枚举风险） | **补**：上游输入「工具级 15 秒墙钟耗尽且未取得任何渠道结果」→ 对外 `Timeout` → **四集合全空** → 整体 `ok=false`。归第三批聚合层，但**行必须先补进 v3**，不能等实现 |
-| 4 | 第 12 / 13 行 | 内部 kind 不齐（404 = `parse`、其余 4xx = `http_status`） | **不改**：404 单独成行、内部 kind `parse` 是**有意的细分**（区分「资源不存在」与「其它 4xx」）。PRD §7.1 是**对外矩阵**（一行一对外行为）、**不规定内部 kind**；两行对外行为完全一致（`ChannelUnavailable` + `channelsFailed` + 不重试 + `ok=true`），不冲突。内部 kind 不出现在响应体 `errorType`（TC-AC4-11），细分无对外风险 |
+**v3 已进仓库：`docs/boundary-list.md`（`a494156` + 前向更正 `84e80a2`），26 行**。三方都直接读仓库这份，不再靠 PM 转述（原先放在研发 bot 私有 `outbox/`，三方打不开）。
+
+| # | 清单行 | 问题 | 裁定 | 落地 |
+|---|---|---|---|---|
+| 1 | 第 20 行 | 对外 errorType 写 `NoData`，与 PRD v1.7 §4.0 冲突（`NoData` **仅内部诊断、不进响应体**） | **改**：对外 errorType 列写「**无（不进响应体）**」；内部 kind `no_data`、coverage 归属、`dataEmpty=true` 全部不动（PM 裁的第 ① 条，PRD v1.7 已落，AC-4.6） | ✅ v3 |
+| 2 | 第 13 行 | 「HTTP 4xx（除 401/403/407/429）」**漏排除 404** → 404 与第 12 行重复 | **改**：第 13 行措辞逐字用「HTTP 4xx（除 401/403/407/**404**/429）」，与 PM 原裁逐字一致；**第 12 行保留** | ✅ v3 |
+| 3 | — | **缺「整体超时」整行**（PRD §7.1 第 22 行无对应行）⇒ `Timeout` 在枚举里却无行产出（死枚举风险） | **补**：上游输入「工具级 15 秒墙钟耗尽且未取得任何渠道结果」→ 对外 `Timeout` → **四集合全空** → 整体 `ok=false`、不重试 | ✅ v3 **第 26 行** |
+| 4 | 第 12 / 13 行 | 内部 kind 不齐（404 = `parse`、其余 4xx = `http_status`） | **不改**：404 单独成行、内部 kind `parse` 是**有意的细分**（区分「资源不存在」与「其它 4xx」）。PRD §7.1 是**对外矩阵**（一行一对外行为）、**不规定内部 kind**；两行对外行为完全一致，不冲突。内部 kind 不出现在响应体 `errorType`（TC-AC4-11） | ✅ v3（研发初版误按产品建议改成 `http_status`，已按裁定**前向更正**回 `parse`，`84e80a2`，未改历史） |
+
+**v3 另外两处自带改动**：第 10 行重试列改为「否（`retryAfterSec` 是给用户的等待提示，**不在工具内 sleep**）」（防实现侧在工具内等 `retryAfterSec` 顶穿 15 秒预算）；第 15/18 行加 PRD 出处注。
+
+### 6.3 PM 新核出的一处（已派研发，第 26 行要成立就得改代码）
+
+**`internal/apperr` 现有 12 个内部 kind**（`auth_required` / `credential_invalid` / `risk_control` / `network` / `http_status` / `parse` / `upstream` / `no_data` / `invalid_input` / `not_found` / `login_required` / `internal`），而 `ErrTimeout` 的内部 kind 走的是——
+
+```go
+case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
+    return KindNetwork
+```
+
+⇒ **整体超时的内部 kind 现在与渠道级超时一样是 `network`**。第 26 行写 `timeout` 要成立，需在 apperr 里**另立第 13 个内部 kind `timeout`** 并把 `ErrTimeout` 单独映射过去。三条硬要求：① `KindCode(ErrTimeout)` 仍返回 `"Timeout"`（对外不变）；② 新 kind 绝不能进响应体的 `errorType`；③ 研发那条「与 12 个内部 kind 都不同值」的断言改成 **13 个**。
+
+**理由**：对外第 17 行是 `ChannelUnavailable`、第 26 行是 `Timeout`，若内部再同值，诊断时区分不出整体超时与渠道级超时。**属实现层内部 kind，PRD 不需要改。**
 
 ## 七、风险与阻塞
 
