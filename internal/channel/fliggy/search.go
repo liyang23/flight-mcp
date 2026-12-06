@@ -67,7 +67,9 @@ type Flight struct {
 	PriceCents int64
 	// HasPrice 表示 PriceCents 是否有意义。
 	//
-	// false = 这条航班没给出可用价格（三个价格字段都拿不到 / 不是数字）。
+	// false = 这条航班没给出可用价格（price / ticketPrice 两个字段都拿不到 / 不是数字）。
+	//
+	// 注意：**buildPrice 不参与判定**（PM 裁定 2026-12-06），只有它 ⇒ 仍然是 false。
 	HasPrice bool
 	// PriceSource 说明 PriceCents 取自哪个字段（price / ticketPrice 两级）。
 	PriceSource string
