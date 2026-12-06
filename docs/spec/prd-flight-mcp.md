@@ -79,6 +79,8 @@
 
 **v1.9 澄清（不动版本号，2026-12-06；只把第三批已实现的口径写明确，**对外字段集、类型、嵌套结构一律未变**）**：① **§7.1「整体超时」行 + 表下注**：整体超时的判据是「工具级 15 秒墙钟耗尽且**未取得任何渠道结论**（既无成功结论、也无失败结论）」；**被整体预算掐断的渠道属「未完成」**（尝试过但没给出结论），仍按渠道级失败进 `coverage.channelsFailed`（边界清单第 26 行注），**不计入结论数** ⇒ 该行的 coverage 列不是字面的「四集合全空」。表下补一条**「超时三条并列」**：无任何结论 ⇒ `Timeout`；有失败结论、无成功结论 ⇒ `AllChannelsUnavailable`；有成功结论 ⇒ `ok=true` 返回部分结果。② **§4.0 `Timeout` 行**的「未取得任何渠道结果」写明确为「未取得任何**渠道结论**」（两者行为等价，只把裁定写明确）。③ **§4.1** 补「成功但无报价时的取值」：`priceRange` 键在位、值是零值区间（`min`/`max`/`spread` 均为 0），**不表示「最低 0 元」**，消歧靠 `quotes=[]` + `dataEmpty=true`；`search_flight_details` 同口径（`minPrice`/`maxPrice` 为 `null`）。④ **§4.0 失败包络带 `data` 的适用范围**：走聚合层、真的发过渠道比价的五个工具（§4.1 / §4.2 / §4.4 / §4.5 / §4.6）带 `data` 且只装 `coverage`；`search_airports`（§4.3）/ `reauth_channel`（§4.8）/ `check_channel_health`（§4.7）**不带 `data`**（与 `InvalidArgument` 同形——这三个工具不产出渠道级事实）。⑤ **§4.3** 的错误语义补 `AllChannelsUnavailable` 列举（该形态已在 §4.0 的 errorType 枚举与 §7.1「全部渠道失败」行里定义，只是 §4.3 漏列）。**这五条只把第三批已落地的实现与李阳-项目经理 2026-12-06 的裁定写明确** —— 版本号不动（仍 v1.9），SKILL.md / 用例集 / 台账三处指针均不牵动。**连带**：v1.9 变更第 1 条依据里引用的「整体超时」行「空（四集合全空）」按本次澄清以新表述为准。
 
+**v1.9 澄清（不动版本号，2026-12-06；三处引用对齐，口径未变）**：① **§4.0 失败包络依据里引用的「整体超时」行「空（四集合全空）」是本次澄清前的旧表述** —— 按上一条澄清，该行的 coverage 是「被整体预算掐断的渠道进 `channelsFailed`、其余集合无条目时为 `[]`」（**不是**字面的四集合全空），故把 §4.0 的依据引用与失败示意的注解改成与 §7.1 一致（示意取「没有渠道被掐断」的形态；实现侧同口径：`internal/mcpserver/aggregate.go` 的 `verdict()` 在整体超时时返回的是 `coverageDTO(res)`、不是 `emptyCoverage()`）。② **§4.1 的「成功但无报价时的取值」补 `cheapest` / `cheapestAny` = `null`** —— 补齐李阳-项目经理 2026-12-06 批注里列的字段清单（`cheapest` 原本已在 §4.1 的 schema 注释里写「否则为 null」，这里只是把成功态取值写全；`cheapestAny` 与实现一致：`internal/price/sort.go` 取不到最低价时为 `null`）。**这两处都是引用/列举对齐，对外字段集与类型未变** —— 版本号不动（仍 v1.9），SKILL.md / 用例集 / 台账三处指针不牵动。
+
 ---
 
 ## 1. 背景与目标
@@ -541,10 +543,10 @@ flight-mcp（Go 服务，stdio）
 
 部分渠道失败**不导致整体失败**：`ok=true`，并在 `data.coverage.channelsFailed[]` 里逐条列出失败渠道与原因。
 
-**失败包络带 `data`（v1.9 新增）**：**走聚合层、真的发过渠道比价的五个工具**（§4.1 `search_flights_multi_source` / §4.2 `search_flight_details` / §4.4 `search_cheapest_dates` / §4.5 `compare_itinerary_options` / §4.6 `suggest_itinerary_variants`）在**整体级失败（`ok=false`）**时，响应体**带 `data`，其中只装 `coverage`**（即 `data.coverage`）。**`search_airports`（§4.3）、`reauth_channel`（§4.8）、`check_channel_health`（§4.7）的失败体不带 `data`**（与 `InvalidArgument` 同形）—— 这三个工具不产出 coverage。依据两条：① **§7.1 的两行要求 coverage 在响应体里可观察** ——「整体超时」行写「空（四集合全空）」、「全部渠道失败」行写 coverage 集合「全部」；② **coverage 的家在 §4.1 的响应结构里就是 `data.coverage`** —— §4.0 原先的失败示意（无 `data`）与 §7.1 不自洽。
+**失败包络带 `data`（v1.9 新增）**：**走聚合层、真的发过渠道比价的五个工具**（§4.1 `search_flights_multi_source` / §4.2 `search_flight_details` / §4.4 `search_cheapest_dates` / §4.5 `compare_itinerary_options` / §4.6 `suggest_itinerary_variants`）在**整体级失败（`ok=false`）**时，响应体**带 `data`，其中只装 `coverage`**（即 `data.coverage`）。**`search_airports`（§4.3）、`reauth_channel`（§4.8）、`check_channel_health`（§4.7）的失败体不带 `data`**（与 `InvalidArgument` 同形）—— 这三个工具不产出 coverage。依据两条：① **§7.1 的两行要求 coverage 在响应体里可观察** ——「整体超时」行写明各集合的归属（被整体预算掐断的渠道进 `channelsFailed`、其余集合无条目时为 `[]`）、「全部渠道失败」行写 coverage 集合「全部」；② **coverage 的家在 §4.1 的响应结构里就是 `data.coverage`** —— §4.0 原先的失败示意（无 `data`）与 §7.1 不自洽。
 
 - **数据字段整体缺席**：`quotes` / `cheapest` / `cheapestAny` / `priceRange` / `options` / `dates` / `aliases` / `count` / `minPrice` / `maxPrice` / `notes` / `dataEmpty` 等**一律不出现**——不是空数组、不是 `null`、不是空对象占位。
-- **`coverage` 的四个渠道集合必须存在、且都是数组**：`channelsQueried` / `channelsSucceeded` / `channelsSkipped` / `channelsFailed` **没有条目时是空数组 `[]`**；**不许 `null`、不许字段缺失**。各失败情形的集合内容按 §7.1 对应行填（上面的示例取「整体超时」行：四集合全空；「全部渠道失败」行则实际尝试的渠道进 `channelsQueried` 与 `channelsFailed`）。
+- **`coverage` 的四个渠道集合必须存在、且都是数组**：`channelsQueried` / `channelsSucceeded` / `channelsSkipped` / `channelsFailed` **没有条目时是空数组 `[]`**；**不许 `null`、不许字段缺失**。各失败情形的集合内容按 §7.1 对应行填（上面的示例取「整体超时」行的一种形态：**没有渠道被整体预算掐断时**四集合全空；**只要有渠道被掐断**（尝试过、未给出结论），那些渠道就进 `channelsFailed`。「全部渠道失败」行则实际尝试的渠道进 `channelsQueried` 与 `channelsFailed`）。
 - **参数非法（`InvalidArgument`）不带 `data`**：它在发起任何渠道查询之前就失败，没有 coverage 可报（§7.1 该行 coverage 列为「—」）。
 
 **errorType 枚举（全服务统一）**
@@ -628,7 +630,7 @@ flight-mcp（Go 服务，stdio）
 - `AllChannelsUnavailable`：所有渠道都失败。
 - 部分渠道失败 → `ok=true` + `coverage.channelsFailed[]`；**不**把 `ok` 降为 false。
 - 所有渠道都无价 → `ok=true`、`quotes=[]`、`dataEmpty=true`、`channelsFailed=[]`（无数据不是失败）。
-- **成功但无报价时的取值**（v1.9 澄清）：`priceRange` **键在位、值是零值区间**（`min` / `max` / `spread` 均为 `0`）——**不表示「最低 0 元」**；消歧靠 `quotes=[]` + `dataEmpty=true` 两个显式信号。`search_flight_details` 同口径：`minPrice` / `maxPrice` 为 `null`。（只把成功态取值写明确，字段集与类型未变。）
+- **成功但无报价时的取值**（v1.9 澄清）：`quotes` = `[]`、`cheapest` / `cheapestAny` = **`null`**、`priceRange` **键在位、值是零值区间**（`min` / `max` / `spread` 均为 `0`）——**不表示「最低 0 元」**；消歧靠 `quotes=[]` + `dataEmpty=true` 两个显式信号。`search_flight_details` 同口径：`minPrice` / `maxPrice` 为 `null`。（只把成功态取值写明确，字段集与类型未变。）
 
 **coverage 的四个渠道集合（v1.2 收口，别混用）**
 
