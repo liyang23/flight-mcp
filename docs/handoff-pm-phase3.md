@@ -65,3 +65,11 @@ python3 ~/.claude/projects/-Users-liyang129--orca-bots-bot-3/memory/token_guard.
 - **等 owner**：item 15 三个问题（飞猪诊断授权 / V2 授权 / 首版飞猪缺失处置）；owner 一答即唤醒。
 - **等研发一句话**：那条 `NotFound` 是「渠道未参与」还是「渠道内失败结论」—— 决定要不要改判 `AllChannelsUnavailable`。
 - **零成本线索**（勿重复排查）：归档 `/Users/liyang129/code/flight-mcp-archive/fzcap-2026-12-05/` 里有 6 条真实上游 HTTP 200 响应与 3 个现场页面，但属国际 poller 接口，国内 `searchow/search.htm` 无数据载荷样本。
+
+## 2026-12-06 追加（第四角落已确认 / 守门第 3 步已交老大）
+
+- **第四角落已确认**（研发逐字核过，依据见 item 18 评论）：那条 `NotFound` 是「渠道未参与」（`mergeOutcomes` 里直接 continue —— 不计 attempted、不计 Conclusions、不进 channelsFailed）⇒ 结论数 0 ⇒ **维持 `Timeout`、不出补丁**。台账 §6.10 第 4 条的裁定成立。
+- **守门第 3 步已交测试侧**：`老大-测试` 收到 handoff —— 对代码基线 **sha `58e38ea`** 做**独立**全量复跑（其后的两笔 `a1b7013` PRD 澄清、`5b95320` 台账**只改文档**，不影响测试结论）；并核对用例集里「**整体超时**」行的 coverage 断言是否已按 PRD 澄清①（**被掐断的渠道进 `channelsFailed`**，不再是字面的「四集合全空」）。
+- **PM 侧干净 clone 自验跳过**（省 token、不重复跑全量）：独立复跑以老大从同一 sha 的结果为准 —— 全绿即过闸，不绿由老大直接回研发与 PM。
+- **在跑的 worker**：第四批只读离线诊断 `ctx_2113904150fb`（交付 `docs/fliggy-parse-offline-analysis.md`）。
+- **等 owner**：item 15 的 ①V2 授权 / ③补一次诊断（item 18 是同一组问题，研发已声明以 item 15 的答复为准）。
