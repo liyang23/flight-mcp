@@ -1034,24 +1034,41 @@ func handleSuggestVariants(cfg config.Config, reg *channel.Registry) func(contex
 // 口径（PRD §4.7）：status 取值 ok / rate_limited / unavailable /
 // login_required / credential_required / credential_expired / challenge_required /
 // no_data；凭证字段只回显存在与否与指纹（本批没有凭证存储 ⇒ 恒为未登录）。
+//
+// supportedChannels 只列**首批已实现直连**的渠道（首批只做国内线：去哪儿低价 /
+// 去哪儿列表 / 飞猪国内）；延后与二期渠道一律进 deferredChannels 并带原因
+// （fliggy_intl_calendar / fliggy_intl_detail）。
 func handleChannelHealth(cfg config.Config, reg *channel.Registry) func(context.Context, *mcp.CallToolRequest, HealthInput) (*mcp.CallToolResult, Envelope[ChannelHealthData], error) {
 	return func(ctx context.Context, _ *mcp.CallToolRequest, in HealthInput) (*mcp.CallToolResult, Envelope[ChannelHealthData], error) {
-		supported := []channelid.ID{
+		// firstBatch 是首批已实现直连的渠道（PRD §4.7；owner 2026-12-06 拍板
+		//「首批只做国内线」）。延后 / 二期渠道不在其中，一律进 deferred。
+		firstBatch := []channelid.ID{
 			channelid.QunarLowprice,
 			channelid.QunarList,
 			channelid.FliggyDomestic,
-			channelid.FliggyIntlCalendar,
 		}
-		deferred := []DeferredChannel{{
-			Channel: channelid.FliggyIntlDetail.String(),
-			Reason:  "需人机验证（x5），与 cookie 无关，走 sidecar，二期",
-		}}
+		deferred := []DeferredChannel{
+			{
+				Channel: channelid.FliggyIntlCalendar.String(),
+				Reason:  "国际线，owner 2026-12-06 拍板首批只做国内线，本期不实现",
+			},
+			{
+				Channel: channelid.FliggyIntlDetail.String(),
+				Reason:  "需人机验证（x5），与 cookie 无关，走 sidecar，二期",
+			},
+		}
+		// checked 是本次要出健康条目的渠道：默认 = 首批全部，显式点名 = 点名的那些。
+		checked := firstBatch
+		// supportedChannels 只列首批渠道：延后渠道即使被显式点名，也**不在**
+		// supportedChannels 里（对外不声称受支持），它仍在 deferredChannels 里。
+		supported := firstBatch
 		if len(in.Channels) > 0 {
 			ids, err := resolveChannels(in.Channels)
 			if err != nil {
 				return nil, invalidEnvelope[ChannelHealthData](err.Error()), nil
 			}
-			supported = ids
+			checked = ids
+			supported = intersectChannelIDs(firstBatch, ids)
 		}
 		probe := false
 		if in.Probe != nil {
@@ -1061,8 +1078,8 @@ func handleChannelHealth(cfg config.Config, reg *channel.Registry) func(context.
 		ctx, cancel := toolContext(ctx)
 		defer cancel()
 
-		channels := make([]ChannelHealth, 0, len(supported))
-		for _, id := range supported {
+		channels := make([]ChannelHealth, 0, len(checked))
+		for _, id := range checked {
 			entry := ChannelHealth{
 				Channel:              id.String(),
 				Status:               "unavailable",
@@ -1152,6 +1169,23 @@ func channelNames(ids []channelid.ID) []string {
 	out := make([]string, 0, len(ids))
 	for _, id := range ids {
 		out = append(out, id.String())
+	}
+	return out
+}
+
+// intersectChannelIDs 取 wanted 里属于 first 的渠道（按 first 的顺序）。
+//
+// 用于 supportedChannels：显式点名了延后渠道时，不把它算进「受支持」，
+// 避免同一工具里出现「既在 supported 又在 deferred」两套标准（PRD §4.7）。
+func intersectChannelIDs(first, wanted []channelid.ID) []channelid.ID {
+	out := make([]channelid.ID, 0, len(first))
+	for _, id := range first {
+		for _, w := range wanted {
+			if w == id {
+				out = append(out, id)
+				break
+			}
+		}
 	}
 	return out
 }

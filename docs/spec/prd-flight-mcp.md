@@ -91,6 +91,7 @@
 6. **§10 非目标**：新增一条「**国际线（含 `fliggy_intl_calendar` 国际日历、`fliggy_intl_detail` 国际明细）不在首批范围**」。
 7. **对外字段集 / 类型 / 嵌套结构 / 判定语义 / 逐字话术取值一律未变**：本次只收窄**首批范围**（哪些渠道参与比价），响应结构、`comparable` 公式、`priceBasis` 常量表取值、逐字话术都不动。
 8. **三处指针牵动**：skill 规格 **v1.6 → v1.7**、SKILL.md §0 指针、用例集头部指针（**v4.23 → v4.24**，指针切 PRD v1.10 / 规格 v1.7；**用例条数、🔒数、追溯矩阵不动**）、台账基准链。
+9. **§4.7 渠道健康工具同步（补齐 v1.10 裁定）**：`check_channel_health` 的 `supportedChannels` **只列首批三个国内线渠道**（`qunar_lowprice` / `qunar_list` / `fliggy_domestic`）；延后渠道一律进 `deferredChannels` —— `fliggy_intl_detail`（需人机验证（x5），与 cookie 无关，走 sidecar，二期）与 **`fliggy_intl_calendar`（国际线，owner 2026-12-06 拍板首批只做国内线，本期不实现）**。**`supportedChannels` / `deferredChannels` 两个字段本身、类型与结构未变**，只是取值随首批范围收窄而同步 —— 避免把「没有直连适配器、首批明确不实现」的渠道列进受支持清单，**对外不再声称首批支持国际日期级比价**。显式点名 `fliggy_intl_calendar` 仍然合法：`channels` 里如实报它的健康状态，但它**不进 `supportedChannels`**、仍在 `deferredChannels` 里（同一工具不出现两套标准）。
 
 ---
 
@@ -880,23 +881,24 @@ flight-mcp（Go 服务，stdio）
 
 **入参**：`channels`（可选，默认全部）、`probe`（bool，默认 `false`；`true` 时发真实探测请求，`false` 时只读进程内状态）。
 
-> **首批只做国内线（owner 2026-12-06 拍板）**：本工具的 `supportedChannels` 列的是**本服务已声明的渠道清单**（含延后渠道），**不等于「首批参与比价的渠道集合」** —— 首批只做国内线：`fliggy_domestic` / `qunar_lowprice` / `qunar_list`。下例里的 `fliggy_intl_calendar` **延后（不在首批）**，示例保留它只是为了说明健康检查对「已声明但首批无直连实现」的渠道如何呈现（**如实报缺席/不可用**，不进 `channelsFailed` 的对外承诺）；显式点名它仍然合法，只是**不参与首批比价**。
+> **首批只做国内线（owner 2026-12-06 拍板）**：本工具的 `supportedChannels` **只列首批已实现直连的渠道** —— `qunar_lowprice` / `qunar_list` / `fliggy_domestic` 三个；**延后 / 二期渠道一律进 `deferredChannels` 并带原因**：`fliggy_intl_calendar`（国际线，owner 2026-12-06 拍板首批只做国内线，本期不实现）与 `fliggy_intl_detail`（需人机验证（x5），与 cookie 无关，走 sidecar，二期）。**`supportedChannels` / `deferredChannels` 两个字段本身、类型与结构不变**，只是取值随首批范围收窄而同步 —— **对外不再声称首批支持国际日期级比价**。显式点名 `fliggy_intl_calendar` **仍然合法**：此时 `channels` 里会如实报它的健康状态（**如实报缺席/不可用**，不进 `channelsFailed` 的对外承诺），但它**不在 `supportedChannels` 里**、在 `deferredChannels` 里。
 
 **返回**
 
 ```json
 {
   "channels": [
-    {"channel": "fliggy_domestic", "status": "ok", "lastCheckedAt": "...", "lastError": null,
+    {"channel": "qunar_lowprice", "status": "ok", "lastCheckedAt": "...", "lastError": null,
      "cooldownRemainingSec": 0, "consecutiveFailures": 0},
-    {"channel": "fliggy_intl_calendar", "status": "rate_limited",
-     "cooldownRemainingSec": 214, "lastError": "success=false/result=null"},
     {"channel": "qunar_list", "status": "credential_required",
      "credentialPresent": false, "credentialFingerprint": null, "credentialExpiresAt": null,
-     "cooldownRemainingSec": 0, "lastError": null}
+     "cooldownRemainingSec": 0, "lastError": null},
+    {"channel": "fliggy_domestic", "status": "ok", "lastCheckedAt": "...", "lastError": null,
+     "cooldownRemainingSec": 0, "consecutiveFailures": 0}
   ],
-  "supportedChannels": ["fliggy_domestic", "qunar_lowprice", "fliggy_intl_calendar", "qunar_list"],
+  "supportedChannels": ["qunar_lowprice", "qunar_list", "fliggy_domestic"],
   "deferredChannels": [
+    {"channel": "fliggy_intl_calendar", "reason": "国际线，owner 2026-12-06 拍板首批只做国内线，本期不实现"},
     {"channel": "fliggy_intl_detail", "reason": "需人机验证（x5），与 cookie 无关，走 sidecar，二期"}
   ]
 }

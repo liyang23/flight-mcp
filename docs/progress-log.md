@@ -422,6 +422,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 4. **国际线判定口径一律保留未删**（R-10 / `durationKnown` 档位 / G-8 等），只统一加限定「本条为国际线延后时的预置口径，首批只做国内线、不触发」—— 二期接通时直接可用。
 5. **历史文档不改**：`HANDOVER.md`、`reference/python/README.md`、`docs/flight-mcp-go-plan.md`、`docs/fliggy-*.md` 等是迁移期历史记录。**历史文档中的国际线表述是当时状态，现行口径见 PRD v1.10**（本条即为该声明）。
 6. **改动清单**：`docs/intl-calendar-scope-change-list.md`（逐文件 → 改了什么 → 为什么 → 引用哪条裁定）。
+7. **PM 复核补改（2026-12-06，同一 item）**：PM 指出 §4.7 的 `check_channel_health` 是本轮 spec 的**漏项** —— `supportedChannels` 是**对外响应字段**，把「没有直连适配器、首批明确不实现」的 `fliggy_intl_calendar` 列在里面 = 对外声称它受支持，与 owner「对外不再声称首批支持国际日期比价」的决策直接冲突；且同一工具里 `fliggy_intl_detail` 已在 `deferredChannels` 里带原因，不该两套标准。⇒ **`fliggy_intl_calendar` 从 `supportedChannels` 移到 `deferredChannels`**：代码 `internal/mcpserver/tools.go`（`supported` 去掉该渠道 + `deferred` 加一条）+ PRD §4.7 说明注与 JSON 示例同步 + 变更记录加第 9 条 + 新增回归用例 2 条（`internal/mcpserver/channel_health_scope_test.go`：默认 `supportedChannels` 只含 `qunar_lowprice` / `qunar_list` / `fliggy_domestic`、`deferredChannels` 含两个国际线渠道且各有原因、显式点名延后渠道仍不进 `supportedChannels`）。**PRD 版本号仍 v1.10**（本次是把 §4.7 补齐到 v1.10 已记录的裁定，未新增口径、未再 +1）；AC-5.5 未触碰（仍成立），AC 子项数仍 111。
 
 ## 七、风险与阻塞
 
