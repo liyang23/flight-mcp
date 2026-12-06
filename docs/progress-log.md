@@ -23,6 +23,8 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 > 第一批**已收口**（验收点 `c500ec7`，全量 264 顶层 PASS / 0 FAIL）；第三批 spec 已交研发（`docs/handoff-batch3.md`，`58bc4eb`）。**第四批规划已定（见 §6.6）**：去哪儿零价随第三批一起收（验收点之前生效）；中转时长语义修正（第一批语义缺陷）单独一批，第三批收口后开工。
 > **下一个会话要做的三件事**：① 收到研发交第三批 sha → 干净 clone（`git archive <sha>`）复验 build/vet/gofmt + `internal/mcpserver` + `internal/suggest` → 把**同一个 sha** 交测试侧全量复跑；② 第三批收口后再刷一次 `docs/step1-symbol-inventory.md`（基线会从 `c500ec7` 前移），**并锁 L4 golden 基准**；③ 跑 L4 golden 比对（规格 §3.1 / §3.3 / §6 / §7.1 / §8 是基准，`SKILL.md` 是实现物）。
 > **仍在 owner 手上**：真实上游冒烟授权（item 15）—— 未点头前**不许**跑真实请求。
+>
+> **owner 审核入口（2026-12-06）**：需求文档 = `docs/spec/prd-flight-mcp.md`（PRD v1.8，1492 行）；方案文档 = `docs/flight-mcp-go-plan.md`（v11，1297 行，**已入库 `72a496c`**）；第三批 spec = `docs/handoff-batch3.md`（145 行）；第四批 spec = `docs/handoff-batch4.md`（85 行，研发已写完）；skill 规格 = `docs/spec/skill-flight-price-planner.md`（v1.5）。**方案文档原先只在研发 bot 的私有目录**（`/Users/liyang129/.orca/bots/bot-5/`），owner 在仓库里看不到、也无版本追溯 ⇒ 已要求研发入库并在同一笔里刷 §0 批次↔Step 映射表状态列与 §10.2 的 sequencing 标注。
 
 | 阶段 | 状态 |
 |---|---|
