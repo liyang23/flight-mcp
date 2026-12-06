@@ -56,3 +56,12 @@ python3 ~/.claude/projects/-Users-liyang129--orca-bots-bot-3/memory/token_guard.
 ## 六、PM 纪律（换会话后照旧，细则见台账 §8.4/§8.5）
 
 每轮 ≤1 封出信且一次问完；回信 ≤200 字（一行结论 + 指针）；不跑全量测试、不重挖数字（数字由执行方给）；命令收窄（`grep -m`、`Read` 带区间、`inbox --limit 3`）；上下文 > 80k 或轮次 > 60 ⇒ 换会话（已授权）。
+
+## 2026-12-06 更新（换会话后从这一节起步）
+
+- **台账**：新增 §6.10（第四批派出 + PRD 澄清落库 + 第四角落裁定）—— 以 §6.10 为准；§6.9 及其以前的行一字未改。
+- **最新 sha**：PRD 澄清 `a1b7013`（澄清五条、**不动版本号，仍 v1.9**）；第三批实现 `58e38ea`。
+- **在跑的 worker**：第四批只读离线诊断 dispatch `ctx_2113904150fb`（挂 item 1），交付 `docs/fliggy-parse-offline-analysis.md`。
+- **等 owner**：item 15 三个问题（飞猪诊断授权 / V2 授权 / 首版飞猪缺失处置）；owner 一答即唤醒。
+- **等研发一句话**：那条 `NotFound` 是「渠道未参与」还是「渠道内失败结论」—— 决定要不要改判 `AllChannelsUnavailable`。
+- **零成本线索**（勿重复排查）：归档 `/Users/liyang129/code/flight-mcp-archive/fzcap-2026-12-05/` 里有 6 条真实上游 HTTP 200 响应与 3 个现场页面，但属国际 poller 接口，国内 `searchow/search.htm` 无数据载荷样本。
