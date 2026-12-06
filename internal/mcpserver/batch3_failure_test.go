@@ -706,14 +706,31 @@ func TestB3_FailOverallTimeoutThroughSession(t *testing.T) {
 			t.Errorf("coverage.%s 必须存在（空时是 []）：%s", key, raw)
 			continue
 		}
-		list, isArray := value.([]any)
-		if !isArray {
+		if _, isArray := value.([]any); !isArray {
 			t.Errorf("coverage.%s 必须是数组（不是 null），实际 %v：%s", key, value, raw)
-			continue
 		}
-		if len(list) != 0 {
-			t.Errorf("整体超时时 coverage.%s 应为空，实际 %v：%s", key, list, raw)
-		}
+	}
+
+	// 被整体预算掐断的渠道属「未完成」：它没给出结论，但**按渠道级失败进
+	// channelsFailed**，且同时在 channelsQueried（不变式①）——
+	// PRD v1.9 澄清 ① / PRD §7.1「整体超时」行 + 表下注。
+	queried := guardStrings(t, cov["channelsQueried"])
+	if !guardContains(queried, string(channelid.FliggyDomestic)) {
+		t.Errorf("coverage.channelsQueried 必须列出被整体预算掐断的渠道 %s，实际 %v：%s",
+			channelid.FliggyDomestic, queried, raw)
+	}
+	failedChannels := []string{}
+	for _, item := range guardList(t, cov["channelsFailed"]) {
+		obj := guardObj(t, item)
+		name, _ := obj["channel"].(string)
+		failedChannels = append(failedChannels, name)
+	}
+	if !guardContains(failedChannels, string(channelid.FliggyDomestic)) {
+		t.Errorf("coverage.channelsFailed 必须列出被整体预算掐断的渠道 %s，实际 %v：%s",
+			channelid.FliggyDomestic, failedChannels, raw)
+	}
+	if got := guardStrings(t, cov["channelsSucceeded"]); len(got) != 0 {
+		t.Errorf("channelsSucceeded 应为空数组，实际 %v：%s", got, raw)
 	}
 
 	if calls := ch.calls.Load(); calls != 1 {

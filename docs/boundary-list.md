@@ -1,9 +1,9 @@
-# 可测断言边界清单（输入 → 期望 errorType / 集合 / ok / dataEmpty）—— v3
+# 可测断言边界清单（输入 → 期望 errorType / 集合 / ok / dataEmpty）—— v3.1
 
-> 基准：**PRD v1.8 = `2f23f2b`**（口径未动，只补了 §4.1 的 `channelsSkipped.reason` 枚举列举；正文行号相对 v1.7 整体 +4）。
+> 基准：**PRD v1.9**（`66f61f4` + 澄清 `a1b7013`；澄清不动版本号；§7.1「整体超时」行 + 表下注是第 26 行的依据）。
 > 本清单是**研发侧给测试侧的断言基线**：每一行都是「上游输入 → 对外 errorType / coverage 归属 / 整体 ok / dataEmpty」的确定映射，测试侧可逐行写断言。
 > 口径权威仍是 PRD；本清单只做**逐行落地映射**，**不新增、不改写**任何 errorType 语义。
-> 变更史：v1（24 行）→ v2（25 行：第 17 行改写 + 新增第 25 行）→ **v3（26 行：本文件）**。
+> 变更史：v1（24 行）→ v2（25 行：第 17 行改写 + 新增第 25 行）→ v3（26 行）→ **v3.1（勘误：第 26 行，见下方「v3.1 勘误」）**。
 
 `class` 列是**内部 kind**（诊断用），`errorType` 列是**对外值**（PRD §4.0 枚举）。两者**绝不能混** —— 内部 kind 不出现在响应的 `errorType` 字段（TC-AC4-11）。
 
@@ -24,6 +24,21 @@
 老四-产品的只读复核建议「第 12 行（HTTP 404）内部 kind 由 `parse` 改成 `http_status`，与第 13 行归类一致」（理由：PRD §7.1 把 404 与其余 4xx 放同一行）。**李阳裁定：第 12 行不改** —— 404 单独成行、内部 kind `parse` 是**有意细分**，PRD §7.1 只规定对外行为、不规定内部 kind。**按裁定执行：第 12 行内部 kind 保持 `parse`。** 对外 errorType 两行都是 `ChannelUnavailable`，不受影响。
 
 （这是本清单 v3 相对「产品复核意见」的**唯一**差异；其余五处改动与产品意见一致。）
+
+## v3.1 勘误（2026-12-06：第 26 行「整体超时」的 coverage 归属）
+
+**触发**：李阳-项目经理 2026-12-06 交守门第 3 步时，要求核对「整体超时」行的 coverage 断言是否已按 **PRD v1.9 澄清 ①**（被掐断的渠道进 `channelsFailed`）。逐字核 PRD 与本清单 ⇒ **本清单第 26 行与 PRD 冲突**：本清单写「四集合全空」，而 PRD §7.1「整体超时」行写「**被整体预算掐断的渠道进 `channelsFailed`**；其余集合无条目时是 `[]`」，§7.1 表下「超时口径」注写「所以上表『整体超时』行的 coverage **不是字面的「四集合全空」**」。
+
+**改哪（1 行 + 基准行 + 变更史；其余 25 行逐字不动）**：
+
+| # | 改哪 | 改成什么 | 依据 |
+|---|---|---|---|
+| 1 | 第 26 行 上游输入 | 「未取得任何渠道结果」→「**未取得任何渠道结论**：既无成功结论、也无失败结论」 | PRD v1.9 澄清 ①（§4.0 `Timeout` 行同步写明确） |
+| 2 | 第 26 行 coverage 归属 | 「**四集合全空**」→「**被整体预算掐断的渠道进 `channelsFailed`**（它们『未完成』：尝试过但没给出结论，**且同时在 `channelsQueried`**）；本次压根没参与的渠道进 `channelsSkipped`；其余集合无条目时是 `[]`」 | PRD §7.1「整体超时」行 + 表下「超时口径」注 + 「超时三条并列」 |
+
+**为什么现在改**：PRD 是契约权威（口径**未动**，是实现侧先前停在旧口径），本清单是研发侧给测试侧的断言基线 ⇒ 留着冲突，测试侧按澄清 ① 写断言时必然与基线对不上。
+
+**连带（实现侧，同一笔修）**：`internal/mcpserver/aggregate.go` 的 `verdict` 超时分支原先返回 `emptyCoverage()`（四集合全空）⇒ 已改为 `coverageDTO(res)`：被掐断的渠道按渠道级失败进 `channelsFailed`、同时在 `channelsQueried`（不变式①仍成立），本次没参与的渠道在 `channelsSkipped`（不变式②仍成立）。**PRD v1.9 澄清 ① 之外未动任何口径** —— errorType 枚举、对外字段集、类型、其余 25 行全部不动。
 
 ## 清单（26 行）
 
@@ -54,7 +69,7 @@
 | 23 | 实际尝试的渠道非空且**全部**失败 | — | `AllChannelsUnavailable`（第三批聚合层翻译） | `channelsFailed` 覆盖全部 queried | 否 | **false** | — |
 | 24 | 全部渠道都被跳过（都没发起过请求） | — | —（**不得**是 `AllChannelsUnavailable`） | `channelsSkipped` | 否 | true | 视 A 类渠道而定 |
 | 25 | **凭证格式非法**（凭证文件在，但内容/字段格式非法；**本地判定、不触网**，请求从未发出） | `credential_invalid`（内部细分 `malformed_credential`） | `CredentialExpired`（诊断用） | `channelsSkipped`（reason=`malformed_credential`），**不进** `channelsQueried`、**不进** `channelsFailed` | 否 | true | 不由它决定 |
-| 26 | **整体超时**（工具级 15 秒墙钟耗尽、未取得任何渠道结果） | `timeout`（`apperr.ErrTimeout`，**整体级哨兵；不复用**渠道级的 `network`） | `Timeout` | **四集合全空** | 否 | **false** | — |
+| 26 | **整体超时**（工具级 15 秒墙钟耗尽、**未取得任何渠道结论**：既无成功结论、也无失败结论） | `timeout`（`apperr.ErrTimeout`，**整体级哨兵；不复用**渠道级的 `network`） | `Timeout` | **被整体预算掐断的渠道进 `channelsFailed`**（它们「未完成」：尝试过但没给出结论，**且同时在 `channelsQueried`**）；本次压根没参与的渠道进 `channelsSkipped`；其余集合无条目时是 `[]` | 否 | **false** | — |
 
 ## 四条实现约束（与第 12 / 13 / 20 / 26 行直接相关）
 

@@ -11,17 +11,21 @@ package mcpserver
 //
 //   - errorType=Timeout（聚合层是整体超时的唯一产生者）；
 //   - Timeout **只在**「墙钟耗尽 **且未取得任何渠道结论**」时出现
-//     （既无成功结论、也无失败结论）⇒ ok=false、四集合全空；
+//     （既无成功结论、也无失败结论）⇒ ok=false；
 //   - 已有渠道结论但没有成功渠道 ⇒ AllChannelsUnavailable（**不是** Timeout）；
 //   - 已有成功渠道 ⇒ ok=true 返回部分结果，**不得**用 Timeout 覆盖已有结果；
 //   - **失败体带 data，但 data 里只有 coverage 一个键**（PRD v1.9 §4.0 第 540/
 //     542/543 行）：报价等数据字段整体缺席（不是空数组、不是 null 占位）；
-//   - coverage 的四个渠道集合必须存在且都是数组（这里是空数组 []，不是 null）；
+//   - coverage 的四个渠道集合必须存在且都是数组（空时是 []，不是 null）；
+//   - **整体超时的 coverage 不是字面的「四集合全空」**：被整体预算掐断的渠道
+//     进 channelsFailed、同时在 channelsQueried（不变式①）；本次压根没参与的
+//     渠道进 channelsSkipped（不变式②）—— PRD v1.9 澄清 ① / PRD §7.1
+//     「整体超时」行 + 表下注；
 //   - 不重试（聚合层只查一次，不做渠道级重试）。
 //
 // 「渠道结论」= 渠道**完成**了并给出了结果（成功，或失败但不是被整体预算掐断）。
 // 被整体预算掐断的渠道是「**未完成**」：它没给出结论，但仍按渠道级失败进
-// coverage.channelsFailed（边界清单第 26 行注）。
+// coverage.channelsFailed（PRD v1.9 澄清 ① / 边界清单第 26 行）。
 //
 // 断言一律走**序列化层**（json.Marshal 后的响应体字节），不只看 Go 结构体字段：
 // 结构体字段看不出「集合是 null 还是 []」，也看不出「data 里多了一个键」。
@@ -191,13 +195,36 @@ func TestB3_Guard5_OverallTimeout(t *testing.T) {
 			t.Errorf("coverage.%s 必须存在（空时是 []）：%s", key, raw)
 			continue
 		}
-		list, isArray := value.([]any)
-		if !isArray {
+		if _, isArray := value.([]any); !isArray {
 			t.Errorf("coverage.%s 必须是数组（不是 null），实际 %v：%s", key, value, raw)
-			continue
 		}
-		if len(list) != 0 {
-			t.Errorf("整体超时时 coverage.%s 应为空，实际 %v：%s", key, list, raw)
+	}
+
+	// 被整体预算掐断的渠道属「未完成」：它没给出结论，但**按渠道级失败进
+	// channelsFailed**，且同时在 channelsQueried（不变式①）——
+	// PRD v1.9 澄清 ① / PRD §7.1「整体超时」行 + 表下注。
+	queried := stringList(cov["channelsQueried"])
+	if !containsString(queried, string(channelid.FliggyDomestic)) {
+		t.Errorf("coverage.channelsQueried 必须列出被整体预算掐断的渠道 %s，实际 %v：%s",
+			channelid.FliggyDomestic, queried, raw)
+	}
+	failedChannels := failedChannelNames(cov["channelsFailed"])
+	if !containsString(failedChannels, string(channelid.FliggyDomestic)) {
+		t.Errorf("coverage.channelsFailed 必须列出被整体预算掐断的渠道 %s，实际 %v：%s",
+			channelid.FliggyDomestic, failedChannels, raw)
+	}
+	// 没有任何渠道给出结论 ⇒ 成功集合是空数组。
+	if got := stringList(cov["channelsSucceeded"]); len(got) != 0 {
+		t.Errorf("channelsSucceeded 应为空数组，实际 %v：%s", got, raw)
+	}
+	// 被跳过的渠道（本次没发起请求）只进 channelsSkipped，不进 queried/failed
+	// （不变式②：channelsSkipped ∩ channelsQueried == ∅）。
+	for _, name := range failedChannelNames(cov["channelsSkipped"]) {
+		if containsString(queried, name) {
+			t.Errorf("被跳过的渠道 %s 不得出现在 channelsQueried（不变式②）：%s", name, raw)
+		}
+		if containsString(failedChannels, name) {
+			t.Errorf("被跳过的渠道 %s 不得出现在 channelsFailed（不变式②）：%s", name, raw)
 		}
 	}
 
@@ -324,6 +351,33 @@ func containsString(list []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// stringList 从 coverage 的字符串数组里取值（空时是 []，不是 null）。
+//
+// 本文件在**内部包**（package mcpserver）里 ⇒ 用不了外部测试包
+// （package mcpserver_test）里的 guardStrings 助手。
+func stringList(v any) []string {
+	list, _ := v.([]any)
+	out := make([]string, 0, len(list))
+	for _, item := range list {
+		s, _ := item.(string)
+		out = append(out, s)
+	}
+	return out
+}
+
+// failedChannelNames 从 coverage 的 channelsFailed / channelsSkipped 数组里
+// 取出渠道名（条目形如 {"channel":"…", …}）。
+func failedChannelNames(v any) []string {
+	list, _ := v.([]any)
+	out := make([]string, 0, len(list))
+	for _, item := range list {
+		obj, _ := item.(map[string]any)
+		name, _ := obj["channel"].(string)
+		out = append(out, name)
+	}
+	return out
 }
 
 // TestB3_TimeoutKeepsExistingSuccess 钉住「已有成功渠道 ⇒ ok=true 返回部分结果，

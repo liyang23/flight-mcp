@@ -166,7 +166,8 @@ type aggFailure struct {
 	ErrorType string
 	// Error 是面向用户的中文说明。
 	Error string
-	// Coverage 是失败时的覆盖集合（整体超时与 NotFound 时四集合全空）。
+	// Coverage 是失败时的覆盖集合（NotFound 时四集合全空；整体超时时被整体预算
+	// 掐断的渠道按渠道级失败进 channelsFailed —— PRD v1.9 澄清 ①）。
 	Coverage Coverage
 }
 
@@ -508,8 +509,9 @@ func timedOut(ctx context.Context) bool {
 //
 // 三种整体级失败：
 //
-//   - 整体超时（工具级 15 秒耗尽、**未取得任何渠道结论**）⇒ Timeout，四集合全空
-//     （边界清单第 26 行 + 李阳 2026-12-06 裁定：判据是「无成功**且**无失败结论」）；
+//   - 整体超时（工具级 15 秒耗尽、**未取得任何渠道结论**）⇒ Timeout；coverage
+//     **不是**字面的「四集合全空」：被整体预算掐断的渠道进 channelsFailed
+//     （PRD v1.9 澄清 ① / PRD §7.1「整体超时」行 + 表下注；边界清单第 26 行）；
 //   - 实际尝试的渠道全部解析不到城市 ⇒ NotFound，四集合全空（第 22 行）；
 //   - 实际尝试的渠道非空且全部失败 ⇒ AllChannelsUnavailable（第 23 行）。
 //
@@ -526,7 +528,11 @@ func (a *aggregator) verdict(res aggResult, isTimedOut bool) *aggFailure {
 		return &aggFailure{
 			ErrorType: apperr.KindCode(timeoutErr),
 			Error:     "查询超出整体时间预算（15 秒），本次没有取得任何渠道结果",
-			Coverage:  emptyCoverage(),
+			// coverage **不是**字面的「四集合全空」：被整体预算掐断的渠道属
+			// 「未完成」（尝试过但没给出结论），仍按渠道级失败进 channelsFailed
+			// （PRD v1.9 澄清 ① / PRD §7.1「整体超时」行 + 表下注）；
+			// 不变式①仍成立：掐断的渠道同时在 channelsQueried 与 channelsFailed。
+			Coverage: coverageDTO(res),
 		}
 	}
 	if len(res.NotFound) > 0 && res.Attempted == 0 {
