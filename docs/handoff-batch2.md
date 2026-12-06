@@ -107,7 +107,7 @@
 | **可测断言边界清单** | **26 行 v3**（第 12/13/15/18/20 行按 PRD v1.8 修正 + 新增第 26 行「整体超时」），已交产品复核 | `docs/boundary-list.md` |
 | **`totalDurationMin`** | 拿不到时刻出 **`null`** 不是 `0`；规则原文在 PRD **§7.6 与 §4.5**（不是 §7.5） | 方案 v7 |
 | **PRD §4.1 reason 枚举** | 第四个值 `malformed_credential` **已由产品补上**（PRD v1.8，`2f23f2b`）—— 只补列举、未改口径 | `2f23f2b` |
-| **飞猪 `buildPrice`** | **不作对外 `totalPrice`** —— 价格回退按 PRD **两级**（`price` → `ticketPrice`；两个都缺 ⇒ 该条目不出现，§4.3）；`buildPrice` 只作**独立字段**透出、**不参与排序**（AC-2.3 不变）、注明「不含附加费，不可用于跨渠道比价」。依据 AC-2.3 逐字（要当 `totalPrice` 就是口径变更 ⇒ 走 PRD v1.9） | PM 裁定 `msg_bdaa7a197254`，研发侧在途 |
+| **飞猪 `buildPrice`** | **不作对外 `totalPrice`** —— 价格回退按 PRD **两级**（`price` → `ticketPrice`；两个都缺 ⇒ 该条目不出现，**§3.2 第 211 行 + §4.1 第 610 行**，不是 §4.3）；`buildPrice` 只作**独立字段**透出、**不参与排序**（AC-2.3 不变）、注明「不含附加费，不可用于跨渠道比价」。依据 AC-2.3 逐字（要当 `totalPrice` 就是口径变更 ⇒ 走 PRD v1.9） | PM 裁定 `msg_bdaa7a197254`，研发侧在途 |
 | **对外时长字段** | **逐段**时长本来就有：`Quote.Segments[].Segment.DurationMin *int`（`internal/mcpserver/types.go:80`）；**option 的 leg（`ItineraryLeg`）不另加 `durationMin`** —— PRD §7.6 新增禁令「对外响应不得在 option 的 leg 上另加 `durationMin`」。**PRD 没写的对外字段 = 口径变更（版本号 +1），不许顺手加** | 老四更正 `msg_c8b72b4615eb` + PRD `d1a8193` |
 | **「未知」的判据** | **只认 `durationKnown`，不认「数值是不是 0」**；0 既是合法真实时长（PRD 第 771 行示例 `delta.durationMin: 0` = 调顺序不增加总时长，**保持 0**），又被内部层当「无时长信息」 | PRD §7.6 + §3.2（`d1a8193` 补列举） |
 | **`cities.length ≤ 6` 的读法** | 指**整条行程的城市序列长度**（`cities` 是入参名）⇒ 中间城市 ≤ 4 ⇒ `maxPermutationCities = 4`；唯一不违反 PRD 括注「排列数 ≤ 120」的读法。**待产品确认** | 研发裁定（依据 PRD 字面），已发老四 |
@@ -129,7 +129,7 @@
 
 - **Step 2 去哪儿低价适配器**（`qunar_lowprice`）：**已入库 `763cdef`**（4 文件）。
 - **Step 3 飞猪国内适配器**（`fliggy_domestic`）+ **钉死含税口径**：**已入库 `c5bbc79`**（7 文件：适配器 5 + `docs/fliggy-price-basis.md` + `internal/price/basis_fliggy_step3_test.go`）；`priceBasis = tax_unknown`（**未实测确证** ⇒ 结论写「未知」+ 验证方法 V1–V3 + 未确证清单 F1–F4）；对外固定文案逐字用 PRD §3.2 原文；「comparable 只由公式自动得出」（`price.EvaluateComparable`），`price.Quote` 上**不存在 comparable 字段**（反射断言锁住，防第二处赋值路径）。
-- **在途**：buildPrice 回退改**两级**（PM 裁定，见 4 节）；同时核对 PRD §4.3「缺价即该条目不出现」在下游有没有落实。
+- **在途**：buildPrice 回退改**两级**（PM 裁定，见 4 节）；同时核对 PRD **§3.2 第 211 行 + §4.1 第 610 行**「缺价即该条目不出现」在下游有没有落实。
 - 共同硬要求：只对 5xx / 网络错误 / 超时退避重试**恰好 2 次**；4xx / 限流 / 人机验证**不重试**；渠道内并发 1、渠道间 ≥ 2；错误分类按 PRD §4.0（`code=8`/登录页 HTML → `CredentialExpired`；`code=7`/`10004`/滑块/x5 → `ChallengeRequired`；`code=-1`/`1999` → `ChannelUnavailable` 细分 `signature_failed`；`-50` → `ChannelUnavailable` 细分 `upstream_param_error`；**风控优先**；429 → `RateLimited` 带 `retryAfterSec`）；`ErrUpstreamChanged` 不许静默变空结果；**真实上游冒烟由人手动触发且需 owner 授权**，worker 只交命令。
 
 ### 5.3 第三批（**等 PM 给出参映射 spec** 再开工）
