@@ -294,6 +294,15 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 6. **对守门第 3 步的影响（请转告老大）**：⚠️ **复跑基线 sha 要换** —— `58e38ea` → **`8620d4e`**（`a1b7013` / `5b95320` / `13c0bcc` 三笔只改文档）。原基线的实现停在旧口径，按澄清 ① 核对会判红 ⇒ 请以 `8620d4e` 为基线复跑。`go test ./... -count=1` 在该 sha 上全量绿（14 包，mcpserver 34.3s）。
 7. **未动**：PRD / 边界清单其余 25 行 / 第三批其余文件 / `docs/spec` / `reference/` 一律未动；无历史改写（追加一笔 `8620d4e`）。
 
+### 6.12 第四批离线诊断交回 + 飞猪取数修复派工（2026-12-06，研发侧补记）
+
+1. **第四批交回**：worker `ctx_2113904150fb` 提交 `30a2aa9`（**单文件** `docs/fliggy-parse-offline-analysis.md`）。**根因已确证（H1）**：上游 `data.flight[].stop` 是**数字**，而 `rawFlight.Stop` 声明为 `string`（`internal/channel/fliggy/search.go:278`）⇒ `json.Unmarshal` **整个 flight 数组**失败（不是只丢一个字段）⇒ 在 `search.go:259` 报出误导性的「data 字段不是对象」⇒ `ErrUpstreamChanged` / class `parse`。离线复现（仓库外临时副本 + 归档真实字节）：未改动的适配器喂真实载荷即复现同一错误；**只**放宽 `stop` 即解出 49 条航班、每条有对外价。
+2. **归档里有真实国内载荷**（**更正 §6.10 第 2 条**的「国内端点无数据载荷样本」）：`fzcap-2026-12-05/r2.json` 与 `out.json` ⇒ 顶层仅 `data`，`data.flight` 49 条，`stop` **49/49 条为数字**（`cabin` 里无 `buildPrice`）。
+3. **两个附带发现**：① **H3** `buildPrice` 真实在**航班顶层**（`data.flight[].buildPrice`，49/49 存在），代码却从 `raw.Cabin.BuildPrice` 读（`search.go:287` / `333-335`）⇒ **静默丢字段**（对外 `BuildPriceCents`/`HasBuildPrice` 是**既有**字段 ⇒ 修好只是把值填上，**不改口径**）；② **H4** **事实台账与夹具同错 ⇒ 回归网失效**：`reference/channel-facts.yaml:375` 把 `stop` 标 `type: string`、`internal/channel/fliggy/testdata/{search_two_flights,price_fallback}.json` 都写 `"stop": "0"`（字符串）⇒ 现有测试全绿而真实上游必挂。
+4. **一处对外参考的更正（重要）**：第四批纠正了我先前给的《飞猪 parse 失败的代码级对照表》—— `decodeObject` **只有 `search.go:238` 一个调用点** ⇒ 那六处 detail 的 `Op` **恒为 `fliggy_domestic.searchow`**；城市解析走 `internal/channel/fliggy/city.go`，只出 `InvalidInput`/`NotFound`，**不产 parse 类错误** ⇒ 我先前那版「城市解析与查价共用入口、Op 有两个」**是错的**（已在 item 5 上追加更正）。
+5. **修复已派工**：`ctx_8d9ef632da73`（item 19）—— 范围 = `stop` 类型放宽（沿用本包 `json.RawMessage`+`rawText` 手法，**不改成 `int`**）+ `buildPrice` 顶层优先 / `cabin` 兜底 + 夹具与 yaml 校准 + **数字型 `stop` 的回归用例** + 离线复现验收（49 条、每条有价、`Stops=0`、buildPrice 49 条）；**明确不做**：不改 detail 文案（对外可见，PRD/边界清单有逐字口径 ⇒ 等 owner/产品）、不改 PRD/边界清单/`internal/price`、不打上游、**夹具必须自造**（归档那两份真实响应正文**不得入库、不得进夹具**）。
+6. **③ 补一次诊断（item 18）仍待 owner，但优先级下降**：它现在只用于排除 H5（那次返回的是 HTML 壳/x5 风控页 ⇒ 会落到 detail 491 而非风控分类）——**修复不再依赖它**；需要 owner 再授权一次（只打印状态码 + JSON 顶层键名）。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
