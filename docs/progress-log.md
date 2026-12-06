@@ -430,6 +430,15 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 2. **PM 裁定（三处打回修，照此执行）**：① **授权动 `SKILL.md`，但只改那两行** —— 文案对齐 PRD §3.7.3、来源标注由「PRD §7.1 逐字」改为「PRD §3.7.3 逐字」；**§7.2 / SP-15 流程与其余各行一律不动**。② **PRD 两处按「追加式澄清」回写、版本号不动（仍 v1.10）**；不改任何判定值 / 固定文案 / 字段名 / AC 子项数 / §3.7.3 四类文案。③ **`lastError` 不回带凭证文件路径**，只留错误类别与处置动作（`chmod` 提示保留），errorType 分类不变。**不改**：对外字段集、固定文案表、`priceBasis`、`comparable`、8 个工具名；**`golden_tool_schemas.json` 不动**（`lastError` 只改值不改类型 ⇒ 出参 schema 不变）。
 3. **落地（分支 `fix/p1-skill-drift`，基于 `ac6038b`）**：`SKILL.md` 两行 + PRD 两处澄清（§4.0 失败包络条后、§4.8 调用约定后，变更记录加一条 v1.10 澄清）+ `internal/mcpserver/tools.go` 的 `fillCredentialState` 改走新的 `credentialErrorClass`（按错误类别出文案、路径不外带）+ 新增回归用例 `TestChannelHealthLastErrorHasNoLocalPath`。
 
+### 6.22 item 25：`scripts/verify-fixtures.sh` 飞猪 `search_two_flights` 夹具校验失败（既有缺陷）—— 已修复（2026-12-07，研发执行）
+
+1. **复现（干净检出 `f4ed5a5`）**：`scripts/verify-fixtures.sh` ⇒ `FAIL 2) internal/channel/fliggy/testdata/search_two_flights.json 与源用例 search_two_flights 内容不一致`；语义比对只有一处差异 —— 两条航班的 `stop`：源用例 `reference/python/tests/fixtures/fliggy.json` 是字符串 `"0"`，Go 拆分夹具是数字 `0`。
+2. **根因**：`6a0b601`（飞猪 stop 类型容错那笔）把 Go 拆分夹具的 `stop` 改成数字，**没同步源用例**及其逐字节副本 `testdata/fixtures/fliggy.json` ⇒ 脚本第 2 项（拆分夹具须与源用例语义相等）红。**派工信的前提「该缺陷早于这批改动」不成立**：`git merge-base --is-ancestor 6a0b601 ac6038b` 成立，`c0bcc93` 时三份内容完全一致 ⇒ 是 `6a0b601` 引入、`ac6038b` 继承。
+3. **修法**：源用例与逐字节副本的两处 `"stop": "0"`（行 22、39）改成 `0`，与拆分夹具一致。依据：`reference/channel-facts.yaml:387`（`stop` type: number，归档真实国内载荷 49/49 条为 JSON number、0 条字符串）、`docs/fliggy-parse-offline-analysis.md:275-281`（夹具把错误类型固化、必须同步）、`internal/channel/fliggy/search.go:362-382`（`stopsOf` 数字/字符串都收）、`internal/channel/fliggy/fliggy_contract_test.go:417-479`（数字/字符串/null 三形态回归 + `search_stop_numeric.json`）。**未放宽任何断言、未改脚本、未动 PRD/规格/SKILL.md/对外字段集/`priceBasis`/`comparable`/版本号。**
+4. **验收**：`scripts/verify-fixtures.sh` 28 过 / 0 失败（干净检出复跑同绿）；`go test ./... -count=1` 14 包 ok / 0 FAIL；`reference/python` 的 `pytest tests/test_fliggy_client.py` 6 passed（该目录其余用例因环境缺 `mcp` 模块无法收集，属既有环境问题，与本次改动无关）。
+5. **剩余风险**：参考实现 `reference/python/qunar_flight/fliggy_client.py:55,293` 的 `stops: str | None` 与新夹具（int）不符 —— Python 不做运行时类型强制、其用例也不断言 `stops`，故仍绿；参考实现同处类型滞后不在 item 25 范围，未修。
+6. **交付物**：夹具改动（2 个文件）+ `docs/verify-fixtures-fix-report.md`；**回填**：模型 28 次 / 工具 35 次（截至本次提交）。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |

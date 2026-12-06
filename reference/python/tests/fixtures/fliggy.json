@@ -19,7 +19,7 @@
           "depTerm": "T4",
           "arrAirport": "HGH",
           "arrTerm": "T4",
-          "stop": "0",
+          "stop": 0,
           "flightType": "波音737-800",
           "cabin": {
             "price": 330,
@@ -36,7 +36,7 @@
           "depTerm": "",
           "arrAirport": "HGH",
           "arrTerm": "T3",
-          "stop": "0",
+          "stop": 0,
           "flightType": "空客320",
           "cabin": {
             "ticketPrice": "400",
