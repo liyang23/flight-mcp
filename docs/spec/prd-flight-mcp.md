@@ -77,6 +77,8 @@
 
 **v1.9 澄清（不动版本号，2026-12-06；只更正一处路径笔误，口径未变）**：**§4.0** 那句「部分渠道失败**不导致整体失败**：`ok=true`，并在 `data.channelsFailed[]` 里逐条列出失败渠道与原因」里的**路径笔误**更正为 **`data.coverage.channelsFailed[]`** —— coverage 的家在 §4.1 的响应结构里就是 `data.coverage`（§4.1 / §7.1 / v1.9 §4.0 正文三处一致，原文少了一层 `coverage.`）。**这是路径笔误、不是口径变更**：版本号仍是 v1.9，§4.1 / §7.1 / 其它章节一律未动，SKILL.md / 用例集 / 台账三处指针均不牵动。
 
+**v1.9 澄清（不动版本号，2026-12-06；只把第三批已实现的口径写明确，**对外字段集、类型、嵌套结构一律未变**）**：① **§7.1「整体超时」行 + 表下注**：整体超时的判据是「工具级 15 秒墙钟耗尽且**未取得任何渠道结论**（既无成功结论、也无失败结论）」；**被整体预算掐断的渠道属「未完成」**（尝试过但没给出结论），仍按渠道级失败进 `coverage.channelsFailed`（边界清单第 26 行注），**不计入结论数** ⇒ 该行的 coverage 列不是字面的「四集合全空」。表下补一条**「超时三条并列」**：无任何结论 ⇒ `Timeout`；有失败结论、无成功结论 ⇒ `AllChannelsUnavailable`；有成功结论 ⇒ `ok=true` 返回部分结果。② **§4.0 `Timeout` 行**的「未取得任何渠道结果」写明确为「未取得任何**渠道结论**」（两者行为等价，只把裁定写明确）。③ **§4.1** 补「成功但无报价时的取值」：`priceRange` 键在位、值是零值区间（`min`/`max`/`spread` 均为 0），**不表示「最低 0 元」**，消歧靠 `quotes=[]` + `dataEmpty=true`；`search_flight_details` 同口径（`minPrice`/`maxPrice` 为 `null`）。④ **§4.0 失败包络带 `data` 的适用范围**：走聚合层、真的发过渠道比价的五个工具（§4.1 / §4.2 / §4.4 / §4.5 / §4.6）带 `data` 且只装 `coverage`；`search_airports`（§4.3）/ `reauth_channel`（§4.8）/ `check_channel_health`（§4.7）**不带 `data`**（与 `InvalidArgument` 同形——这三个工具不产出渠道级事实）。⑤ **§4.3** 的错误语义补 `AllChannelsUnavailable` 列举（该形态已在 §4.0 的 errorType 枚举与 §7.1「全部渠道失败」行里定义，只是 §4.3 漏列）。**这五条只把第三批已落地的实现与李阳-项目经理 2026-12-06 的裁定写明确** —— 版本号不动（仍 v1.9），SKILL.md / 用例集 / 台账三处指针均不牵动。**连带**：v1.9 变更第 1 条依据里引用的「整体超时」行「空（四集合全空）」按本次澄清以新表述为准。
+
 ---
 
 ## 1. 背景与目标
@@ -539,7 +541,7 @@ flight-mcp（Go 服务，stdio）
 
 部分渠道失败**不导致整体失败**：`ok=true`，并在 `data.coverage.channelsFailed[]` 里逐条列出失败渠道与原因。
 
-**失败包络带 `data`（v1.9 新增）**：整体级失败（`ok=false`）的响应体**带 `data`，其中只装 `coverage`**（即 `data.coverage`）。依据两条：① **§7.1 的两行要求 coverage 在响应体里可观察** ——「整体超时」行写「空（四集合全空）」、「全部渠道失败」行写 coverage 集合「全部」；② **coverage 的家在 §4.1 的响应结构里就是 `data.coverage`** —— §4.0 原先的失败示意（无 `data`）与 §7.1 不自洽。
+**失败包络带 `data`（v1.9 新增）**：**走聚合层、真的发过渠道比价的五个工具**（§4.1 `search_flights_multi_source` / §4.2 `search_flight_details` / §4.4 `search_cheapest_dates` / §4.5 `compare_itinerary_options` / §4.6 `suggest_itinerary_variants`）在**整体级失败（`ok=false`）**时，响应体**带 `data`，其中只装 `coverage`**（即 `data.coverage`）。**`search_airports`（§4.3）、`reauth_channel`（§4.8）、`check_channel_health`（§4.7）的失败体不带 `data`**（与 `InvalidArgument` 同形）—— 这三个工具不产出 coverage。依据两条：① **§7.1 的两行要求 coverage 在响应体里可观察** ——「整体超时」行写「空（四集合全空）」、「全部渠道失败」行写 coverage 集合「全部」；② **coverage 的家在 §4.1 的响应结构里就是 `data.coverage`** —— §4.0 原先的失败示意（无 `data`）与 §7.1 不自洽。
 
 - **数据字段整体缺席**：`quotes` / `cheapest` / `cheapestAny` / `priceRange` / `options` / `dates` / `aliases` / `count` / `minPrice` / `maxPrice` / `notes` / `dataEmpty` 等**一律不出现**——不是空数组、不是 `null`、不是空对象占位。
 - **`coverage` 的四个渠道集合必须存在、且都是数组**：`channelsQueried` / `channelsSucceeded` / `channelsSkipped` / `channelsFailed` **没有条目时是空数组 `[]`**；**不许 `null`、不许字段缺失**。各失败情形的集合内容按 §7.1 对应行填（上面的示例取「整体超时」行：四集合全空；「全部渠道失败」行则实际尝试的渠道进 `channelsQueried` 与 `channelsFailed`）。
@@ -563,7 +565,7 @@ flight-mcp（Go 服务，stdio）
 | `credential_store_unwritable` | CDP 登录流程：凭证文件写不进去 | 说明保存失败、检查目录权限；**不得**降级为明文环境变量 |
 | `NoData` | 渠道正常但该查询确实无报价 | 说明「没查到价」，不是「查询失败」；**仅供内部诊断**（内部 kind `no_data`）——**不进响应体的 `errorType`**：渠道正常但无报价由 `dataEmpty=true` + `quotes=[]` 表达（AC-4.6、§7.1 两行）；枚举值保留。 |
 | `AllChannelsUnavailable` | 所有渠道都失败 | 服务不可用，建议重试 |
-| `Timeout` | **整体超时**（工具级 15 秒墙钟耗尽，未取得任何渠道结果，`ok=false`；见 §7.1 对应行） | 同上 |
+| `Timeout` | **整体超时**（工具级 15 秒墙钟耗尽，未取得任何**渠道结论**——既无成功结论、也无失败结论，`ok=false`；见 §7.1 对应行） | 同上 |
 | `Internal` | 未预期异常 | 兜底 |
 
 **关键区分**：`NoData` / `dataEmpty=true` **不是错误**。查不到价和查询失败必须让用户能分辨。
@@ -626,6 +628,7 @@ flight-mcp（Go 服务，stdio）
 - `AllChannelsUnavailable`：所有渠道都失败。
 - 部分渠道失败 → `ok=true` + `coverage.channelsFailed[]`；**不**把 `ok` 降为 false。
 - 所有渠道都无价 → `ok=true`、`quotes=[]`、`dataEmpty=true`、`channelsFailed=[]`（无数据不是失败）。
+- **成功但无报价时的取值**（v1.9 澄清）：`priceRange` **键在位、值是零值区间**（`min` / `max` / `spread` 均为 `0`）——**不表示「最低 0 元」**；消歧靠 `quotes=[]` + `dataEmpty=true` 两个显式信号。`search_flight_details` 同口径：`minPrice` / `maxPrice` 为 `null`。（只把成功态取值写明确，字段集与类型未变。）
 
 **coverage 的四个渠道集合（v1.2 收口，别混用）**
 
@@ -690,7 +693,7 @@ flight-mcp（Go 服务，stdio）
 
 > 改名原因：报价对象上的 `kind` 表示**报价粒度**（§3.2），与这里的**城市/机场类型**同名不同义，改名后两套字段不再混用。字段位置与语义均不变。
 
-**错误语义**：`NotFound`（解析不到）；`InvalidArgument`（keyword 为空）。
+**错误语义**：`NotFound`（解析不到）；`InvalidArgument`（keyword 为空）；**地点解析渠道全部失败 ⇒ `AllChannelsUnavailable`**（该形态已在 §4.0 的 errorType 枚举与 §7.1 的「全部渠道失败」行里定义；**本工具的失败体不带 `data`**，见 §4.0 失败包络条）。
 
 **明确要求**：返回体必须同时给出 **IATA 码**与**各平台自有码**。否则研发拿「XIY」去查飞猪会得到「查不到城市信息」。
 
@@ -1133,11 +1136,13 @@ flight-mcp（Go 服务，stdio）
 | 全部渠道失败 | `false` | `AllChannelsUnavailable` | 全部 | 空 | 「所有渠道都没取到数据，请稍后重试」 |
 | 全部渠道无数据 | `true` | 无 | 空 | `dataEmpty=true` | 「查不到该航线/日期的价格」 |
 | 参数非法 | `false` | `InvalidArgument` | — | 空 | 直接回显 `error` |
-| 整体超时（工具级 15 秒墙钟耗尽，未取得任何渠道结果） | `false` | `Timeout` | 空（四集合全空） | 空 | 「查询超时，请稍后重试」 |
+| 整体超时（工具级 15 秒墙钟耗尽，**未取得任何渠道结论**：既无成功结论、也无失败结论） | `false` | `Timeout` | **被整体预算掐断的渠道进 `channelsFailed`**（它们「未完成」：尝试过但没给出结论）；其余集合无条目时是 `[]` | 空 | 「查询超时，请稍后重试」 |
 
 > **风控优先（errorType 归属，v1.4 补）**：`code=7` / `bstatus.code=10004` / 滑块 / x5 → **`ChallengeRequired`**（等风控，**不该**让用户去换 cookie）；**只有** `code=8` 或返回登录页 HTML → **`CredentialExpired`**。上游同时给出风控信号与失效信号时**风控优先**——与 §3.7.2 判定表、AC-5.7 / AC-5.8 / AC-13.11 一致（这三条不改）。
 
-> **超时口径（v1.7 收口）**：**渠道级任何超时**（单次请求超时、该渠道重试+退避超过自身预算）→ `ChannelUnavailable`（渠道级、其余渠道照常、整体 `ok=true`）；**`Timeout` 只用于整体级**——工具级 15 秒墙钟耗尽且**未取得任何渠道结果**时（`ok=false`、四集合全空；整次比价中止，未返回结果的渠道不计入 coverage，故不变式①仍成立）。
+> **超时口径（v1.7 收口；v1.9 澄清补「结论数」判据与 coverage 内容）**：**渠道级任何超时**（单次请求超时、该渠道重试+退避超过自身预算）→ `ChannelUnavailable`（渠道级、其余渠道照常、整体 `ok=true`）；**`Timeout` 只用于整体级**——工具级 15 秒墙钟耗尽且**未取得任何渠道结论**（既无成功结论、也无失败结论）时（`ok=false`）。**被整体预算掐断的渠道属「未完成」**：它尝试过、但没给出结论 ⇒ 仍按渠道级失败进 `coverage.channelsFailed`（边界清单第 26 行注），**不计入结论数**；所以上表「整体超时」行的 coverage **不是字面的「四集合全空」**，而是「被掐断的渠道进 `channelsFailed`、其余集合无条目时为 `[]`」（不变式①仍成立：掐断的渠道同时在 `channelsQueried` 与 `channelsFailed`）。
+>
+> **超时三条并列（v1.9 澄清）**：**无任何渠道结论** ⇒ `Timeout`（`ok=false`）；**有失败结论、无成功结论** ⇒ `AllChannelsUnavailable`（`ok=false`，coverage 如实列出失败渠道）；**有成功结论** ⇒ `ok=true` 返回部分结果（**不得**用 `Timeout` 覆盖已有结果）。三者互斥，判据是**结论数**而不是**尝试数**（被掐断的渠道计入尝试数、不计入结论数）。
 
 > **403 一律判风控**（状态码即判据，不看响应体）；上游若以 403 返回非风控的普通拒绝，本服务仍按风控呈现——该渠道进 `channelsFailed`、其余渠道照常、整体 `ok=true`，不影响比价结果。
 
