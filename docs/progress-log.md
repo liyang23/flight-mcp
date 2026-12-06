@@ -20,7 +20,7 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 ## 二、当前阶段
 
 > **阶段收口交接（2026-12-06 第一批收口时写，给下一个会话看）**
-> 第一批**已收口**（验收点 `c500ec7`，全量 264 顶层 PASS / 0 FAIL）；第三批 spec 已交研发（`docs/handoff-batch3.md`，`58bc4eb`）。
+> 第一批**已收口**（验收点 `c500ec7`，全量 264 顶层 PASS / 0 FAIL）；第三批 spec 已交研发（`docs/handoff-batch3.md`，`58bc4eb`）。**第四批规划已定（见 §6.6）**：去哪儿零价随第三批一起收（验收点之前生效）；中转时长语义修正（第一批语义缺陷）单独一批，第三批收口后开工。
 > **下一个会话要做的三件事**：① 收到研发交第三批 sha → 干净 clone（`git archive <sha>`）复验 build/vet/gofmt + `internal/mcpserver` + `internal/suggest` → 把**同一个 sha** 交测试侧全量复跑；② 第三批收口后再刷一次 `docs/step1-symbol-inventory.md`（基线会从 `c500ec7` 前移），**并锁 L4 golden 基准**；③ 跑 L4 golden 比对（规格 §3.1 / §3.3 / §6 / §7.1 / §8 是基准，`SKILL.md` 是实现物）。
 > **仍在 owner 手上**：真实上游冒烟授权（item 15）—— 未点头前**不许**跑真实请求。
 
@@ -185,6 +185,29 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 **⑨ 第三处数字口径差（2026-12-06，已澄清）**：研发回信说「干净检出 `internal/suggest` **59** 条」，测试侧在 `c500ec7` 之前的干净检出实测是 **57** —— 差的 2 条是守门位用例，**在未跟踪文件里，不进干净检出**（`go test` 会编译未跟踪的 `*_test.go`，所以在工作树里跑是 59，`git archive` 掏出来的干净检出是 57）。⇒ **「59」只在守门位入库之后成立**，现在守门位已入库（`c500ec7`），干净检出实测 **59 PASS / 0 FAIL**。**口径统一为：工作树数字与干净检出数字不可混用，报数时必须说清是哪一种。**
 
 **⑩ 一次提交裹夹（2026-12-06，研发自报 + 已自纠）**：研发提交交接文档那笔 **`7ccb3e8`** 时，把飞猪 worker **自己 `git add` 过、仍留在暂存区**的 4 个文件一起提了 —— `internal/channel/fliggy/{search.go, fliggy.go, fliggy_contract_test.go}` + `docs/fliggy-price-basis.md`。**代码层面无损失**（内容 = PM 裁定的「`buildPrice` 不作对外 `totalPrice`、回退改 PRD 两级」，实现完整、契约测试与文档同步、`internal/channel/fliggy` 全绿），只是 **commit 归类错了**。研发按纪律**只在顶上追加修正 commit `207e60e`**（记经过与教训，**不改历史**），教训写进 `docs/handoff-batch2.md` §6：**共享工作区里暂存区不是研发独占的**，提交前 `git diff --cached --name-only` 要逐行核。**PM 已把这条并进第三批 spec 的提交纪律节（`docs/handoff-batch3.md` §5）。**
+
+### 6.6 第一批语义缺陷 + 第四批规划（2026-12-06，PM 裁定）
+
+**发现（研发第三批进行中自查）**：第一批 `internal/suggest/price.go` 的**中转时长公式用错口径** —— `transferLayover` 算的是「两段之和 − 直飞那一段」= **绕飞增量**，而 PRD §5.1 要的是 **上一段落地 → 下一段起飞**。后果：真实门到门多花 210 分钟（总时长 330 vs 直飞 120）的候选，实现算成 120 ≤ 180，**仍被判 R-2 合规**，R-3/R-4 一并判错。
+
+**根因**：时刻在 suggest 层被丢了 —— 渠道层已有原始 `depTime`/`arrTime`（`internal/channel/fliggy/search.go`），`IndexEntry` 只带 `DurationMin`（飞行时长），门到门算不出来。
+
+**修法（第四批）**：`IndexEntry` 带时刻 ⇒ 总时长改**门到门**（末段落地 − 首段起飞）、中转时长改**落地→起飞**、判定按 R-10「拿到真实时刻」；相关段按 §4.5 取全，缺一个即 `null` + `durationKnown=false` ⇒ R-10 不满足 ⇒ 转待确认。
+
+**对外契约零新增**（产品结论，PM 采纳）：`segments[].depTime/arrTime` 早就在 PRD §3.2 第 193–194 行 / §4.5 ⇒ SKILL.md / 用例集 / 台账三处指针**不牵动**，只刷 `docs/step1-symbol-inventory.md`。
+
+**sequencing 裁定**：
+
+| 事项 | 处置 | 时点 |
+|---|---|---|
+| 去哪儿 `LowPrice.Quote()` 未判 `HasPrice`（可能出 `totalPrice=0`，违 PRD §3.2 第 211 行「无价时该条目不出现」） | 随第三批一起收。口径：`HasPrice=false` **不是报价**，不得以 0 元进 `quotes`/`options`；它是 coverage 事实（该日查过但无价）。**不新增 apperr kind、不动边界清单 26 行、不动 PRD §7.1 错误矩阵**；无价不是错误、不产生 `errorType`；全部日期都无价 ⇒ `dataEmpty=true` + `quotes=[]` | **第三批验收点之前生效**（允许拆成紧邻的第二笔 commit，两笔都算） |
+| 中转时长语义修正 | 单独一批（**第四批**）—— 第三批的验收点已钉在第三批那个 sha，中途改 `suggest` 会让该验收结论失效 | 第三批收口之后 |
+
+**第四批范围**：`internal/suggest`（IndexEntry 带时刻 + 总时长/中转时长口径 + `durationKnown` 判据）+ `internal/mcpserver`（`segments` 的 `depTime`/`arrTime` 透传）+ 刷 `docs/step1-symbol-inventory.md`。**不动**：PRD、skill 规格、边界清单、第一批守门位 `c500ec7`、任何已入库的守门测试。
+
+**第四批验收点**：第三批那 10 条守门断言 + 第一批守门位 `c500ec7` 全绿 + 全量 `go test ./... -count=1` 0 FAIL + 4 条新增断言（门到门总时长 == 末段落地 − 首段起飞；中转时长 == 下一段起飞 − 上一段落地；缺一段时刻 ⇒ 该段 `durationMin` 出 `null` 且 `durationKnown=false`；此时 R-2 判不通过、R-10 转待确认）。
+
+**跨批次不变量（第四批也不许破）**：判「未知」只认 `durationKnown`，不看值是不是 0；已知 0 合法（`delta.durationMin = 0` 原样保留、不许塌成 `null`）；出参层 `0 → null + durationKnown=false`；禁 `omitempty`；`nil` 显式排末尾；`buildPrice` 不作对外 `totalPrice`。
 
 ## 七、风险与阻塞
 
