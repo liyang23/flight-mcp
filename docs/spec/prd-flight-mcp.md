@@ -75,6 +75,8 @@
 2. **三条配套规则（写在 §4.0 正文）**：① **数据字段整体缺席** —— `quotes` / `cheapest` / `cheapestAny` / `priceRange` / `options` / `dates` / `aliases` / `count` / `minPrice` / `maxPrice` / `notes` / `dataEmpty` 等**一律不出现**（不是空数组、不是 `null`、不是空对象占位）；② **`coverage` 的四个渠道集合必须存在、且都是数组** —— 无条目时是 `[]`，**不许 `null`、不许字段缺失**（各失败情形的集合内容按 §7.1 对应行填）；③ **参数非法（`InvalidArgument`）不带 `data`** —— 它在发起任何渠道查询之前就失败，没有 coverage 可报（§7.1 该行 coverage 列为「—」）。
 3. **§7.1、§4.1 及其它章节一律不动**（§7.1 本来就是这个口径）。**连带**：SKILL.md §0 指针、用例集头部指针、台账基准链由李阳-项目经理刷；测试侧 AC-5.1 逐行断言里「整体超时」「全部渠道失败」两行加 `data.coverage` 断言。
 
+**v1.9 澄清（不动版本号，2026-12-06；只更正一处路径笔误，口径未变）**：**§4.0** 那句「部分渠道失败**不导致整体失败**：`ok=true`，并在 `data.channelsFailed[]` 里逐条列出失败渠道与原因」里的**路径笔误**更正为 **`data.coverage.channelsFailed[]`** —— coverage 的家在 §4.1 的响应结构里就是 `data.coverage`（§4.1 / §7.1 / v1.9 §4.0 正文三处一致，原文少了一层 `coverage.`）。**这是路径笔误、不是口径变更**：版本号仍是 v1.9，§4.1 / §7.1 / 其它章节一律未动，SKILL.md / 用例集 / 台账三处指针均不牵动。
+
 ---
 
 ## 1. 背景与目标
@@ -535,7 +537,7 @@ flight-mcp（Go 服务，stdio）
                           "channelsSkipped": [], "channelsFailed": [] } } }
 ```
 
-部分渠道失败**不导致整体失败**：`ok=true`，并在 `data.channelsFailed[]` 里逐条列出失败渠道与原因。
+部分渠道失败**不导致整体失败**：`ok=true`，并在 `data.coverage.channelsFailed[]` 里逐条列出失败渠道与原因。
 
 **失败包络带 `data`（v1.9 新增）**：整体级失败（`ok=false`）的响应体**带 `data`，其中只装 `coverage`**（即 `data.coverage`）。依据两条：① **§7.1 的两行要求 coverage 在响应体里可观察** ——「整体超时」行写「空（四集合全空）」、「全部渠道失败」行写 coverage 集合「全部」；② **coverage 的家在 §4.1 的响应结构里就是 `data.coverage`** —— §4.0 原先的失败示意（无 `data`）与 §7.1 不自洽。
 
