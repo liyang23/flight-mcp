@@ -46,9 +46,9 @@
 
 ---
 
-## 3. 七条实现层硬约束
+## 3. 九条实现层硬约束
 
-> 这七条是 **PRD 里没写或没写死**的，由 PM 裁定（2026-12-06）。**违反任一条 = 不通过**，即使测试全绿。
+> 这几条是 **PRD 里没写或没写死**的，由 PM 裁定 / 澄清（2026-12-06）。**违反任一条 = 不通过**，即使测试全绿。
 
 **① 禁 `omitempty`。**
 `durationMin` / `totalDurationMin` / `transferDurationMin` / `durationKnown` 这几个 tag **不许加 `omitempty`**。现在本来就没有，加上就等于「未知 = 字段整条消失」，PRD §4.5 / §7.6 的「未知 = `null`」直接破。nil 要序列化成 `null`。
@@ -69,11 +69,18 @@ AC-2.3：`totalPrice` **等于原始 `cabin.price`**（±0.01），回退只有�
 
 **⑥ 整体超时必须显式带 `apperr.ClassTimeout`。**
 构造整体超时错误时**必须显式带 `apperr.ClassTimeout`**（**不复用**渠道级的 `network`）⇒ 对外 `errorType = "Timeout"`、**四集合全空**（`channelsQueried` / `channelsSucceeded` / `channelsSkipped` / `channelsFailed`）、`ok = false`、**不重试**（边界清单第 26 行）。
+**产出点只有一个：聚合层。** `httpx` 不产出 `ErrTimeout` ⇒ 判定用**聚合层自己的 ctx 状态**（工具级 15 秒墙钟），**不从渠道错误反推**。
 **别和渠道级超时搞混**：渠道级单次请求超时 = 内部 `network` → 对外 `ChannelUnavailable` + `channelsFailed` + `channelsQueried` + 退避重试 2 次（第 17 行）。两者对外表现完全不同。
 
 **⑦ 两个对外字段名要对齐 PRD。**
 - `needsUserConfirm` —— **不是** `needsUserConfirmation`。现在 `internal/suggest/types.go` 与 `internal/mcpserver/types.go` 的 JSON tag **已经是** `needsUserConfirm`（前一轮已改），照抄即可。
 - `durationKnown` 必须落成对外字段（现在 `internal/mcpserver/types.go` 的 `ComparedOption` / `SuggestedVariant` 已有，映射时别漏）。
+
+**⑧ 城市数超限不是错误（PRD `bedf027` 澄清，别做成 `invalid_input`）。**
+§4.6 候选生成规则②：`cities` 指**整条行程的城市序列（含首末两端）**；`cities.length > 6` 时**不报错**，**也不生成顺序调整候选**（加中转站、平移日期两类候选照常生成）。⇒ 聚合层**不许**把「城市太多」当成入参非法（那会误触边界清单第 21 行的 `invalid_input`）。
+
+**⑨ R-5 按夜数判，不按小时判（PRD `bedf027` 澄清）。**
+本层只有日期粒度、拿不到起降时刻 ⇒ 小时口径判不了（§7.6）。`minStayHours` 按 **1 夜 = 24 小时**向上取整折算成夜数（`minStayHours = 12` ⇒ 至少 **1 夜**），判定依据是 `nightsPerCity`（段间日期差）；**过境不过夜（0 夜）不适用 R-5**；每城停留夜数**不得少于基准方案**（顺序调整时须与基准逐一相等，§5.3）。
 
 ---
 
@@ -81,7 +88,7 @@ AC-2.3：`totalPrice` **等于原始 `cabin.price`**（±0.01），回退只有�
 
 1. `go build ./...` 零输出、`go vet ./...` 零输出、`gofmt -l .` 零输出。
 2. `go test ./... -count=1` 十三个包全 ok、**0 FAIL**。
-3. **八条守门断言**（每条至少一条测试；已有守门位**不许改**）：
+3. **十条守门断言**（每条至少一条测试；已有守门位**不许改**）：
    1. 未知 ⇒ `segments[].durationMin` 出 `null`（守门位 `internal/mcpserver/mcpserver_l2_durationnull_test.go` 已覆盖）
    2. option 的 leg 不带 `durationMin`（同上）
    3. `durationMin` / `totalDurationMin` / `durationKnown` **不带 `omitempty`**（断言序列化后字段**存在**且为 `null`）
@@ -90,6 +97,8 @@ AC-2.3：`totalPrice` **等于原始 `cabin.price`**（±0.01），回退只有�
    6. 渠道全失败 ⇒ `AllChannelsUnavailable`；**全被跳过 ⇒ 不得是** `AllChannelsUnavailable`（第 23 / 24 行）
    7. `no_data` ⇒ `dataEmpty=true` + `quotes=[]`，**响应体不得出现 `errorType`**（第 20 行 + AC-4.6）
    8. `buildPrice` 更低但 `cabin.price` 更高 ⇒ 排序不变（AC-2.3）
+   9. `cities.length > 6` ⇒ **不报 `invalid_input`**，且**不生成顺序调整候选**（另两类候选照常）—— 约束⑧
+   10. R-5 按**夜数**判定：`minStayHours=12` ⇒ 至少 1 夜；0 夜不适用 R-5 —— 约束⑨
 4. **不许**改 PRD / skill 规格 / 边界清单 / **已入库的守门测试**来让自己的实现通过。守门文件红了是**实现的问题**。
 
 ---
