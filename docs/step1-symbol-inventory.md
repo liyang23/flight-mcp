@@ -4,15 +4,15 @@
 > **研发已核对通过并认领**（2026-12-05）：用 `go doc -all` 逐包机器比对，**符号名无错项**（代码有清单缺的 0 条、清单多列的 0 条），抽查 `suggest.IndexEntry` / `suggest.Leg` / `suggest.Suggestion` 与代码逐字段一致，§2 对照表与 `apperr.KindCode` 逐条一致，§3 与 `price.bases` 一致。核对时补出 **7 个首版漏列的符号**（见 §1.1），已补入本文档。
 > 研发提交相关实现后，PM 会按新 commit 更新这份文档。
 > **它是什么**：**实现现状**的清单，不是口径。**口径一律以 `docs/spec/prd-flight-mcp.md`（PRD）为准**；本文只回答「现在代码里有什么、签名是什么、内部 kind 对外表现成什么」。
-> **快照基线**：commit `a71f06a`（= 本次刷新**开工时**的 `main` HEAD）。§1 由 `go doc -all` 机械生成。刷新时间：2026-12-06（**第三批 `58e38ea` 落地后的首次刷新**，共 15 个包，比上一版多 `internal/channelset`）。
-> ⚠️ **基线的含义**：`a71f06a` 之后 `internal/**` **无任何改动**（其后只有 `519fd5a` / `9703de2` 两条纯文档提交），所以 §1 对当前 `main` 同样成立；**`internal/**` 一旦再动，本文即刻过期**。上一版基线是 `c500ec7`（第一批验收点），已作废。
+> **快照基线**：commit `a71f06a`（= 本次刷新**开工时**的 `main` HEAD）。§1 由 `go doc -all` 机械生成。刷新时间：2026-12-06（**第三批 `58e38ea` 落地后的首次刷新**，共 15 个包，比上一版多 `internal/channelset`）；**2026-12-07 补齐刷新**（item 23 第 1 期）新增 `internal/sidecar` / `internal/qunarlist` 两节（来源 commit `1a74396`）⇒ **共 17 个包**，**基线指针不变**（仍指 `a71f06a`）。
+> ⚠️ **基线的含义**：`a71f06a` 之后 `internal/**` **已多次改动**（`git log a71f06a..HEAD -- internal/`），其中 **`internal/sidecar` / `internal/qunarlist` 两个新包已于 2026-12-07 补进 §1**；其余变动（`internal/channel` / `internal/channelid` / `internal/channelset` 的注释、`internal/credential` 的 `DefaultTTL`、`internal/mcpserver` 的 `Reason` 字段等）**不在本轮补齐范围内**——**§1 的两个新包已与当前 `internal/**` 对齐；其余小节仍以 `a71f06a` 快照为准**；**`internal/**` 一旦再动，本文即刻过期**。上一版基线是 `c500ec7`（第一批验收点），已作废。
 
 ## 0. 用法
 
 - **测试侧 L1（渠道契约）/ L2（集成）**以 §1 的签名与 §2/§3 的对照表作引用基准——写用例时**照抄签名**，不要凭印象写参数名。
 - **测试侧 L4（golden 比对）**的基准**不是** `skills/flight-price-planner/SKILL.md`（那是**实现物**），而是规格 `docs/spec/skill-flight-price-planner.md` 的 **§3.1 / §3.3 / §6 / §7.1 / §8** 五节——基准指针、PRD 参与条件与版本号见 **§6**。
 - §1 由 `go doc -all ./internal/<包>` 机械生成（**原始输出**，任何人一条命令即可复现，见 §5），**结构体字段一并列出**；每包标注「该包非测试文件的最近改动 commit」。
-- **快照基线 = `a71f06a`**（= 本次刷新开工时的 `main` HEAD；**第三批 `58e38ea` 已落地**，本次为该批次之后的首次刷新）。研发提交后本文会跟着变；**引用前先确认基线 commit**——与手头代码对不上时，以 `go doc` 现场输出为准（并报 PM）。
+- **快照基线 = `a71f06a`**（= 本次刷新开工时的 `main` HEAD；**第三批 `58e38ea` 已落地**，2026-12-06 刷新为该批次之后的首次刷新；**2026-12-07 又补齐 `internal/sidecar` / `internal/qunarlist` 两节**，见文首「快照基线」行）。研发提交后本文会跟着变；**引用前先确认基线 commit**——与手头代码对不上时，以 `go doc` 现场输出为准（并报 PM）。
 
 ---
 
@@ -2633,6 +2633,136 @@ type Segment struct {
 
 ```
 
+### `internal/qunarlist`
+
+来源 commit（该包非测试文件的最近改动）：`1a74396`
+
+```
+package qunarlist // import "flight-mcp/internal/qunarlist"
+
+Package qunarlist 是去哪儿登录态列表渠道（qunar_list）的适配器。
+
+# 这个渠道为什么特殊
+
+上游是 `POST https://m.flight.qunar.com/flight/api/touchInnerList`：
+
+  - **要登录态**：Cookie 里必须有 JSESSIONID（第 1 期的凭证加载器提供）；
+  - **要签名**：body 里必须有 Bella（浏览器环境算出来的自研签名， 纯 Go 复现没有成功先例 ⇒ 由 Node/Playwright
+    sidecar 提供）。
+
+# 职责划分
+
+  - internal/credential：唯一的凭证面（只读加载器，0600 文件）；
+  - internal/sidecar：与 sidecar 的 stdio JSON-RPC 通道（**只走控制数据**）；
+  - 本包：请求构造 → 注入 cookie 与签名头 → 发请求 → 解析 → 归一化明细级 Quote， 以及上游业务码 → apperr 分类的映射。
+
+# 密钥面纪律（C-3 / C-4）
+
+Cookie / Bella / pre 等明文只在内存与**仓库外的 0600 临时文件**之间流动；
+它们**不得**进日志、进错误文案、进工具返回值。本包的错误文案一律不含明文， 并额外对可能带上载荷的文本做一次脱敏。
+
+CONSTANTS
+
+const (
+	// InnerListURL 是上游列表接口。
+	InnerListURL = "https://m.flight.qunar.com/flight/api/touchInnerList"
+	// ListPageURL 是列表页（Referer 用）。
+	ListPageURL = "https://m.flight.qunar.com/ncs/page/flightlist"
+	// UserAgent 是上游登记的 UA。
+	UserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+    上游接口与固定请求头（PRD §3.6.2 / reference/channel-facts.yaml 的 qunar_list 段）。
+
+
+TYPES
+
+type Adapter struct {
+	// Has unexported fields.
+}
+    Adapter 是 qunar_list（去哪儿登录态列表）的渠道适配器。
+
+    它同时满足 internal/channel 的 Adapter（ID）与 Querier（Query）契约， 由
+    internal/channelset 登记进注册表。
+
+func New(opts Options) *Adapter
+    New 造一个 qunar_list 适配器。
+
+func (a *Adapter) ID() channelid.ID
+    ID 返回渠道标识。
+
+func (a *Adapter) Query(ctx context.Context, req price.QueryRequest) (price.QueryResult, error)
+    Query 查一次去哪儿列表报价。
+
+    失败语义（PRD §7.1 + 缺口报告 §2.5）：
+
+      - 本地没有凭证 / 凭证里没有会话标识 / 凭证已过期 ⇒ apperr.ErrNoCredential （聚合层据此进
+        coverage.channelsSkipped，reason=no_credential，**不算错误**）；
+      - 凭证文件存在但内容非法（malformed）或权限过宽 ⇒ 聚合层据此进
+        coverage.channelsSkipped，reason=malformed_credential；
+      - 上游 code=7 / bstatus.code=10004 ⇒ apperr.ErrRiskControl（风控优先）；
+      - 上游 code=8 / 登录页 HTML ⇒ apperr.ErrAuthRequired；
+      - 上游 code=-1 / bstatus.code=1999 ⇒ apperr.ErrSignatureFailed（**不是**无数据）；
+      - sidecar 未就绪 / 超时 ⇒ apperr.ErrChannelUnavailable。
+
+type Mode int
+    Mode 决定列表请求由谁发出。
+
+const (
+	// ModeSignThenPost：Go 侧构造请求体与请求头，**自己**发列表请求（默认）。
+	//
+	// Cookie 来自第 1 期的凭证加载器（唯一的凭证面），签名头来自 sidecar。
+	ModeSignThenPost Mode = iota
+	// ModeSidecarSearch：sidecar 算签名并**自己**发列表请求（浏览器侧会话的路径）。
+	//
+	// 响应体同样走 0600 文件回传，Go 侧只负责解析与归一化。
+	ModeSidecarSearch
+)
+type Options struct {
+	// CredentialPath 是凭证文件路径（**只放路径**，绝不放明文）。
+	CredentialPath string
+	// Sidecar 是 sidecar 客户端。
+	Sidecar Sidecar
+	// HTTPClient 是发列表请求用的客户端；nil 表示用默认客户端（20s 超时）。
+	HTTPClient *http.Client
+	// Mode 决定由谁发列表请求。
+	Mode Mode
+	// Endpoint 是上游列表接口地址；空表示用 InnerListURL。
+	//
+	// **只给离线测试用**（把请求指到 httptest 服务器）；生产留空。
+	Endpoint string
+	// Now 供测试注入时钟；nil 表示 time.Now。
+	Now func() time.Time
+}
+    Options 是适配器参数。
+
+type Sidecar interface {
+	// Sign 算签名：输入读 inputPath，签名载荷写 outputPath。
+	Sign(ctx context.Context, inputPath, outputPath string) (sidecar.Result, error)
+	// Search 算签名并发列表请求：响应载荷写 outputPath。
+	Search(ctx context.Context, inputPath, outputPath string) (sidecar.Result, error)
+}
+    Sidecar 是 sidecar 能力的最小契约（测试注入假实现，不起浏览器、不触网）。
+
+
+```
+
+**符号位置（`grep -n` 实测，非凭印象）**：
+
+| 符号 | 位置 |
+|---|---|
+| `InnerListURL` | `internal/qunarlist/envelope.go:33` |
+| `ListPageURL` | `internal/qunarlist/envelope.go:35` |
+| `UserAgent` | `internal/qunarlist/envelope.go:37` |
+| `Adapter` | `internal/qunarlist/adapter.go:63` |
+| `New` | `internal/qunarlist/adapter.go:70` |
+| `(*Adapter).ID` | `internal/qunarlist/adapter.go:88` |
+| `(*Adapter).Query` | `internal/qunarlist/adapter.go:124` |
+| `Mode` | `internal/qunarlist/adapter.go:20` |
+| `ModeSignThenPost` | `internal/qunarlist/adapter.go:26` |
+| `ModeSidecarSearch` | `internal/qunarlist/adapter.go:30` |
+| `Options` | `internal/qunarlist/adapter.go:42` |
+| `Sidecar` | `internal/qunarlist/adapter.go:34` |
+
 ### `internal/redact`
 
 来源 commit（该包非测试文件的最近改动）：`c0bcc93`
@@ -2737,6 +2867,166 @@ func (r *Redactor) URL(rawURL string) string
     fragment 切分会把它截断错。
 
 ```
+
+### `internal/sidecar`
+
+来源 commit（该包非测试文件的最近改动）：`1a74396`
+
+```
+package sidecar // import "flight-mcp/internal/sidecar"
+
+Package sidecar 是 Node/Playwright sidecar 的 stdio JSON-RPC 客户端。
+
+协议：一行一个 JSON 对象（NDJSON），请求与响应都是 JSON-RPC 2.0 的形状。
+
+    请求：{"jsonrpc":"2.0","id":1,"method":"sign","params":{"inputPath":"…","outputPath":"…"}}
+    成功：{"jsonrpc":"2.0","id":1,"result":{"ok":true,"fingerprint":"ab12cd34"}}
+    失败：{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"…"}}
+
+# 密钥面纪律（C-3 / C-4）
+
+JSON-RPC 通道上**只走控制数据**：方法名、ok、指纹、错误分类。 Bella / pre / Cookie / 请求体 / 响应体这些载荷一律走
+**0600 文件**（仓库外的临时目录）， 由本包的调用方（internal/qunarlist）负责创建与销毁。 sidecar 自己的 stdout /
+stderr 也不得出现明文 —— 客户端只把 stderr 记成 「末几行 + 长度」用于诊断，且**不**把它拼进对外错误文案。
+
+# 生命周期
+
+进程**懒启动**：New 只登记参数，第一次 Call 才 spawn；Close 负责收掉进程。
+
+CONSTANTS
+
+const (
+	// DefaultTimeout 是单次调用的默认超时（缺口报告 §4 第 2 期：sidecar 超时 20s）。
+	DefaultTimeout = 20 * time.Second
+
+	// DefaultScriptRelPath 是 sidecar 入口脚本相对仓库根的路径。
+	DefaultScriptRelPath = "scripts/qunar-bella-sidecar/main.js"
+)
+const (
+	// FileMode 是载荷文件的权限。
+	FileMode = 0o600
+	// DirMode 是载荷目录的权限。
+	DirMode = 0o700
+)
+    载荷载体的权限：0600（明文载荷只允许落在内存与 0600 文件之间 —— C-3 / C-4）。
+
+
+VARIABLES
+
+var (
+	// ErrNotReady 表示 sidecar 进程没起来、或者已经退出（管道关闭）。
+	ErrNotReady = errors.New("sidecar 未就绪")
+	// ErrTimeout 表示本次调用超过预算。
+	ErrTimeout = errors.New("sidecar 调用超时")
+	// ErrRemote 表示 sidecar 返回了 JSON-RPC 错误对象。
+	ErrRemote = errors.New("sidecar 返回错误")
+	// ErrClosed 表示客户端已被关闭。
+	ErrClosed = errors.New("sidecar 客户端已关闭")
+)
+    失败原因（调用方用 errors.Is 判定）。
+
+
+FUNCTIONS
+
+func DefaultScriptPath() string
+    DefaultScriptPath 返回 sidecar 入口脚本的默认路径（相对仓库根定位）。
+
+    取法与 internal/cdp 的 moduleRoot 同口径：源码路径取不到时（-trimpath 之类的构建） 回落到「从工作目录向上找
+    go.mod」。取不到时返回空串（调用方据此报「未就绪」）。
+
+func ReadFile(path string, value any) error
+    ReadFile 读一个 JSON 载荷文件。
+
+func WriteFile(path string, value any) error
+    WriteFile 把载荷写成 JSON 文件（0600）。
+
+    目录不存在时按 0700 建；写完再显式 chmod 一次（umask 只会把权限改窄， 但这里要保证「**不宽于** 0600」这条硬约束）。
+
+
+TYPES
+
+type Client struct {
+	// Has unexported fields.
+}
+    Client 是 sidecar 的 stdio JSON-RPC 客户端（零值不可用，用 New 创建）。
+
+func New(opts Options) *Client
+    New 造一个客户端：**不启动进程**（第一次 Call 时懒启动）。
+
+func (c *Client) Call(ctx context.Context, method string, params map[string]any, out *Result) error
+    Call 发一次 JSON-RPC 调用，结果写进 out（out 可为 nil）。
+
+func (c *Client) Close() error
+    Close 收掉 sidecar 进程。
+
+func (c *Client) Ping(ctx context.Context) (Result, error)
+    Ping 做一次离线握手（sidecar 不起浏览器、不触网）。
+
+func (c *Client) Search(ctx context.Context, inputPath, outputPath string) (Result, error)
+    Search 让 sidecar 算签名**并**发列表请求：响应写到 outputPath（0600）。
+
+func (c *Client) Sign(ctx context.Context, inputPath, outputPath string) (Result, error)
+    Sign 让 sidecar 算签名：输入从 inputPath 读，签名载荷写到 outputPath（0600）。
+
+    两个路径都由调用方在**仓库外**的临时目录里创建。
+
+func (c *Client) StderrTail() []string
+    StderrTail 返回 sidecar 最近的 stderr 行（诊断用，可能为空）。
+
+type Options struct {
+	// ScriptPath 是 sidecar 入口脚本路径；空表示用 DefaultScriptPath()。
+	ScriptPath string
+	// NodePath 是 node 可执行文件路径；空表示用 PATH 里的 node。
+	NodePath string
+	// WorkDir 是 sidecar 进程的工作目录；空表示用脚本所在目录。
+	WorkDir string
+	// Timeout 是单次调用超时；零表示 DefaultTimeout。
+	Timeout time.Duration
+}
+    Options 是客户端参数。
+
+type Result struct {
+	// OK 是 sidecar 的成功标志。
+	OK bool `json:"ok"`
+	// Fingerprint 是 sha256 前 8 位指纹（可进日志）。
+	Fingerprint string `json:"fingerprint,omitempty"`
+	// Name / Version / Protocol 只在 ping 的响应里出现。
+	Name     string `json:"name,omitempty"`
+	Version  string `json:"version,omitempty"`
+	Protocol string `json:"protocol,omitempty"`
+}
+    Result 是 sidecar 成功响应的 result 体。
+
+    这里只有控制数据：指纹可以进日志与响应，其余字段一律不是载荷。
+
+
+```
+
+**符号位置（`grep -n` 实测，非凭印象）**：
+
+| 符号 | 位置 |
+|---|---|
+| `DefaultTimeout` | `internal/sidecar/client.go:40` |
+| `DefaultScriptRelPath` | `internal/sidecar/client.go:43` |
+| `FileMode` | `internal/sidecar/file.go:13` |
+| `DirMode` | `internal/sidecar/file.go:15` |
+| `ErrNotReady` | `internal/sidecar/client.go:58` |
+| `ErrTimeout` | `internal/sidecar/client.go:60` |
+| `ErrRemote` | `internal/sidecar/client.go:62` |
+| `ErrClosed` | `internal/sidecar/client.go:64` |
+| `DefaultScriptPath` | `internal/sidecar/client.go:410` |
+| `ReadFile` | `internal/sidecar/file.go:44` |
+| `WriteFile` | `internal/sidecar/file.go:22` |
+| `Result` | `internal/sidecar/client.go:70` |
+| `Options` | `internal/sidecar/client.go:96` |
+| `Client` | `internal/sidecar/client.go:108` |
+| `New` | `internal/sidecar/client.go:128` |
+| `(*Client).Call` | `internal/sidecar/client.go:181` |
+| `(*Client).Close` | `internal/sidecar/client.go:165` |
+| `(*Client).Ping` | `internal/sidecar/client.go:136` |
+| `(*Client).Search` | `internal/sidecar/client.go:155` |
+| `(*Client).Sign` | `internal/sidecar/client.go:145` |
+| `(*Client).StderrTail` | `internal/sidecar/client.go:344` |
 
 ### `internal/suggest`
 
@@ -3319,6 +3609,7 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 
   每包上方的「来源 commit」= 该包**非测试文件**的最近改动（`git log -1 --format=%h -- <pkg> ':!*_test.go'`）。
 
+  > **2026-12-07 补齐刷新**（item 23 第 1 期，来源 commit `1a74396`）：§1 **新增 `internal/sidecar` 与 `internal/qunarlist` 两节**⇒ 现共 **17 个包**；两节按同一生成方式给出 `go doc -all` **原始输出**，并额外附 **`grep -n` 实测的符号位置表**（逐符号 `文件:行号`）。**基线指针不变**（§1 与 §6.2 仍指 `a71f06a`）。
   > 本次刷新（基线 `a71f06a`）共 **15 个包**；相对上一版（基线 `c500ec7`，14 个包）**新增 `internal/channelset`**（渠道装配层，第三批 `58e38ea` 引入）。其余 14 个包的「来源 commit」全部前移，其中变动最大的是 `internal/mcpserver`（`2068d53` → `8620d4e`，聚合层 + 出参层 + 失败包络全部落地）与 `internal/channel`（`3ff6146` → `910dc7d`，新增 `Querier` / `PlaceQuerier` 两个能力接口）。
 - §2 / §3 的表格内容**逐字取自** `internal/apperr` 与 `internal/price` 的包注释与 `bases` 表，**不是 PM 另写的口径**。
 - **发现不一致请报 PM**，由 PM 决定改代码还是改文档——**不要在本文里改口径**。
@@ -3344,7 +3635,7 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 |---|---|---|
 | PRD 版本号 | **v1.11** | `docs/spec/prd-flight-mcp.md:3` → `- 文档版本：**v1.11**` |
 | 规格版本号 | **v1.9** | `docs/spec/skill-flight-price-planner.md:3` → `- 文档版本：**v1.9**` |
-| **基线 commit sha** | **`a71f06a`** | = §1 符号清单刷新**开工时**的 `main` HEAD（`git rev-parse HEAD`）。**§1 的基线仍停在这一笔**：其后 `internal/**` 已多次改动（item 23 新增 `internal/qunarlist` / `internal/sidecar`），**§1 相对当前 `internal/**` 已不完整**（符号清单刷新是独立派工，本轮未刷新）——**但 L4 比对只取 §3.1 / §3.3 / §6 / §7.1 / §8 五节、不取 §1 ⇒ 不影响 L4 结论** |
+| **基线 commit sha** | **`a71f06a`** | = §1 符号清单刷新**开工时**的 `main` HEAD（`git rev-parse HEAD`）。**§1 的基线仍停在这一笔**：其后 `internal/**` 已多次改动（item 23 新增 `internal/qunarlist` / `internal/sidecar`），**§1 已于 2026-12-07 补齐这两个新包的全部导出符号**（本轮只补新包，既有小节逐字不动）——**但 L4 比对只取 §3.1 / §3.3 / §6 / §7.1 / §8 五节、不取 §1 ⇒ 不影响 L4 结论** |
 | 规格文件自身 commit | `94ac67b`（**已过期**） | `git log -1 -- docs/spec/skill-flight-price-planner.md`（v1.5 落库那笔；**当前以 `git log -1` 输出为准**，现承载 v1.9） |
 | PRD 文件自身 commit | `a1b7013`（**已过期**） | `git log -1 -- docs/spec/prd-flight-mcp.md`（v1.9 澄清五条落库那笔；**当前以 `git log -1` 输出为准**，现 v1.11） |
 | 实现物（被测对象）commit | `b5f3624`（**已过期**） | `git log -1 -- skills/flight-price-planner/SKILL.md`（**实现物会继续变，不进基准**） |
@@ -3352,6 +3643,7 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 > **变更记录**
 > - **2026-12-06（建立）**：首次锁定。基准＝规格 v1.5 的 §3.1 / §3.3 / §6 / §7.1 / §8；PRD v1.9 作条件性第二来源；仓库基线 `a71f06a`。
 > - **2026-12-07（基准指针前移）**：规格 v1.8 → **v1.9**（§6.4 补一行「凭证格式非法」逐字话术）、PRD 指针 v1.9 → **v1.11** ⇒ **L4 golden 基准换 v1.9**，已按 §6.3 规则 4 复跑（结论见 `docs/qunar-list-p2-fix-report.md`）。**§1 符号清单本轮未刷新**（独立派工）⇒ §1 相对当前 `internal/**` 已不完整；**L4 只取五节、不取 §1，故不影响本轮结论**。
+> - **2026-12-07（§1 符号清单补齐）**：§1 符号清单补齐 `internal/sidecar` / `internal/qunarlist`；§6.2 指针不变。（本轮**只补两个新包**，既有小节逐字不动；`a71f06a` 之后其余导出符号变动——`internal/credential` 的 `DefaultTTL`、`internal/mcpserver` 的 `Reason` 字段——**不在本轮范围**，另派工补。）
 
 ### 6.3 使用规则
 
