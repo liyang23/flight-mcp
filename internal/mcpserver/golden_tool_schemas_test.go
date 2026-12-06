@@ -26,6 +26,7 @@ package mcpserver_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"flag"
 	"os"
@@ -137,6 +138,33 @@ func TestGoldenToolSchemas(t *testing.T) {
 			"  go test ./internal/mcpserver/ -run TestGoldenToolSchemas -update\n"+
 			"（会同时刷新 %s 与 %s 两份快照；scripts/verify-fixtures.sh 会校验两份一致）\n"+
 			"当前快照：\n%s", toolSchemaGoldenPath, toolSchemaGoldenRootPath, goldenNormalized)
+	}
+}
+
+// TestGoldenToolSchemasTwoCopiesIdentical 锁住**两份** golden 快照逐字节一致
+// （item 22 第 1 期复核 P2-2）。
+//
+// 为什么要有这一条：出参 schema 的快照有两份（包内一份 + 仓库根一份），
+// 手工只改其中一份就会漂移；本用例把「两份必须一样」搬进 go test，
+// 任一份被单独改动 ⇒ 测试红。**两份都不删**。
+//
+// 第二道防线是 scripts/verify-fixtures.sh 第 4 项的 sha256 比对（保留不动）。
+func TestGoldenToolSchemasTwoCopiesIdentical(t *testing.T) {
+	pkg, err := os.ReadFile(toolSchemaGoldenPath)
+	if err != nil {
+		t.Fatalf("读取 %s 失败：%v", toolSchemaGoldenPath, err)
+	}
+	root, err := os.ReadFile(toolSchemaGoldenRootPath)
+	if err != nil {
+		t.Fatalf("读取 %s 失败：%v", toolSchemaGoldenRootPath, err)
+	}
+	pkgSHA := sha256.Sum256(pkg)
+	rootSHA := sha256.Sum256(root)
+	if pkgSHA != rootSHA {
+		t.Fatalf("两份 golden 快照不一致：%s=%x、%s=%x（刷新命令：\n"+
+			"  go test ./internal/mcpserver/ -run TestGoldenToolSchemas -update\n"+
+			"会同时刷新两份；scripts/verify-fixtures.sh 也会校验两份一致）",
+			toolSchemaGoldenPath, pkgSHA, toolSchemaGoldenRootPath, rootSHA)
 	}
 }
 

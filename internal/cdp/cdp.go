@@ -20,6 +20,8 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -180,17 +182,78 @@ func pickPort(start, limit int) (int, error) {
 }
 
 // makeProfileDir 在仓库外建临时 profile 目录（0700，用完即删）。
+//
+// 运行时兜底（item 22 第 1 期复核 P3-1）：profile 目录**不得落在仓库根之下**
+// —— 与 internal/cdp/cdp_test.go 的「临时 profile 不得落在仓库内」同口径。
+// 环境变量 FLIGHT_MCP_CHROME_PROFILE_DIR 可以指向任意路径，这里兜住：命中即报错，
+// 流程失败（错误分类仍是 browser_unavailable，**逐字文案不动**）。
 func makeProfileDir(parent string) (string, error) {
 	if parent == "" {
 		parent = os.TempDir()
 	}
-	if _, err := os.Stat(parent); os.IsNotExist(err) {
-		if err := os.MkdirAll(parent, 0o700); err != nil {
+	abs, err := filepath.Abs(parent)
+	if err != nil {
+		return "", err
+	}
+	if insideRepo(abs) {
+		return "", fmt.Errorf("profile 目录不得落在仓库内：%s", abs)
+	}
+	if _, err := os.Stat(abs); os.IsNotExist(err) {
+		if err := os.MkdirAll(abs, 0o700); err != nil {
 			return "", err
 		}
-		_ = os.Chmod(parent, 0o700)
+		_ = os.Chmod(abs, 0o700)
 	}
-	return os.MkdirTemp(parent, "flight-mcp-cdp-")
+	return os.MkdirTemp(abs, "flight-mcp-cdp-")
+}
+
+// moduleRoot 返回仓库根（模块根）目录；取不到时返回空串（此时不做仓库内拦截）。
+//
+// 取法与 cdp_test.go 的 repoRoot 同口径：internal/cdp 包目录的上两级 = 模块根；
+// 源码路径取不到时（-trimpath 之类的构建）回落到「从工作目录向上找 go.mod」。
+func moduleRoot() string {
+	if _, file, _, ok := runtime.Caller(0); ok {
+		root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+		if isModuleRoot(root) {
+			return root
+		}
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	for dir := wd; ; {
+		if isModuleRoot(dir) {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
+}
+
+// isModuleRoot 判断 dir 是不是本模块的根（go.mod 里 module 名为 flight-mcp）。
+func isModuleRoot(dir string) bool {
+	raw, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(raw), "module flight-mcp")
+}
+
+// insideRepo 判断 path 是否落在仓库根之下（仓库根本身也算在内）。
+func insideRepo(path string) bool {
+	root := moduleRoot()
+	if root == "" {
+		return false
+	}
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return false
+	}
+	return rel == "." || !strings.HasPrefix(rel, "..")
 }
 
 // launchChrome 真启动浏览器（生产路径）。
@@ -418,6 +481,18 @@ func (s *cdpSession) pageURL(ctx context.Context) string {
 //   - 抓到含 JSESSIONID 的 cookie ⇒ 成功。
 //   - 用户从登录页回到了业务页却仍没有 JSESSIONID ⇒ login_state_missing。
 //   - timeout 内**没有任何变化**（cookie 集合不变）⇒ login_abandoned。
+//
+// login_state_missing 的两条命中路径（任一即可，item 22 第 1 期复核 P2-1）：
+//
+// ① sawLoginPage：轮询**观测到过**登录页 URL（passport.qunar.com / 含 login 的路径），
+// 现在落在含 qunar.com 的业务页 —— 登录页确实走完了。
+// ② 当前页 URL 与**打开时的初始 URL**（首个观测到的业务页 URL）不同、且当前页含
+// qunar.com —— 默认打开的 https://flight.qunar.com/ **不含 "login"**，用户跳转快、
+// 1 秒轮询没抓到中间那帧 passport 页时路径① 恒不成立，会被误判成 login_abandoned；
+// 路径② 兜住这种情况。
+//
+// 登录页 URL 本身不算业务页（isLoginURL 优先判定），所以「一直停在登录页」不会被
+// 路径② 误伤成 login_state_missing。
 func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credential.CookiePair, error) {
 	timeout := opts.Timeout
 	if timeout <= 0 {
@@ -430,6 +505,7 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 	last := ""
 	lastChange := time.Now()
 	sawLoginPage := false
+	initialURL := ""
 	for {
 		cookies, err := sess.cookies(ctx)
 		if err == nil {
@@ -445,9 +521,14 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 			switch {
 			case isLoginURL(pageURL):
 				sawLoginPage = true
-			case sawLoginPage && strings.Contains(pageURL, "qunar.com"):
+			case strings.Contains(pageURL, "qunar.com"):
 				// 登录页走完了却没拿到会话标识。
-				return nil, cdpErr(apperr.ErrLoginStateMissing, "登录页已离开但没拿到 JSESSIONID")
+				if sawLoginPage || (initialURL != "" && !sameURL(pageURL, initialURL)) {
+					return nil, cdpErr(apperr.ErrLoginStateMissing, "登录页已离开但没拿到 JSESSIONID")
+				}
+				if initialURL == "" {
+					initialURL = pageURL
+				}
 			}
 		}
 		if time.Since(lastChange) >= timeout {
@@ -465,4 +546,9 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 func isLoginURL(u string) bool {
 	lower := strings.ToLower(u)
 	return strings.Contains(lower, "passport.qunar.com") || strings.Contains(lower, "login")
+}
+
+// sameURL 比较两个页面 URL 是否指向同一个资源（忽略末尾斜杠）。
+func sameURL(a, b string) bool {
+	return strings.TrimSuffix(a, "/") == strings.TrimSuffix(b, "/")
 }

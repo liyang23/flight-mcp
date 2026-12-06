@@ -22,6 +22,7 @@ import (
 
 	"flight-mcp/internal/apperr"
 	"flight-mcp/internal/channelid"
+	"flight-mcp/internal/config"
 	"flight-mcp/internal/credential"
 )
 
@@ -313,6 +314,61 @@ func TestRunLoginAbandoned(t *testing.T) {
 	}
 	if got := apperr.KindCode(err); got != "login_abandoned" {
 		t.Fatalf("errorType = %q，期望 login_abandoned", got)
+	}
+}
+
+// TestRunLoginStateMissingWithoutLoginPageFrame 覆盖 P2-1：初始 URL **不含** "login"
+// （默认打开的 https://flight.qunar.com/）、轮询只返回业务页时，不得因为没抓到中间
+// 那帧 passport 页就把 login_state_missing 误判成 login_abandoned。
+func TestRunLoginStateMissingWithoutLoginPageFrame(t *testing.T) {
+	parent := t.TempDir()
+	r, _, _ := newTestRunner(t, []map[string]any{fakeCookie("qfuid", "FAKE-QFUID-0002")},
+		[]string{"https://flight.qunar.com/", "https://flight.qunar.com/flightlist"}, parent)
+	_, err := r.Run(context.Background(), channelid.QunarList)
+	if !errors.Is(err, apperr.ErrLoginStateMissing) {
+		t.Fatalf("应当是 login_state_missing，实际 = %v", err)
+	}
+	if got := apperr.KindCode(err); got != "login_state_missing" {
+		t.Fatalf("errorType = %q，期望 login_state_missing", got)
+	}
+}
+
+// TestRunLoginAbandonedWhenPageNeverLeft 锁住新判据的另一半：页面自始至终没离开过
+// 初始 URL（用户压根没去登录）⇒ 仍然是 login_abandoned，不是 login_state_missing。
+func TestRunLoginAbandonedWhenPageNeverLeft(t *testing.T) {
+	parent := t.TempDir()
+	r, _, _ := newTestRunner(t, []map[string]any{fakeCookie("qfuid", "FAKE-QFUID-0002")},
+		[]string{"https://flight.qunar.com/"}, parent)
+	_, err := r.Run(context.Background(), channelid.QunarList)
+	if !errors.Is(err, apperr.ErrLoginAbandoned) {
+		t.Fatalf("应当是 login_abandoned，实际 = %v", err)
+	}
+	if got := apperr.KindCode(err); got != "login_abandoned" {
+		t.Fatalf("errorType = %q，期望 login_abandoned", got)
+	}
+}
+
+// TestMakeProfileDirRejectsRepoInternalPath 覆盖 P3-1 兜底：profile 目录落在仓库内
+// ⇒ 直接报错（临时 profile 不得留在仓库里，C-10）。
+func TestMakeProfileDirRejectsRepoInternalPath(t *testing.T) {
+	inside := filepath.Join(repoRoot(t), "chrome-profile")
+	if _, err := makeProfileDir(inside); err == nil {
+		t.Fatal("profile 目录指向仓库内路径时必须报错")
+	}
+}
+
+// TestProfileDirFromEnvInsideRepoIsRejected 覆盖「环境变量指向仓库内路径 ⇒ 被拒绝」：
+// FLIGHT_MCP_CHROME_PROFILE_DIR 可以指向任意路径，运行时必须有兜底。
+func TestProfileDirFromEnvInsideRepoIsRejected(t *testing.T) {
+	inside := filepath.Join(repoRoot(t), "chrome-profile")
+	t.Setenv(config.EnvChromeProfileDir, inside)
+	cfg := config.Load()
+	if cfg.ChromeProfileDir != inside {
+		t.Fatalf("环境变量没生效：%s", cfg.ChromeProfileDir)
+	}
+	r := NewRunner(cfg)
+	if _, err := makeProfileDir(r.opts.ProfileParent); err == nil {
+		t.Fatal("环境变量指向仓库内路径时必须被拒绝")
 	}
 }
 
