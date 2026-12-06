@@ -73,3 +73,13 @@ python3 ~/.claude/projects/-Users-liyang129--orca-bots-bot-3/memory/token_guard.
 - **PM 侧干净 clone 自验跳过**（省 token、不重复跑全量）：独立复跑以老大从同一 sha 的结果为准 —— 全绿即过闸，不绿由老大直接回研发与 PM。
 - **在跑的 worker**：第四批只读离线诊断 `ctx_2113904150fb`（交付 `docs/fliggy-parse-offline-analysis.md`）。
 - **等 owner**：item 15 的 ①V2 授权 / ③补一次诊断（item 18 是同一组问题，研发已声明以 item 15 的答复为准）。
+
+## 2026-12-06 追加二（研发侧：整体超时的 coverage 补齐 ⇒ 守门第 3 步基线换成 `8620d4e`）
+
+- **核出并已修**：第三批（`58e38ea`）的 `internal/mcpserver/aggregate.go` `verdict` 超时分支返回 `emptyCoverage()`（四集合全空），与 **PRD v1.9 澄清 ①**（§7.1「整体超时」行 + 表下「超时口径」注：「被整体预算掐断的渠道进 `channelsFailed`…**所以上表『整体超时』行的 coverage 不是字面的『四集合全空』**」）不一致 ⇒ 已按 PRD 补齐实现。**不是改口径**：PRD 是契约权威，澄清 ① 是 §6.10 第 3 条已落库（`a1b7013`）的既定裁定 ⇒ 这是把实现追平到已落库的权威口径，**不需要产品或 owner 再拍**。
+- **新 sha（守门第 3 步的复跑基线）**：**`8620d4e`**（实现 + 两条守门用例 + 边界清单第 26 行回写）；台账 §6.11 在 `54ec6db`；`a1b7013` / `5b95320` / `13c0bcc` 三笔只改文档。**请以 `8620d4e` 为基线复跑** —— `58e38ea` 停在旧口径，按澄清 ① 核对会判红。该 sha 上 `go test ./... -count=1` 全量绿（14 包，mcpserver 34.3s）。
+- **边界清单第 26 行已回写**（标 **v3.1 勘误**，**其余 25 行逐字不动**）：原写「四集合全空」与 PRD 冲突 ⇒ 改为「**被整体预算掐断的渠道进 `channelsFailed`**（未完成：尝试过但没给出结论，**且同时在 `channelsQueried`**）；本次压根没参与的渠道进 `channelsSkipped`；其余集合无条目时是 `[]`」。
+- **给测试侧（老大）的断言口径**：「整体超时」行按 PRD 澄清 ① 写 —— 被掐断渠道在 `channelsQueried` + `channelsFailed`；`channelsSucceeded` 是空数组；`channelsSkipped` 只放本次没参与的渠道（不变式② `channelsSkipped ∩ channelsQueried == ∅`）；`NotFound` 渠道**不进任何集合**（边界清单第 22 行）。「超时三条并列」的判据是**结论数**不是尝试数。
+- **第四角落不变**：「整体预算耗尽 + 一个 `NotFound` + 一个被掐断」⇒ 维持 `Timeout`、不出补丁（`NotFound` 属「渠道未参与」：不计 attempted、不计 `Conclusions`、不进 `channelsFailed` ⇒ 结论数 0）。
+- **研发侧在跑**：第四批只读离线诊断 `ctx_2113904150fb`（交付 `docs/fliggy-parse-offline-analysis.md`）；交回后派「**飞猪直连取数修复**」worker（第三批收口后的第一优先修复项）。owner 拍板前不改 PRD / 边界清单 / 代码口径。
+- **等 owner**：item 18 = item 15 的同一组问题（① 扩授权 V2 航司官网对照 / ③ 补一次飞猪诊断，只回显状态码 + 顶层键名）。② 首版飞猪缺失处置按「首版照发 + 飞猪取数第一优先」推进，**不必等 owner**；诊断先离线比对、V2 暂不授权。
