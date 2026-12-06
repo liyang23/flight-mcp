@@ -225,3 +225,26 @@ encryptToken(t) = md5(t)
 - 价格是接口返回的当前报价，**不保证可出票**
 - 未涉及下单 / 支付 / 占座
 - 接口为去哪儿内部接口，参数或路径可能随版本变更，生产使用需加异常兜底
+
+## 2026-12-06 第二次真实上游实测观察（item 15 再授权一次）
+
+owner 在 item 15 上再授权一次真实上游冒烟（去哪儿侧**一次**查价动作，日期钉死 `2026-12-21`，
+航线 北京→杭州；走 `scripts/mcp-batch.sh --authorize-live`，与飞猪同一批调用）。
+观察结果：
+
+| 观察点 | 本次结果 |
+| --- | --- |
+| 低价库链路 | **通** —— `channelsSucceeded` 含 `qunar_lowprice`，`channelsFailed` / `channelsSkipped` 均为空 |
+| 有价记录 | **1 条**（`PEK`→`HGH`、`2026-12-21`；**金额不回填** —— 真实上游报价不落盘进仓库，沿用上轮写法） |
+| **总价与税费是否拆分** | **未拆分** —— 对外出参 `totalPrice = price`、**`tax = 0`**、**`priceBreakdownKnown = false`**（与上轮一致） |
+| 航班级细节 | **无** —— 无 `flightNo`、无 `segments`、无起降时刻（`kind = route_min`，与「低价库只给该航线当日最低价」的既有结论一致） |
+| 航线标识 | `depAirport = PEK`、`arrAirport = HGH`；`depCity` / `depCode` / `arrCity` / `arrCode` **为空串**（低价库只给机场码，不给城市码） |
+| 对外口径 | `priceBasis = tax_included`、`comparable = false`（低价库是**航线级聚合参考价**，与明细级不同源，不进跨渠道 cheapest 结论） |
+| 本次实际查过的机场 | `dep = [PEK, PKX]`、`arr = [HGH]` —— **`PKX` 查过但无价**（结果里只有 `PEK` 一条），与「低价库不覆盖新机场」的既有结论一致 |
+
+- 与既有结论**无冲突**：「低价库只返回一个总价、**无税费拆分、无票面价对照**」这一条**再次得到实测确认**
+  ⇒ 对 `docs/fliggy-price-basis.md` 的 F1–F3（飞猪含税口径）**仍不构成证据**。
+- **未覆盖 / 未销账**：`PKX` / `PVG` / `TFU` 的低价库覆盖范围本次**未完整覆盖**
+  （只观察到 `PKX` 无价，未覆盖 `PVG` / `TFU`，也未做 `SHA` / `CTU` 对照）
+  ⇒ `docs/unverified-items.md` 的 **U3 仍未销账**；
+  批量上限 25 的服务端真实行为（**U4**）本次**未验证**（超出本次授权与「一次查价动作」范围）。

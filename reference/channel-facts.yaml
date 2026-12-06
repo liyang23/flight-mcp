@@ -368,17 +368,30 @@ channels:
         - {path: "data.flight[].airlineCode", type: string, desc: "航司码，取名走 aircodeNameMap"}
         - {path: "data.flight[].depAirport", type: string}
         - {path: "data.flight[].depTerm", type: string, desc: "出发航站楼，可能为 -- 或空串"}
-        - {path: "data.flight[].depTime", type: string, format: "YYYY-MM-DD HH:MM:SS"}
+        # 2026-12-06 实测（item 15 第二次真实上游冒烟，2026-12-21 北京→杭州 57 条航班）：
+        #   现值 format: YYYY-MM-DD HH:MM:SS  →  实测值 YYYY-MM-DD HH:MM
+        #   依据：depTime 原样透传到对外出参（适配器不做格式化），57/57 条匹配 ^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$、
+        #   0/57 条匹配带秒形态 ⇒ 上游给的是**不带秒**的写法。
+        #   适配器两种 layout 都试（parseFlightTime）⇒ 解析行为不变，只更正本表的形态记载。
+        - {path: "data.flight[].depTime", type: string, format: "YYYY-MM-DD HH:MM"}
         - {path: "data.flight[].arrAirport", type: string}
         - {path: "data.flight[].arrTerm", type: string}
-        - {path: "data.flight[].arrTime", type: string, format: "YYYY-MM-DD HH:MM:SS"}
+        # 同上（arrTime）：现值 format: YYYY-MM-DD HH:MM:SS  →  实测值 YYYY-MM-DD HH:MM
+        #   依据：57/57 条匹配不带秒形态、0/57 条匹配带秒形态。
+        - {path: "data.flight[].arrTime", type: string, format: "YYYY-MM-DD HH:MM"}
         - {path: "data.flight[].stop", type: number, desc: "0 = 直飞；上游给的是数字（归档真实国内载荷 49/49 条为 JSON number，0 条字符串），历史形态可能是字符串"}
         - {path: "data.flight[].flightType", type: string, desc: "机型"}
         - {path: "data.flight[].buildPrice", type: number, desc: "航司舱位基准价，在**航班顶层**（归档真实国内载荷 49/49 条在顶层，cabin.buildPrice 0/49 不存在）；历史形态可能是字符串，适配器数字/字符串都收"}
         - {path: "data.flight[].cabin.specialType", type: string, desc: "舱位，如 经济舱"}
         - {path: "data.flight[].cabin.cabin", type: string}
         - {path: "data.flight[].cabin.cabinClass", type: int}
-        - {path: "data.flight[].cabin.discount", type: string, desc: "形如 8.5"}
+        # 2026-12-06 实测（item 15 第二次真实上游冒烟，2026-12-21 北京→杭州 57 条航班）：
+        #   现值 desc: 形如 8.5  →  实测值 全部为整数、取值 15~68、无一条落在 (0,10]
+        #   依据：57/57 条 discount 有值且全部可转成整数（19 个不同取值）。
+        #   形态上与 PRD「12 = 12% 折」的百分数读法相容、与「形如 8.5」的系数读法不相容；
+        #   但**语义仍未确证**（未做 V3 成交折扣对照）⇒ 实现维持「只保留原文」。
+        #   type 未动：对外 DTO 不区分上游给的是 JSON 字符串还是数字，本次未观察到 ⇒ 不改。
+        - {path: "data.flight[].cabin.discount", type: string, desc: "实测为整数（取值 15~68，无一条落在 (0,10]）；语义未确证（未做 V3 成交折扣对照）"}
         - {path: "data.flight[].cabin.hasMemberPrice", type: bool}
         - {path: "data.flight[].cabin.agentId", type: int}
         - {path: "data.flight[].cabin.otaItemId", type: string}

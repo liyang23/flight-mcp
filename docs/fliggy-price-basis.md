@@ -19,6 +19,17 @@
   数据本身无法判定该价是否含税；PRD §3.3 脚注 ① 同样记「飞猪国内含税口径至今没有实测结论」；
   `reference/channel-facts.yaml` 的 `fliggy_domestic.tax_included_verified` 也是 `false`。
   三处口径一致：**未确证**。
+- **判定依据（2026-12-06 第二次真实上游实测补记）**：**V1 已做**（同航班 `price` 与 `buildPrice` 对照）
+  —— 2026-12-21 北京→杭州 **57 条**航班**全部** `price > buildPrice`（0 条相等、0 条 `price < buildPrice`），
+  单条差值区间 **190~1980 元**，落在国内航线燃油附加费量级（800 / 1500 元）内 ⇒ **V1 倾向「含税」**。
+  但 **V2（航司官网 / 下单页明细的「票面价 + 税费」两段对照）本轮未授权**
+  （owner item 15 只再授权一次上游冒烟，未授权 V2），
+  而本文件的判据是「**V1 与 V2 两条都成立才下判断**」⇒ **本轮不下终局判断**：
+  结论行取值逐字不改（仍为「未知（未实测确证）」）、对外 `priceBasis` 维持 `tax_unknown`、
+  `comparable` 维持 `false`、固定文案不变、`internal/price/basis.go` 常量表**一行不改**
+  （契约测试 `go test ./internal/price/...` 仍绿）。
+  上游响应里**仍然没有独立的税费字段**（`tax_included_verified` 仍是 `false`）这一条不变；
+  变的只是：现在多了 `buildPrice` 这个可比字段，**V1 这一步可做了**。
 - **推论**（由唯一公式自动得出，适配器不参与判定）：
   `comparable = (kind == flight_detail && priceBasis == tax_included)`
   ⇒ 飞猪国内当前 `kind = flight_detail`、`priceBasis = tax_unknown` ⇒ **`comparable = false`**，
@@ -72,12 +83,14 @@
 
 | 编号 | 未确证项 | 现状 | 验证方法（真实上游冒烟，见下节） |
 | --- | --- | --- | --- |
-| F1 | `cabin.price` 是否含税 | 未确证 | V1 + V2 |
-| F2 | `cabin.ticketPrice` 是否含税 | 未确证 | V1 + V2 |
-| F3 | `cabin.buildPrice` 是否含税 | 未确证（**但它已不参与对外价**，PM 裁定 2026-12-06 ⇒ 这条未确证不影响对外总价） | V1（按 PRD §3.3，它是**不含附加费**的舱位基准价） |
-| F4 | `cabin.discount` 的读法（PRD §3.3 说「折扣百分比（12 = 12% 折）」，yaml 说「形如 8.5」） | 未确证 | V3：抓同一条航班的 `discount` 与实际成交折扣对照；判不出来就只保留原文（当前实现如此） |
+| F1 | `cabin.price` 是否含税 | 未确证（**V1 已做、倾向含税**；**V2 未授权** ⇒ 维持未确证） | V1 + V2 |
+| F2 | `cabin.ticketPrice` 是否含税 | 未确证（**本轮未取到独立的 `ticketPrice` 样本** —— 对外出参只给「对外总价」，不区分命中的是 `price` 还是 `ticketPrice`；V2 亦未授权） | V1 + V2 |
+| F3 | `cabin.buildPrice` 是否含税 | 未确证（**但它已不参与对外价**，PM 裁定 2026-12-06 ⇒ 这条未确证不影响对外总价）；**V1 已做**：同航班 `price` 与 `buildPrice` 差值恒 > 0，与「不含附加费的舱位基准价」一致，但它自身是否含税仍需 V2 | V1（按 PRD §3.3，它是**不含附加费**的舱位基准价） |
+| F4 | `cabin.discount` 的读法（PRD §3.3 说「折扣百分比（12 = 12% 折）」，yaml 说「形如 8.5」） | 未确证（**形态已观察到**：57/57 条取到样本、**全部为整数**、取值 **15~68**、**无一条落在 (0,10]**；**语义仍未确证** —— 未做 V3 成交折扣对照 ⇒ 维持「只保留原文」） | V3：抓同一条航班的 `discount` 与实际成交折扣对照；判不出来就只保留原文（当前实现如此） |
 
-**当前没有任何一次实测**能把上述三个价格字段与「票面价 / 税费」对应起来 ⇒ 全部记为未确证。
+**截至 2026-12-06，没有任何一次实测**能把上述三个价格字段与「票面价 / 税费」对应起来
+（V1 只比出了 `price` 与 `buildPrice` 的**差值**，**对不上「票面价 / 税费」这两个概念**；
+能把两者对上的是 V2，本轮未授权）⇒ 全部记为未确证。
 
 ## 验证方法（真实上游冒烟）
 
@@ -109,6 +122,48 @@
 
 ## 记录
 
+- 2026-12-06：**owner 授权的第二次真实上游实测已执行（item 15 再授权一次；飞猪、去哪儿各一次查价动作；
+  日期钉死 `2026-12-21`，航线 北京→杭州）**。解析修复提交 `6a0b601`（`stop` 字段类型容错 +
+  `buildPrice` 回到航班顶层）**已生效**。
+  本文件的「## 结论」段结论行、`internal/price/basis.go` 的常量表、
+  `reference/channel-facts.yaml` 的 `fliggy_domestic` 口径字段**一律不改**
+  ⇒ 对外 `priceBasis` 维持 `tax_unknown`、`comparable` 维持 `false`、固定文案不变
+  （契约测试 `go test -count=1 ./internal/price/...` 通过）。
+  - **飞猪国内：整包 parse 不再失败**。解析出 **57 条**有价航班
+    （本次 `limit=200` ⇒ 57 未被截断，即本次全部有价航班数）。
+    这同时**排除了 H5 / HTML 壳路径** —— 响应是能解出结构化字段的 JSON，不是 HTML 壳
+    （若仍是壳，响应非 JSON ⇒ 仍会 parse 失败）。
+    **字段存在性（57 条逐条计）**：`buildPrice` **57/57 有**（在**航班顶层** ⇒ 修复的顶层取值生效）、
+    `discount` **57/57 有**、`depTime` / `arrTime` **57/57 有**、`flightNo` / `cabin` **57/57 有**；
+    `stops` 全为 0（本次全部直飞）；`segments[0].durationMin` **57/57 有值**（时刻解析全部命中，无异常回退）。
+    - **时刻格式实测为 `YYYY-MM-DD HH:MM`**（`depTime` 57/57 匹配该形态、**0/57** 匹配 `HH:MM:SS`；
+      `arrTime` 同）—— 与 `reference/channel-facts.yaml` 原记的 `YYYY-MM-DD HH:MM:SS` **不符**，
+      该 yaml 已按实测更正；适配器两种 layout 都试 ⇒ **解析行为无需改动**。
+    - **`price` 与 `ticketPrice` 的各自存在性本次未单独观察**：对外 DTO 只给「对外总价」
+      （= 上游 `cabin.price`，缺失时回退 `cabin.ticketPrice`），二者不区分
+      ⇒ 本轮**未取到独立的 `ticketPrice` 样本**（F2 维持未确证）。
+    - **V1（已做）**：同一航司同一航班取 `price` 与 `buildPrice` 对照。取一条样本
+      （经济舱、直飞、`2026-12-21` 北京→杭州）：`price=390`、`buildPrice=200` ⇒ **差值 190 元**；
+      全量 **57/57 条 `price > buildPrice`**
+      （0 条相等、0 条 `price < buildPrice`），单条差值区间 **190~1980 元**（37 个不同取值）。
+      差值落在国内航线燃油附加费量级（800 / 1500 元）内 ⇒ **V1 倾向「含税」**。
+    - **V2 未做**：owner 本次只授权再跑一次真实上游冒烟，**未授权 V2**
+      （航司官网 / 下单页明细的「票面价 + 税费」两段对照）⇒ 按本文件
+      「V1 与 V2 两条都成立才下判断」的判据，**不能下「含税」或「不含税」的判断**
+      ⇒ 结论行取值不变、对外 `priceBasis` 不变。
+  - **去哪儿低价库**：一次查价动作**链路通**，取到 1 条有价记录
+    （`PEK`→`HGH`、`2026-12-21`；**金额不回填** —— 真实上游报价不落盘进仓库，沿用上轮写法）。
+    对外出参 `totalPrice = price`、**`tax = 0` 且 `priceBreakdownKnown = false`**
+    ⇒ **总价与税费仍未拆分**（与上轮一致）；低价库仍**无航班号、无时刻、无 `segments`**（`kind = route_min`）。
+  - **U9（飞猪 `errorMsg` 的文案枚举）**：本次**未遇到任何 `errorMsg`**（解析成功）⇒ 文案集合**仍未穷举**
+    （按约定「没遇到就写未穷举」，不编）。
+  - **覆盖**：`channelsSucceeded = [fliggy_domestic, qunar_lowprice]`、`channelsFailed = []`、
+    `channelsSkipped = []`；低价库本次实际查过的机场为 `dep = [PEK, PKX]`、`arr = [HGH]`
+    （`PKX` 查过但**无价**，与既有结论「低价库不覆盖新机场」一致）。
+  - **城市码（U5）**：本批只观察到**一对** —— 飞猪侧北京取 **BJS**（城市聚合码）、杭州取 **HGH**；
+    IATA 侧北京是 **PEK / PKX**、杭州是 **HGH**；飞猪侧**未出现**「查不到城市信息」。
+    ⇒ 飞猪用城市聚合码、与 IATA 机场码不同源这一点再次成立，
+    但**完整映射差异仍未覆盖**（本批不做多城市映射实验，超出授权）⇒ U5 未销账。
 - 2026-12-06：**owner 授权的首次真实上游实测已执行（item 15；飞猪、去哪儿各一次查价动作）**。
   本文件的「结论」段、`internal/price/basis.go` 的常量表、`reference/channel-facts.yaml`
   的 `fliggy_domestic` 事实**一律不改** ⇒ 对外 `priceBasis` 维持 `tax_unknown`、
