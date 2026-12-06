@@ -3342,15 +3342,16 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 
 | 项 | 值 | 来源（`grep -n` 实测，非凭印象） |
 |---|---|---|
-| PRD 版本号 | **v1.9** | `docs/spec/prd-flight-mcp.md:3` → `- 文档版本：**v1.9**` |
-| 规格版本号 | **v1.5** | `docs/spec/skill-flight-price-planner.md:3` → `- 文档版本：**v1.5**` |
-| **基线 commit sha** | **`a71f06a`** | = 本次刷新**开工时**的 `main` HEAD（`git rev-parse HEAD`）。其后只有 `519fd5a` / `9703de2` 两条**纯文档**提交，`internal/**` **无任何改动** ⇒ §1 与本节对当前 `main` 同样成立 |
-| 规格文件自身 commit | `94ac67b` | `git log -1 -- docs/spec/skill-flight-price-planner.md`（v1.5 落库） |
-| PRD 文件自身 commit | `a1b7013` | `git log -1 -- docs/spec/prd-flight-mcp.md`（v1.9 澄清五条落库） |
-| 实现物（被测对象）commit | `b5f3624` | `git log -1 -- skills/flight-price-planner/SKILL.md`（**实现物会继续变，不进基准**） |
+| PRD 版本号 | **v1.11** | `docs/spec/prd-flight-mcp.md:3` → `- 文档版本：**v1.11**` |
+| 规格版本号 | **v1.9** | `docs/spec/skill-flight-price-planner.md:3` → `- 文档版本：**v1.9**` |
+| **基线 commit sha** | **`a71f06a`** | = §1 符号清单刷新**开工时**的 `main` HEAD（`git rev-parse HEAD`）。**§1 的基线仍停在这一笔**：其后 `internal/**` 已多次改动（item 23 新增 `internal/qunarlist` / `internal/sidecar`），**§1 相对当前 `internal/**` 已不完整**（符号清单刷新是独立派工，本轮未刷新）——**但 L4 比对只取 §3.1 / §3.3 / §6 / §7.1 / §8 五节、不取 §1 ⇒ 不影响 L4 结论** |
+| 规格文件自身 commit | `94ac67b`（**已过期**） | `git log -1 -- docs/spec/skill-flight-price-planner.md`（v1.5 落库那笔；**当前以 `git log -1` 输出为准**，现承载 v1.9） |
+| PRD 文件自身 commit | `a1b7013`（**已过期**） | `git log -1 -- docs/spec/prd-flight-mcp.md`（v1.9 澄清五条落库那笔；**当前以 `git log -1` 输出为准**，现 v1.11） |
+| 实现物（被测对象）commit | `b5f3624`（**已过期**） | `git log -1 -- skills/flight-price-planner/SKILL.md`（**实现物会继续变，不进基准**） |
 
 > **变更记录**
 > - **2026-12-06（建立）**：首次锁定。基准＝规格 v1.5 的 §3.1 / §3.3 / §6 / §7.1 / §8；PRD v1.9 作条件性第二来源；仓库基线 `a71f06a`。
+> - **2026-12-07（基准指针前移）**：规格 v1.8 → **v1.9**（§6.4 补一行「凭证格式非法」逐字话术）、PRD 指针 v1.9 → **v1.11** ⇒ **L4 golden 基准换 v1.9**，已按 §6.3 规则 4 复跑（结论见 `docs/qunar-list-p2-fix-report.md`）。**§1 符号清单本轮未刷新**（独立派工）⇒ §1 相对当前 `internal/**` 已不完整；**L4 只取五节、不取 §1，故不影响本轮结论**。
 
 ### 6.3 使用规则
 
