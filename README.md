@@ -233,3 +233,106 @@ python3 -m venv .venv
 本项目仅做**价格与航班信息查询**，不涉及下单、支付、占座。
 所查询的第三方接口为去哪儿 / 飞猪的内部接口，参数或路径可能随其版本变更，
 生产使用需做好异常兜底。价格以航司与出票平台实际为准。
+
+---
+
+## 九、跑批与冒烟（Go 版 MCP 服务）
+
+> 本节命令驱动的是 **Go 版服务**（`cmd/flightmcp`，stdio + JSON-RPC）。
+> 第四节那段 Python 参考实现**只读参考、不参与运行**，两者不要混为一谈。
+
+### 9.1 两个脚本
+
+| 脚本 | 作用 | 是否联网 |
+|---|---|---|
+| `scripts/mcp-batch.sh` | 跑批：按固定航线 / 日期查多渠道价格，按 `totalPrice` 升序打印 | 默认 `--dry-run` **零出网**；`--offline` 零出网；只有 `--authorize-live` 才联网 |
+| `scripts/smoke-live.sh` | 触网冒烟：逐渠道验证能否真的打通上游 | **联网**，且默认拒绝执行（需授权） |
+
+### 9.2 跑批命令
+
+```bash
+# ① 只看将要发出的 JSON-RPC 请求：不启动服务进程、零出网
+scripts/mcp-batch.sh --dry-run --dep 北京 --arr 杭州 --date 2026-12-21
+
+# ② 起服务跑一遍完整流程，但 FLIGHT_MCP_LIVE=0 ⇒ 不发起任何上游请求
+scripts/mcp-batch.sh --offline --route 北京:杭州:2026-12-21 --route 上海:首尔:2026-12-21
+
+# ③ 真实触网：双闸门，且只在 owner 于台账 item 15 授权后使用
+FLIGHT_MCP_LIVE_AUTHORIZED=1 scripts/mcp-batch.sh --authorize-live --dep 北京 --arr 杭州 --date 2026-12-21
+```
+
+参数表（`--help` 有完整版）：
+
+| 参数 | 说明 | 默认 |
+|---|---|---|
+| `--dry-run` | 只打印将要发出的 JSON-RPC 帧，不启动服务、不联网 | 默认模式 |
+| `--offline` | 启动服务跑完整流程，`FLIGHT_MCP_LIVE=0`，不发起上游请求 | — |
+| `--authorize-live` | 允许真实触网（`FLIGHT_MCP_LIVE=1`），需配合 `FLIGHT_MCP_LIVE_AUTHORIZED=1` | 关 |
+| `--dep` / `--arr` | 出发 / 到达城市名或三字码 | `北京` / `杭州` |
+| `--date` | 出发日期 `YYYY-MM-DD` | 今天 +30 天（要复现就显式钉死） |
+| `--route` | 跑批路由 `dep:arr:date`，可重复 | — |
+| `--channels` | 参与比价的渠道子集，逗号分隔 | 服务端默认集合 |
+| `--tool` | `search_flights_multi_source`（默认）/ `search_airports` / `check_channel_health` | — |
+| `--limit` / `--max-price` / `--cabin` / `--trip-type` / `--adult` | 比价入参 | `30` / — / — / `oneway` / `1` |
+| `--timeout` | 服务进程超时秒数 | `30` |
+| `--json` | 逐路由输出原始响应包络 JSON（供其它脚本消费） | 关 |
+| `--bin` / `--rebuild` | 指定可执行文件 / 强制重编译 | 自动 `go build` 到 `~/.cache/flight-mcp/` |
+
+### 9.3 输出长什么样
+
+`--dry-run` 的真实输出（逐行 JSON-RPC 帧，可直接粘给任意 MCP 宿主）：
+
+```
+=== 将要写入 cmd/flightmcp（stdio）的 JSON-RPC 帧（逐行）===
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"mcp-batch","version":"1.0.0"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"search_flights_multi_source","arguments":{"dep":"上海","arr":"首尔","date":"2026-12-21","tripType":"oneway","passengers":{"adult":1},"limit":30}}}
+
+=== 每个路由的 tools/call 入参（search_flights_multi_source）===
+[1] 上海 -> 首尔  2026-12-21
+{
+  "dep": "上海",
+  "arr": "首尔",
+  "date": "2026-12-21",
+  "tripType": "oneway",
+  "passengers": {
+    "adult": 1
+  },
+  "limit": 30
+}
+
+=== --dry-run 结束：未启动服务进程，未发出任何网络请求 ===
+```
+
+`--offline` / `--authorize-live` 的结果是**每个路由一段**：报价按 `totalPrice` 升序列出
+（序号、渠道、总价、是否 `comparable`、航班号、航线、报价种类），后面跟两行
+覆盖情况（`channelsQueried / channelsSucceeded / channelsFailed / channelsSkipped`）
+与「最便宜」。注意「最便宜」**只收 `comparable=true` 的报价** ——
+不可比的报价仍列在表里，但按 PRD §7.6 不进 cheapest 结论。
+
+### 9.4 联网与授权前提
+
+| 模式 | 是否发起上游请求 | 前提 |
+|---|---|---|
+| `--dry-run` | **否**（连服务进程都不启动） | 无 |
+| `--offline` | **否**（`FLIGHT_MCP_LIVE=0` ⇒ 渠道注册表为空） | 无 |
+| `--authorize-live` | **是** | `--authorize-live` **且** `FLIGHT_MCP_LIVE_AUTHORIZED=1`，且 owner 已在台账 item 15 授权 |
+
+冒烟脚本 `scripts/smoke-live.sh` 默认**拒绝执行**（退出码 3），三个前提同时满足才跑：
+
+1. owner 在台账 item 15 明确授权真实触网；
+2. 命令行带 `--authorize`；
+3. 环境变量 `FLIGHT_MCP_LIVE_AUTHORIZED=1`。
+
+```bash
+FLIGHT_MCP_LIVE_AUTHORIZED=1 scripts/smoke-live.sh --authorize --date 2026-12-21
+```
+
+冒烟脚本只检查凭证目录 / 文件的**路径与权限**，不读、不打印凭证明文；
+真实响应正文**只打到 stdout**，不落盘、不入库、不进夹具。
+
+### 9.5 复现方式
+
+同一份航线 / 日期 + 同一份源码 ⇒ 同一份请求。编译产物默认放在仓库外的
+`~/.cache/flight-mcp/flightmcp`（`--rebuild` 强制重编译，`--bin` 可指向任意
+已编译的 `cmd/flightmcp`）。
