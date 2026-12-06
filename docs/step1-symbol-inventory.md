@@ -4,13 +4,15 @@
 > **研发已核对通过并认领**（2026-12-05）：用 `go doc -all` 逐包机器比对，**符号名无错项**（代码有清单缺的 0 条、清单多列的 0 条），抽查 `suggest.IndexEntry` / `suggest.Leg` / `suggest.Suggestion` 与代码逐字段一致，§2 对照表与 `apperr.KindCode` 逐条一致，§3 与 `price.bases` 一致。核对时补出 **7 个首版漏列的符号**（见 §1.1），已补入本文档。
 > 研发提交相关实现后，PM 会按新 commit 更新这份文档。
 > **它是什么**：**实现现状**的清单，不是口径。**口径一律以 `docs/spec/prd-flight-mcp.md`（PRD）为准**；本文只回答「现在代码里有什么、签名是什么、内部 kind 对外表现成什么」。
-> **快照基线**：commit `c500ec7`（**第一批验收点**；代码自此未变，其后的提交只动文档）；§1 由 `go doc -all` 机械生成。刷新时间：2026-12-06。
+> **快照基线**：commit `a71f06a`（= 本次刷新**开工时**的 `main` HEAD）。§1 由 `go doc -all` 机械生成。刷新时间：2026-12-06（**第三批 `58e38ea` 落地后的首次刷新**，共 15 个包，比上一版多 `internal/channelset`）。
+> ⚠️ **基线的含义**：`a71f06a` 之后 `internal/**` **无任何改动**（其后只有 `519fd5a` / `9703de2` 两条纯文档提交），所以 §1 对当前 `main` 同样成立；**`internal/**` 一旦再动，本文即刻过期**。上一版基线是 `c500ec7`（第一批验收点），已作废。
 
 ## 0. 用法
 
 - **测试侧 L1（渠道契约）/ L2（集成）**以 §1 的签名与 §2/§3 的对照表作引用基准——写用例时**照抄签名**，不要凭印象写参数名。
+- **测试侧 L4（golden 比对）**的基准**不是** `skills/flight-price-planner/SKILL.md`（那是**实现物**），而是规格 `docs/spec/skill-flight-price-planner.md` 的 **§3.1 / §3.3 / §6 / §7.1 / §8** 五节——基准指针、PRD 参与条件与版本号见 **§6**。
 - §1 由 `go doc -all ./internal/<包>` 机械生成（**原始输出**，任何人一条命令即可复现，见 §5），**结构体字段一并列出**；每包标注「该包非测试文件的最近改动 commit」。
-- **快照基线 = `c500ec7`（第一批验收点）**。研发提交后本文会跟着变；**引用前先确认基线 commit**——与手头代码对不上时，以 `go doc` 现场输出为准（并报 PM）。
+- **快照基线 = `a71f06a`**（= 本次刷新开工时的 `main` HEAD；**第三批 `58e38ea` 已落地**，本次为该批次之后的首次刷新）。研发提交后本文会跟着变；**引用前先确认基线 commit**——与手头代码对不上时，以 `go doc` 现场输出为准（并报 PM）。
 
 ---
 
@@ -278,7 +280,7 @@ func (e *Error) WithRetryAfter(d time.Duration) *Error
 
 ### `internal/channel`
 
-来源 commit（该包非测试文件的最近改动）：`3ff6146`
+来源 commit（该包非测试文件的最近改动）：`910dc7d`
 
 ```
 package channel // import "flight-mcp/internal/channel"
@@ -391,6 +393,33 @@ func Capabilities() []Capability
 func CapabilityOf(id channelid.ID) (Capability, bool)
     CapabilityOf 按渠道标识取能力描述。
 
+type PlaceQuerier interface {
+	// Places 解析城市名或三字码，返回该地点的码条目列表。
+	// 查不到时返回空列表且没有错误（那是「查不到」不是「失败」）。
+	Places(ctx context.Context, keyword string) ([]geo.Airport, error)
+}
+    PlaceQuerier 是渠道的**地点（城市 / 机场码）解析**能力。
+
+    它服务 search_airports（PRD §4.3）：那里要给 IATA 码与各平台自有码， 不是比价渠道，因此不进 coverage 四集合。
+
+type Querier interface {
+	// Query 查一次报价。入参出参契约见 internal/price 的 QueryRequest / QueryResult。
+	//
+	// 返回值语义：
+	//   - Quotes 非空：该渠道查到了有价的报价；
+	//   - Quotes 为空且 err 为 nil：渠道正常但这次没价（不是错误）；
+	//   - err 非 nil：渠道级失败，分类一律走 internal/apperr。
+	Query(ctx context.Context, req price.QueryRequest) (price.QueryResult, error)
+}
+    Querier 是渠道的**报价查询**能力（聚合层通过注册表拿它，不认识任何具体渠道）。
+
+    它**单独于 Adapter 定义**：Adapter 只承诺渠道身份（最小契约，已入库的注册表 用例只实现了 ID()），Querier
+    由具备直连实现的渠道适配器**结构化**满足—— 聚合层因此只认「能不能查价」这件事，不需要知道那个渠道是飞猪还是去哪儿、 也不需要 import
+    任何具体渠道子包。
+
+    实现方是 internal/channel/fliggy 与 internal/channel/qunar；装配（谁被登记） 由装配层负责，见
+    internal/channelset。
+
 type Registry struct {
 	// Has unexported fields.
 }
@@ -406,10 +435,19 @@ func (r *Registry) Lookup(id channelid.ID) (Adapter, bool)
 
     fliggy_intl_detail 恒查不到直连适配器：常量在，但直连实现属二期 sidecar 范围。
 
+func (r *Registry) PlaceQuerierOf(id channelid.ID) (PlaceQuerier, bool)
+    PlaceQuerierOf 按渠道标识取地点解析能力；该渠道没有直连实现时返回 false。
+
+func (r *Registry) QuerierOf(id channelid.ID) (Querier, bool)
+    QuerierOf 按渠道标识取报价查询能力；该渠道没有直连实现时返回 false。
+
 func (r *Registry) Register(a Adapter) error
     Register 登记一个适配器。
 
     渠道标识未知、适配器为空、同一渠道重复登记都返回 apperr.ErrInvalidInput。
+
+    适配器**若**实现了 Querier / PlaceQuerier，登记时一并登记对应能力 （结构化满足：不需要在 Adapter
+    接口上声明这两个方法，已入库的注册表用例 只实现 ID() 也照样能登记）。
 
 func (r *Registry) Registered() []channelid.ID
     Registered 返回已登记直连适配器的渠道标识，顺序稳定（按 All() 的顺序）。
@@ -418,7 +456,7 @@ func (r *Registry) Registered() []channelid.ID
 
 ### `internal/channel/fliggy`
 
-来源 commit（该包非测试文件的最近改动）：`3ff6146`
+来源 commit（该包非测试文件的最近改动）：`910dc7d`
 
 ```
 package fliggy // import "flight-mcp/internal/channel/fliggy"
@@ -440,8 +478,9 @@ Package fliggy 是飞猪渠道适配器（国内线）：免签名、免登录�
   - searchow 的 depCityName / arrCityName **必须传中文名**，传错会城市校验失败。
   - Referer **必须动态拼**（带 tripType/depCity/arrCity/depDate 的结果页 URL），
     用固定站点根会被拒（yaml 的 headers_note）。
-  - 价格是**三级回退**：price → ticketPrice → buildPrice，且可能是数字也可能是字符串。 buildPrice
-    是**航司舱位基准价（不含附加费）**（PRD §3.3），只作最后兜底， 且**不参与排序**（AC-2.3）；它作为独立字段返回。
+  - 价格按 **PRD 两级**回退：price → ticketPrice（两个字段都可能是数字，也可能是字符串）。
+    buildPrice 是**航司舱位基准价（不含附加费）**（PRD §3.3）：**不作对外总价** （PM 裁定
+    2026-12-06，否则用户看到的总价会低于真实到手价），只作独立字段返回， **不参与排序**（AC-2.3），也**不可用于跨渠道比价**。
   - 飞猪国内**没有单独的税费字段**：对外总价就是上游给的那个到手价， 票面/税的拆分拿不到 ⇒ tax = 0、priceBreakdownKnown
     = false。
   - **含税口径至今没有实测结论**（PRD §3.3 脚注 ①）：本包不宣称含税， priceBasis 由 internal/price
@@ -511,6 +550,22 @@ func (a *Adapter) CitySearch(ctx context.Context, keyword string) ([]geo.Airport
 
 func (a *Adapter) ID() channelid.ID
     ID 返回渠道标识（fliggy_domestic）。
+
+func (a *Adapter) Places(ctx context.Context, keyword string) ([]geo.Airport, error)
+    Places 解析城市名或三字码，返回飞猪侧的码条目（实现 internal/channel.PlaceQuerier）。
+
+    飞猪的城市码**不是 IATA**（西安 = SIA，IATA 是 XIY），调用方要用它去查价时 必须用这里给出的码（PRD §4.3 的硬要求）。
+
+func (a *Adapter) Query(ctx context.Context, req price.QueryRequest) (price.QueryResult, error)
+    Query 查一条航线的报价（实现 internal/channel.Querier）。
+
+    飞猪国内是**按日**接口（searchow 一次一天），所以多日期请求在这里**串行**地 逐日查（PRD
+    §7.3：同一渠道的请求必须串行；渠道内并发恒为 1）。
+
+    返回值语义：
+      - Quotes 非空：查到了有价的航班；
+      - Quotes 为空且 err 为 nil：渠道正常但这天没航班（不是错误）；
+      - err 非 nil：渠道级失败，分类一律走 internal/apperr。
 
 func (a *Adapter) ResolveCity(ctx context.Context, keyword string) (City, error)
     ResolveCity 把城市名或三字码解析成飞猪城市码 + 中文名。
@@ -598,7 +653,13 @@ type Flight struct {
 	DepTime string
 	// ArrTime 是原始到达时刻文本。
 	ArrTime string
-	// Stops 是经停次数（"0" = 直飞；取不到按 0 处理）。
+	// Stops 是经停次数（0 = 直飞；取不到按 0 处理）。
+	//
+	// 来源是上游的**真实字段** data.flight[].stop（上游给的是数字）。
+	//
+	// 解析不出时保持零值 —— ⚠️ Stops 是**普通 int、没有「未知」表示位**，
+	// 所以「解析不出」与「真的是 0（直飞）」对外**不可分辨**
+	// （对外形态是 int，与 PRD §3.2 的样例一致；本条是既有行为，本次修复未改）。
 	Stops int
 	// FlightType 是机型。
 	FlightType string
@@ -608,11 +669,17 @@ type Flight struct {
 	PriceCents int64
 	// HasPrice 表示 PriceCents 是否有意义。
 	//
-	// false = 这条航班没给出可用价格（三个价格字段都拿不到 / 不是数字）。
+	// false = 这条航班没给出可用价格（price / ticketPrice 两个字段都拿不到 / 不是数字）。
+	//
+	// 注意：**buildPrice 不参与判定**（PM 裁定 2026-12-06），只有它 ⇒ 仍然是 false。
 	HasPrice bool
-	// PriceSource 说明 PriceCents 取自哪个字段（price / ticketPrice / buildPrice）。
+	// PriceSource 说明 PriceCents 取自哪个字段（price / ticketPrice 两级）。
 	PriceSource string
-	// BuildPriceCents 是航司舱位基准价（分），**不参与排序**（AC-2.3）。
+	// BuildPriceCents 是航司舱位基准价（分）。
+	//
+	// **不参与排序**（AC-2.3），**不作对外总价**（PM 裁定 2026-12-06），
+	// 也**不可用于跨渠道比价**：它是航司舱位基准价、**不含附加费**（PRD §3.3），
+	// 与到手价不是一个口径。
 	BuildPriceCents int64
 	// HasBuildPrice 表示 BuildPriceCents 是否有意义。
 	HasBuildPrice bool
@@ -634,7 +701,8 @@ func (f Flight) Quote(date string, observedAt time.Time) (price.Quote, error)
     kind / priceBasis / note / 渠道标签都取自 internal/price，本包不另写一套； comparable 由
     price.QuoteComparable 按公式推导，本包不参与判定。
 
-    飞猪国内**没有单独的税费字段**：对外总价就是上游给的那个到手价， 票面/税的拆分拿不到，所以 fare = total、tax =
+    飞猪国内**没有单独的税费字段**：对外总价就是上游给的那个到手价 （只来自 cabin.price / cabin.ticketPrice
+    两级；**buildPrice 不作对外价**）， 票面/税的拆分拿不到，所以 fare = total、tax =
     0、priceBreakdownKnown = false。
 
     没有价格的航班返回 apperr.ErrNoData（那是「没查到价」，不是失败）。
@@ -659,7 +727,7 @@ func (r SearchResult) Quotes(observedAt time.Time) ([]price.Quote, error)
 
 ### `internal/channel/qunar`
 
-来源 commit（该包非测试文件的最近改动）：`763cdef`
+来源 commit（该包非测试文件的最近改动）：`58e38ea`
 
 ```
 package qunar // import "flight-mcp/internal/channel/qunar"
@@ -775,6 +843,21 @@ func (a *Adapter) GetAsyncPrice(ctx context.Context, flightCodes []string) (map[
 func (a *Adapter) ID() channelid.ID
     ID 返回渠道标识（qunar_lowprice）。
 
+func (a *Adapter) Places(ctx context.Context, keyword string) ([]geo.Airport, error)
+    Places 解析城市名或机场三字码，返回去哪儿侧的码条目（实现 internal/channel.PlaceQuerier）。
+
+    去哪儿给的是城市聚合码与机场三字码（PRD §4.3：placeType 取 city / airport / other）。
+
+func (a *Adapter) Query(ctx context.Context, req price.QueryRequest) (price.QueryResult, error)
+    Query 查一条航线的报价（实现 internal/channel.Querier）。
+
+    去哪儿低价库是**按航线组合**接口：一次请求可带多个日期（flightCode 里带日期）， 所以这里的日期列表是一次发出去的，不是逐日循环。
+
+    返回值语义：
+      - Quotes 非空：查到了有价的航线；
+      - Quotes 为空且 err 为 nil：渠道正常但这次没价（不是错误，不是失败）；
+      - err 非 nil：渠道级失败，分类一律走 internal/apperr。
+
 func (a *Adapter) QueryPrices(ctx context.Context, dep, arr string, dates []string, allAirports bool) (QueryResult, error)
     QueryPrices 查一批日期的最低价（组合入口：先解析机场码，再查价）。
 
@@ -849,6 +932,11 @@ func (p LowPrice) Quote(observedAt time.Time) (price.Quote, error)
     低价库给的是**含税的航线级聚合价**，但拿不到票面/税的拆分， 所以 fare = total、tax = 0、priceBreakdownKnown
     = false（PRD §3.2 的约定）。
 
+    **无价条目不是报价**（PM 裁定 2026-12-06，对齐飞猪侧 Flight.Quote）： HasPrice=false 时返回
+    apperr.ErrNoData，**绝不**盖出 totalPrice=0 的报价。 PRD §3.2 第 211 行：任何渠道都必须能给出
+    totalPrice；无价时该条目不出现、 不留 null 占位。ErrNoData 是**已有**的 kind，不新增分类、不新增对外
+    errorType。
+
 type QueryResult struct {
 	// Prices 是按日期升序的最低价列表；某日全部无价时该条的 HasPrice 为 false。
 	Prices []LowPrice
@@ -920,6 +1008,49 @@ func All() []ID
 
 func (id ID) String() string
     String 返回标识的字面量。
+
+```
+
+### `internal/channelset`
+
+来源 commit（该包非测试文件的最近改动）：`58e38ea`
+
+```
+package channelset // import "flight-mcp/internal/channelset"
+
+Package channelset 是**渠道装配层**：把具体的渠道适配器登记进 internal/channel 的注册表。
+
+# 为什么单独一个包（而不是把装配写进 internal/channel）
+
+internal/channel **不能** import 自己的子包（internal/channel/fliggy、
+internal/channel/qunar）：那两个子包的契约测试 import internal/channel （要逐条比对渠道常量与口径常量表），反向
+import 会形成**测试期循环依赖**， 编译不过。
+
+于是分工落成三层：
+
+    internal/channel          渠道身份 + 能力表 + 注册表（Querier / PlaceQuerier 契约）
+    internal/channelset（本包） 装配：构造具体适配器并登记进注册表
+    internal/mcpserver         聚合层与出参层：只通过注册表认识渠道，**不 import 任何具体渠道包**
+
+加一个渠道 = 1 个子包 + 本文件里 1 行登记。
+
+# 真实触网的总闸门
+
+config.Config.Live 的口径是「允许真实触网（默认只允许读夹具）」 （internal/config 的字段说明）。本包据此在
+**Live=false 时不登记任何直连适配器**： 注册表为空 ⇒ 聚合层把所有渠道当「本次不参与」跳过 ⇒ 进程默认**不发起任何上游请求**。
+
+真实触网需要显式开启：FLIGHT_MCP_LIVE=1。
+
+FUNCTIONS
+
+func New(cfg config.Config) *channel.Registry
+    New 按配置装配渠道注册表。
+
+    cfg.Live 为 false（默认）时返回**空注册表**：本进程不发起任何上游请求， 所有渠道在聚合层按「本次不参与」跳过。cfg.Live 为
+    true 时登记首批已实现的 直连渠道：qunar_lowprice（去哪儿低价库）与 fliggy_domestic（飞猪国内）。
+
+    未登记的渠道（qunar_list 需凭证、fliggy_intl_calendar 与 fliggy_intl_detail
+    首批没有直连实现）**不是错误**：聚合层会把它们如实放进 coverage 的 channelsSkipped，而不是 channelsFailed。
 
 ```
 
@@ -1508,7 +1639,7 @@ type Response struct {
 
 ### `internal/mcpserver`
 
-来源 commit（该包非测试文件的最近改动）：`2068d53`
+来源 commit（该包非测试文件的最近改动）：`8620d4e`
 
 ```
 package mcpserver // import "flight-mcp/internal/mcpserver"
@@ -1561,7 +1692,14 @@ const Instructions = "多渠道机票比价与行程建议服务。报价一律�
 FUNCTIONS
 
 func New(cfg config.Config) *mcp.Server
-    New 构造注册好全部工具的 MCP 服务。
+    New 构造注册好全部工具的 MCP 服务（**不带渠道**）。
+
+    注册表为空 ⇒ 聚合层把所有渠道当「本次不参与」跳过 ⇒ 本进程不发起任何上游请求。 真实触网请用 NewWithRegistry。
+
+func NewWithRegistry(cfg config.Config, reg *channel.Registry) *mcp.Server
+    NewWithRegistry 构造注册好全部工具的 MCP 服务，并接入给定的渠道注册表。
+
+    装配渠道用 internal/channelset（internal/channel 不能 import 自己的子包， 详见该包的说明）。
 
 
 TYPES
@@ -1583,7 +1721,8 @@ type AirportsData struct {
     AirportsData 是 search_airports 的数据体。
 
 type AirportsInput struct {
-	Keyword string `json:"keyword" jsonschema:"城市名或三字码"`
+	Keyword    string `json:"keyword,omitempty" jsonschema:"城市名或三字码"`
+	IncludeAll *bool  `json:"includeAll,omitempty" jsonschema:"是否返回该城市下全部机场，默认 true"`
 }
     AirportsInput 是 search_airports 的入参。
 
@@ -1653,46 +1792,113 @@ type CheapestDatesData struct {
 	CoveredCount       int                  `json:"coveredCount"`
 	TotalCount         int                  `json:"totalCount"`
 	Coverage           Coverage             `json:"coverage"`
+	// DataEmpty 表示窗口内一天价都没拿到（无数据不是错误，ok 仍为 true）。
+	DataEmpty bool `json:"dataEmpty"`
+
+	// Has unexported fields.
 }
     CheapestDatesData 是 search_cheapest_dates 的数据体。
 
+func (d CheapestDatesData) MarshalJSON() ([]byte, error)
+    MarshalJSON 自定义序列化：失败态只输出 coverage 一个键（PRD v1.9 §4.0）。
+
 type CheapestDatesInput struct {
-	Dep       string `json:"dep" jsonschema:"出发城市名或三字码"`
-	Arr       string `json:"arr" jsonschema:"到达城市名或三字码"`
-	StartDate string `json:"startDate" jsonschema:"窗口起始日，格式 YYYY-MM-DD"`
+	Dep          string   `json:"dep,omitempty" jsonschema:"出发城市名或三字码"`
+	Arr          string   `json:"arr,omitempty" jsonschema:"到达城市名或三字码"`
+	StartDate    string   `json:"startDate,omitempty" jsonschema:"窗口起始日，格式 YYYY-MM-DD"`
+	Days         *int     `json:"days,omitempty" jsonschema:"窗口天数，取值 1..31，默认 7"`
+	Channels     []string `json:"channels,omitempty" jsonschema:"参与比价的渠道子集"`
+	AllAirports  *bool    `json:"allAirports,omitempty" jsonschema:"是否展开同城多机场，默认 true"`
+	ReturnQuotes *bool    `json:"returnQuotes,omitempty" jsonschema:"是否带上当日最优报价明细，默认 false"`
 }
     CheapestDatesInput 是 search_cheapest_dates 的入参。
 
 type CompareInput struct {
-	Options []ItineraryOption `json:"options" jsonschema:"待比价的行程方案"`
+	Options       []ItineraryOptionInput `json:"options,omitempty" jsonschema:"待比价的行程方案"`
+	BaselineLabel string                 `json:"baselineLabel,omitempty" jsonschema:"基准方案的标签"`
+	Passengers    *PassengerInput        `json:"passengers,omitempty" jsonschema:"乘客构成"`
+	Channels      []string               `json:"channels,omitempty" jsonschema:"参与比价的渠道子集"`
+	Constraints   *ConstraintsInput      `json:"constraints,omitempty" jsonschema:"采纳规则阈值"`
 }
     CompareInput 是 compare_itinerary_options 的入参。
 
 type CompareOptionsData struct {
 	BaselineLabel string           `json:"baselineLabel"`
 	Options       []ComparedOption `json:"options"`
+	// Recommendation 是推荐结论；没有满足硬约束的方案时为 null。
+	Recommendation *Recommendation `json:"recommendation"`
+	// Notes 是本次比价的诚实性说明（PRD §7.5：所有响应固定带说明）。
+	Notes []string `json:"notes"`
+
+	// Has unexported fields.
 }
     CompareOptionsData 是 compare_itinerary_options 的数据体。
 
+func (d CompareOptionsData) MarshalJSON() ([]byte, error)
+    MarshalJSON 自定义序列化：失败态只输出 coverage 一个键（PRD v1.9 §4.0）。
+
 type ComparedOption struct {
-	Label            string         `json:"label"`
-	Legs             []ItineraryLeg `json:"legs"`
-	TotalPrice       *Money         `json:"totalPrice"`
-	TotalDurationMin *int           `json:"totalDurationMin"`
+	Label string         `json:"label"`
+	Legs  []ItineraryLeg `json:"legs"`
+	// TotalPrice 是各段最低价之和（元）；有段查不到价时为 null。
+	TotalPrice *Money `json:"totalPrice"`
+	// PriceMode 是取价模式；首批恒为 sum_of_leg_lowest（各段最低价之和，
+	// 是**参考价**，不是一张联程票的到手价）。
+	PriceMode string `json:"priceMode"`
+	// PriceStrict 是同一渠道覆盖全部段时的总价；没有单一渠道覆盖全部段时为 null。
+	PriceStrict *Money `json:"priceStrict"`
+	// TotalDurationMin 是门到门总时长（分钟）；拿不到真实时刻时为 null。
+	TotalDurationMin *int `json:"totalDurationMin"`
 	// DurationKnown 表示是否拿到了真实起降时刻：拿不到时 TotalDurationMin 为 null。
 	// 它是档位判定的唯一依据（PRD §5.5 / AC-8.14），不查城市属国。
-	DurationKnown    bool     `json:"durationKnown"`
-	TransferCount    int      `json:"transferCount"`
-	TransferCities   []string `json:"transferCities"`
-	Saving           *Money   `json:"saving"`
-	MeetsConstraints bool     `json:"meetsConstraints"`
-	Violations       []string `json:"violations"`
-	Quotes           []Quote  `json:"quotes"`
+	DurationKnown bool `json:"durationKnown"`
+	// TransferDurationMin 是中转时长（上一段落地 → 下一段起飞，分钟）；
+	// 算不出来时为 null（不许塌成 0）。
+	TransferDurationMin *int `json:"transferDurationMin"`
+	// StopCount 是中转次数（段数 − 1）。
+	StopCount int `json:"stopCount"`
+	// TransferCities 是中转城市。
+	TransferCities []string `json:"transferCities"`
+	// NightsPerCity 是每城停留夜数（由段间日期差推出）。
+	NightsPerCity map[string]int `json:"nightsPerCity"`
+	// TotalDays 是行程总天数。
+	TotalDays int `json:"totalDays"`
+	// Coverage 是本方案的渠道覆盖与缺价段。
+	Coverage OptionCoverage `json:"coverage"`
+	// Comparable 表示该方案的总价能否参与跨渠道比价结论（PRD §3.2 的公式）。
+	Comparable bool `json:"comparable"`
+	// Saving 是相对基准省了多少（元）；基准自身为 null。
+	Saving *Money `json:"saving"`
+	// Delta 是相对基准的变化量；基准自身没有 delta（不出现该字段）。
+	Delta *OptionDelta `json:"delta,omitempty"`
+	// MeetsConstraints 表示是否满足全部硬约束。
+	MeetsConstraints bool `json:"meetsConstraints"`
+	// Violations 是未满足的规则（如 "R-2: extraDurationMin=240 > 180"）。
+	Violations []string `json:"violations"`
+	// Quotes 是本方案各段命中的报价明细。
+	Quotes []Quote `json:"quotes"`
 	// NeedsUserConfirmation 对外字段名按 PRD §5.3 / AC-8.9：needsUserConfirm。
 	// Go 字段名保留 NeedsUserConfirmation，与 internal/suggest 的既有引用保持一致。
 	NeedsUserConfirmation bool `json:"needsUserConfirm"`
 }
     ComparedOption 是比价后的一个方案。
+
+type ConstraintsInput struct {
+	MinSavingYuan         *float64 `json:"minSavingYuan,omitempty" jsonschema:"R-1 至少省多少元，默认 100"`
+	MaxExtraDurationMin   *int     `json:"maxExtraDurationMin,omitempty" jsonschema:"R-2 总时长最多增加多少分钟，默认 180"`
+	MinTransferMin        *int     `json:"minTransferMin,omitempty" jsonschema:"R-3 中转至少多少分钟，默认 90"`
+	MaxTransferMin        *int     `json:"maxTransferMin,omitempty" jsonschema:"R-4 中转至多多少分钟，默认 300"`
+	MinStayHours          *int     `json:"minStayHours,omitempty" jsonschema:"R-5 每城至少停留多少小时，默认 12"`
+	MaxDateShiftDays      *int     `json:"maxDateShiftDays,omitempty" jsonschema:"R-9 日期平移最多几天，默认 3"`
+	AllowOrderChange      *bool    `json:"allowOrderChange,omitempty" jsonschema:"是否生成「调整城市顺序」候选，默认 true"`
+	AllowExtraStopCity    *bool    `json:"allowExtraStopCity,omitempty" jsonschema:"是否生成「加中转站」候选，默认 true"`
+	RequireSameCountrySet *bool    `json:"requireSameCountrySet,omitempty" jsonschema:"R-7 国家集合是否必须不变，默认 true"`
+	KeepFirstLastCity     *bool    `json:"keepFirstLastCity,omitempty" jsonschema:"R-8 首末城市是否固定，默认 true"`
+}
+    ConstraintsInput 是行程建议的约束阈值（PRD §5.2 的阈值表 / §4.6 的 constraints）。
+
+    字段名与 PRD §4.6 的示例逐字一致；未传的项用领域层默认值 （internal/suggest 的
+    DefaultConfig），传了就显式覆盖。
 
 type Coverage struct {
 	ChannelsQueried    []string         `json:"channelsQueried"`
@@ -1730,31 +1936,70 @@ type FlightDetailsData struct {
 	MinPrice *Money   `json:"minPrice"`
 	MaxPrice *Money   `json:"maxPrice"`
 	Coverage Coverage `json:"coverage"`
+
+	// Has unexported fields.
 }
     FlightDetailsData 是 search_flight_details 的数据体。
 
+func (d FlightDetailsData) MarshalJSON() ([]byte, error)
+    MarshalJSON 自定义序列化：失败态只输出 coverage 一个键（PRD v1.9 §4.0）。
+
 type FlightDetailsInput struct {
-	Dep  string `json:"dep" jsonschema:"出发城市名或三字码"`
-	Arr  string `json:"arr" jsonschema:"到达城市名或三字码"`
-	Date string `json:"date" jsonschema:"出发日期，格式 YYYY-MM-DD"`
+	Dep      string   `json:"dep,omitempty" jsonschema:"出发城市名或三字码"`
+	Arr      string   `json:"arr,omitempty" jsonschema:"到达城市名或三字码"`
+	Date     string   `json:"date,omitempty" jsonschema:"出发日期，格式 YYYY-MM-DD"`
+	Channel  string   `json:"channel,omitempty" jsonschema:"渠道，首批只支持 fliggy_domestic"`
+	MaxPrice *float64 `json:"maxPrice,omitempty" jsonschema:"价格上限（元），只影响返回条数"`
+	Limit    *int     `json:"limit,omitempty" jsonschema:"返回条数上限，默认 30"`
+	Cabin    string   `json:"cabin,omitempty" jsonschema:"期望舱位（如「经济舱」）"`
 }
     FlightDetailsInput 是 search_flight_details 的入参。
 
-type HealthInput struct{}
-    HealthInput 是 check_channel_health 的入参（首批无必填项）。
+type HealthInput struct {
+	Channels []string `json:"channels,omitempty" jsonschema:"要检查的渠道子集，默认全部"`
+	Probe    *bool    `json:"probe,omitempty" jsonschema:"是否发真实探测请求，默认 false"`
+}
+    HealthInput 是 check_channel_health 的入参。
 
 type ItineraryLeg struct {
 	Dep  string `json:"dep"`
 	Arr  string `json:"arr"`
 	Date string `json:"date"`
+	// TotalPrice 是该段的最低价（元）；该段查不到价时为 null（不许塌成 0）。
+	TotalPrice *Money `json:"totalPrice"`
+	// Priced 表示该段是否查到了价。
+	Priced bool `json:"priced"`
+	// Quote 是该段命中的报价明细；该段查不到价时为 null。
+	Quote *Quote `json:"quote"`
 }
     ItineraryLeg 是行程的一段。
+
+    硬约束（PRD §7.6 / AC-9.7）：逐段**不得**出现 durationMin —— 逐航段时长已由 报价的
+    segments[].durationMin 表达；方案级只用 totalDurationMin / transferDurationMin /
+    durationKnown。守门位见 mcpserver_l2_durationnull_test.go。
+
+type ItineraryLegInput struct {
+	Dep  string `json:"dep,omitempty" jsonschema:"出发城市名或三字码"`
+	Arr  string `json:"arr,omitempty" jsonschema:"到达城市名或三字码"`
+	Date string `json:"date,omitempty" jsonschema:"出发日期，格式 YYYY-MM-DD"`
+}
+    ItineraryLegInput 是比价工具的**航段入参**：只到出发 / 到达 / 日期。
+
+    为什么不复用对外的 ItineraryLeg：对外 leg 还带 totalPrice / priced / quote 三个字段，而 PRD §4.5
+    的入参示例里航段只有 dep / arr / date —— 价格由服务端查， 不由调用方给。复用会让 schema 把这三个字段变成必填，PRD
+    的入参直接被拒。
 
 type ItineraryOption struct {
 	Label string         `json:"label"`
 	Legs  []ItineraryLeg `json:"legs"`
 }
     ItineraryOption 是一个待比价的行程方案。
+
+type ItineraryOptionInput struct {
+	Label string              `json:"label,omitempty" jsonschema:"方案标签（如「原方案」）"`
+	Legs  []ItineraryLegInput `json:"legs,omitempty" jsonschema:"方案的航段"`
+}
+    ItineraryOptionInput 是比价工具的**方案入参**。
 
 type Money float64
     Money 是以「元」为单位的金额，序列化固定两位小数。
@@ -1776,15 +2021,58 @@ type MultiSourceData struct {
 	Coverage    Coverage   `json:"coverage"`
 	Notes       []string   `json:"notes"`
 	DataEmpty   bool       `json:"dataEmpty"`
+
+	// Has unexported fields.
 }
     MultiSourceData 是 search_flights_multi_source 的数据体。
 
+func (d MultiSourceData) MarshalJSON() ([]byte, error)
+    MarshalJSON 自定义序列化：失败态只输出 coverage 一个键。
+
+    解法 A（PM 裁定 2026-12-06）：成功态的字段类型与输出**一个都不改** （null 出现为 null、空数组出现为 []、0 出现为
+    0）；失败态靠这里裁掉非 coverage 字段。
+
+    类型别名避免递归调用（别的方法不会继承到 alias 上）。
+
 type MultiSourceInput struct {
-	Dep  string `json:"dep" jsonschema:"出发城市名或三字码"`
-	Arr  string `json:"arr" jsonschema:"到达城市名或三字码"`
-	Date string `json:"date" jsonschema:"出发日期，格式 YYYY-MM-DD"`
+	Dep         string          `json:"dep,omitempty" jsonschema:"出发城市名或三字码"`
+	Arr         string          `json:"arr,omitempty" jsonschema:"到达城市名或三字码"`
+	Date        string          `json:"date,omitempty" jsonschema:"出发日期，格式 YYYY-MM-DD"`
+	TripType    string          `json:"tripType,omitempty" jsonschema:"行程类型，首批只支持 oneway"`
+	Passengers  *PassengerInput `json:"passengers,omitempty" jsonschema:"乘客构成"`
+	Cabin       string          `json:"cabin,omitempty" jsonschema:"期望舱位（如「经济舱」）"`
+	MaxPrice    *float64        `json:"maxPrice,omitempty" jsonschema:"价格上限（元），只影响返回条数"`
+	Limit       *int            `json:"limit,omitempty" jsonschema:"返回条数上限，默认 30"`
+	Channels    []string        `json:"channels,omitempty" jsonschema:"参与比价的渠道子集"`
+	AllAirports *bool           `json:"allAirports,omitempty" jsonschema:"是否展开同城多机场，默认 true"`
+	IncludeRaw  *bool           `json:"includeRaw,omitempty" jsonschema:"是否返回渠道原始报文（排障用）"`
 }
     MultiSourceInput 是 search_flights_multi_source 的入参。
+
+type OptionCoverage struct {
+	// ChannelsSucceeded 是本方案查成功的渠道。
+	ChannelsSucceeded []string `json:"channelsSucceeded"`
+	// ChannelsFailed 是本方案查失败的渠道。
+	ChannelsFailed []string `json:"channelsFailed"`
+	// LegsWithoutPrice 是查不到价的段下标（从 0 开始）。
+	LegsWithoutPrice []int `json:"legsWithoutPrice"`
+}
+    OptionCoverage 是单个方案的渠道覆盖与缺价段（PRD §4.5）。
+
+type OptionDelta struct {
+	// Price 是总价差（元）：候选 − 基准（负数 = 更便宜）。
+	Price *Money `json:"price"`
+	// DurationMin 是时长差（分钟）：**已知的 0 必须保持 0**（「调顺序不增加总时长」
+	// 就是 0），未知时才是 null（PRD §7.6 / AC-9.7）。
+	DurationMin *int `json:"durationMin"`
+	// NightsPerCity 是候选的每城停留夜数。
+	NightsPerCity map[string]int `json:"nightsPerCity"`
+	// TotalDays 是候选的总天数。
+	TotalDays int `json:"totalDays"`
+	// OrderChanged 表示城市访问顺序是否变化。
+	OrderChanged bool `json:"orderChanged"`
+}
+    OptionDelta 是候选方案相对基准的变化量（PRD §4.5 / §4.6）。
 
 type Passenger struct {
 	Adult  int `json:"adult"`
@@ -1792,6 +2080,15 @@ type Passenger struct {
 	Infant int `json:"infant"`
 }
     Passenger 是乘客构成。
+
+type PassengerInput struct {
+	Adult  *int `json:"adult,omitempty" jsonschema:"成人人数，默认 1"`
+	Child  *int `json:"child,omitempty" jsonschema:"儿童人数（首批只回显，不参与取价）"`
+	Infant *int `json:"infant,omitempty" jsonschema:"婴儿人数（首批只回显，不参与取价）"`
+}
+    PassengerInput 是乘客构成。
+
+    首批只用 adult（PRD §4.1：其余字段进响应回显但不参与取价）。
 
 type PriceRange struct {
 	Min    Money `json:"min"`
@@ -1852,9 +2149,21 @@ type ReauthData struct {
     硬约束：只允许这五个字段，不得回显 cookie、cookie 片段、请求头原文或浏览器上下文内容。
 
 type ReauthInput struct {
-	Channel string `json:"channel" jsonschema:"要刷新凭证的渠道，首批只支持 qunar_list"`
+	Channel    string `json:"channel,omitempty" jsonschema:"要刷新凭证的渠道，首批只支持 qunar_list"`
+	ExpiresAt  string `json:"expires_at,omitempty" jsonschema:"凭证过期时间（ISO8601），不传按默认 +24 小时"`
+	TimeoutSec *int   `json:"timeout_sec,omitempty" jsonschema:"等待用户完成登录的最长时间秒数，默认 300"`
 }
     ReauthInput 是 reauth_channel 的入参。
+
+type Recommendation struct {
+	// Label 是被推荐的方案标签。
+	Label string `json:"label"`
+	// Saving 是相对基准省了多少（元）。
+	Saving *Money `json:"saving"`
+	// CostSummary 是代价说明（如「游玩顺序改变，需调整酒店与门票预订」）。
+	CostSummary string `json:"costSummary"`
+}
+    Recommendation 是推荐结论（PRD §4.5）。
 
 type Route struct {
 	DepCity    string `json:"depCity"`
@@ -1881,47 +2190,89 @@ type Segment struct {
     Segment 是航段明细。
 
 type SuggestInput struct {
-	Trip TripInput `json:"trip" jsonschema:"行程骨架：城市序列与日期序列"`
+	Trip          TripInput         `json:"trip,omitempty" jsonschema:"行程骨架：城市序列与日期序列"`
+	Constraints   *ConstraintsInput `json:"constraints,omitempty" jsonschema:"采纳规则阈值"`
+	Channels      []string          `json:"channels,omitempty" jsonschema:"参与比价的渠道子集"`
+	MaxCandidates *int              `json:"maxCandidates,omitempty" jsonschema:"候选数上限"`
 }
     SuggestInput 是 suggest_itinerary_variants 的入参。
 
 type SuggestVariantsData struct {
 	Options []SuggestedVariant `json:"options"`
+	// Recommendation 是推荐结论；没有满足硬约束的候选时为 null。
+	Recommendation *Recommendation `json:"recommendation"`
+	// Notes 是本次建议的诚实性说明（PRD §7.5：所有响应固定带说明）。
+	Notes []string `json:"notes"`
+
+	// Has unexported fields.
 }
     SuggestVariantsData 是 suggest_itinerary_variants 的数据体。
 
+func (d SuggestVariantsData) MarshalJSON() ([]byte, error)
+    MarshalJSON 自定义序列化：失败态只输出 coverage 一个键（PRD v1.9 §4.0）。
+
 type SuggestedVariant struct {
-	Label            string         `json:"label"`
-	Origin           string         `json:"origin"`
-	ChangeSummary    string         `json:"changeSummary"`
-	Legs             []ItineraryLeg `json:"legs"`
-	TotalPrice       *Money         `json:"totalPrice"`
-	TotalDurationMin *int           `json:"totalDurationMin"`
+	Label         string         `json:"label"`
+	Origin        string         `json:"origin"`
+	ChangeSummary string         `json:"changeSummary"`
+	Legs          []ItineraryLeg `json:"legs"`
+	// TotalPrice 是各段最低价之和（元）；有段查不到价时为 null。
+	TotalPrice *Money `json:"totalPrice"`
+	// PriceMode 是取价模式；首批恒为 sum_of_leg_lowest。
+	PriceMode string `json:"priceMode"`
+	// PriceStrict 是同一渠道覆盖全部段时的总价；没有单一渠道覆盖全部段时为 null。
+	PriceStrict *Money `json:"priceStrict"`
+	// TotalDurationMin 是门到门总时长（分钟）；拿不到真实时刻时为 null。
+	TotalDurationMin *int `json:"totalDurationMin"`
 	// DurationKnown 表示是否拿到了真实起降时刻：拿不到时 TotalDurationMin 为 null。
 	// 它是档位判定的唯一依据（PRD §5.5 / AC-8.14），不查城市属国。
-	DurationKnown bool   `json:"durationKnown"`
-	Saving        *Money `json:"saving"`
+	DurationKnown bool `json:"durationKnown"`
+	// TransferDurationMin 是中转时长（分钟）；算不出来时为 null。
+	TransferDurationMin *int `json:"transferDurationMin"`
+	// StopCount 是中转次数（段数 − 1）。
+	StopCount int `json:"stopCount"`
+	// TransferCities 是中转城市。
+	TransferCities []string `json:"transferCities"`
+	// NightsPerCity 是每城停留夜数。
+	NightsPerCity map[string]int `json:"nightsPerCity"`
+	// TotalDays 是行程总天数。
+	TotalDays int `json:"totalDays"`
+	// Coverage 是本候选的渠道覆盖与缺价段。
+	Coverage OptionCoverage `json:"coverage"`
+	// Comparable 表示该候选的总价能否参与跨渠道比价结论。
+	Comparable bool `json:"comparable"`
+	// Saving 是相对基准省了多少（元）。
+	Saving *Money `json:"saving"`
+	// Delta 是相对基准的变化量。
+	Delta *OptionDelta `json:"delta,omitempty"`
 	// MeetsConstraints 表示是否满足全部硬约束。
-	MeetsConstraints bool     `json:"meetsConstraints"`
-	Violations       []string `json:"violations"`
+	MeetsConstraints bool `json:"meetsConstraints"`
+	// Violations 是未满足的规则。
+	Violations []string `json:"violations"`
 	// NeedsUserConfirmation 对外字段名按 PRD §5.3 / AC-8.9：needsUserConfirm。
 	// Go 字段名保留 NeedsUserConfirmation，与 internal/suggest 的既有引用保持一致。
 	NeedsUserConfirmation bool `json:"needsUserConfirm"`
 }
     SuggestedVariant 是一个候选行程变体。
 
+    字段口径与 ComparedOption 一致（PRD §4.6：结构同 §4.5 的 options[]）， 额外给
+    origin（候选由哪条规则生成）与 changeSummary（人话描述）。
+
 type TripInput struct {
-	Cities      []string `json:"cities"`
-	Dates       []string `json:"dates"`
+	Cities      []string `json:"cities,omitempty"`
+	Dates       []string `json:"dates,omitempty"`
 	AnchorLabel string   `json:"anchorLabel,omitempty"`
 }
     TripInput 是 suggest_itinerary_variants 的行程骨架。
+
+    入参字段一律带 omitempty：入参的**必填性由工具层校验**（缺字段 / 数量不匹配 ⇒ InvalidArgument），不由 schema
+    拦（schema 拦会变成协议级工具错误， 而不是 PRD §4.6 要求的 errorType=InvalidArgument）。
 
 ```
 
 ### `internal/price`
 
-来源 commit（该包非测试文件的最近改动）：`c0bcc93`
+来源 commit（该包非测试文件的最近改动）：`58e38ea`
 
 ```
 package price // import "flight-mcp/internal/price"
@@ -2126,6 +2477,39 @@ func ExpectedFliggyDomesticPriceBasis() PriceBasis
 
     这个函数是「回填判据」，供契约测试与 Step 3 回填流程使用； comparable 仍然由公式自动推出，本函数不参与运行时判定。
 
+type QueryRequest struct {
+	// Dep 是出发城市名或三字码（任一平台码均可，渠道内部逐个解析）。
+	Dep string
+	// Arr 是到达城市名或三字码。
+	Arr string
+	// Dates 是要查的日期列表（YYYY-MM-DD）。单日查询也用长度为 1 的切片。
+	Dates []string
+	// AllAirports 为 true 时展开同城多机场的所有组合（PRD §4.1 默认必须 true）。
+	AllAirports bool
+	// RoundTrip 为 true 时按往返查（首批只实现单程，聚合层不传 true）。
+	RoundTrip bool
+}
+    QueryRequest 是渠道报价查询的入参（渠道无关）。
+
+    聚合层只填这几个字段；渠道自己决定怎么解析城市码、查哪几个上游接口。
+
+type QueryResult struct {
+	// Quotes 是本次查到的报价（渠道自己的口径已盖章）。
+	Quotes []Quote
+	// DepAirports 是本次实际查过的出发机场码（用于 coverage.depAirportsQueried）。
+	DepAirports []string
+	// ArrAirports 是本次实际查过的到达机场码。
+	ArrAirports []string
+	// Truncated 表示触发了渠道自身的请求数上限，部分组合没查。
+	Truncated bool
+	// DroppedCombinations 是被上限截掉的机场组合数。
+	DroppedCombinations int
+}
+    QueryResult 是渠道报价查询的结果。
+
+    Quotes 里只放**有价**的报价（无价条目不出现，PRD §3.2 第 211 行 / §4.1 第 610 行）；
+    渠道正常但整条查询没有价时，Quotes 为空且没有错误。
+
 type Quote struct {
 	// Channel 是报价来源渠道。
 	Channel channelid.ID
@@ -2159,6 +2543,25 @@ type Quote struct {
 	Stops int
 	// TotalDurationMin 是总时长（分钟），拿不到时为 nil。
 	TotalDurationMin *int
+	// Segments 是航段明细；仅明细级报价（detailLevel=list）非空。
+	Segments []Segment
+	// Route 是航线信息（城市名 / 该渠道城市码 / 机场三字码）。
+	Route Route
+	// FlightNo 是航班号；仅明细级报价非空。
+	FlightNo string
+	// BuildPriceCents 是航司舱位基准价（分）。
+	//
+	// **不作对外 totalPrice、不参与排序**（AC-2.3 / PRD §3.3）：
+	// 它是不含附加费的舱位基准价，当到手价会让用户看到的价低于真实到手价。
+	// HasBuildPrice 为 false 时本字段无意义。
+	BuildPriceCents int64
+	// HasBuildPrice 表示 BuildPriceCents 是否有意义。
+	HasBuildPrice bool
+	// Discount 是上游给的折扣原文（如 "8.5"）。
+	//
+	// **只保留原样**：上游文案与 PRD §3.3 的读法不一致（12 = 12% 折 / 8.5 = 折后系数），
+	// 判不准就不给语义；出参层能转成数字就转，转不了就不给该字段。
+	Discount string
 	// ObservedAt 是观测时刻。
 	ObservedAt time.Time
 	// Stale 表示是否来自缓存。
@@ -2181,6 +2584,52 @@ func Stamp(q Quote, id channelid.ID) (Quote, error)
 
     comparable 不在这里赋值：它由 QuoteComparable 从盖好的 kind 与 priceBasis 推导，
     避免出现第二处口径。未知渠道返回 apperr.ErrInvalidInput。
+
+type Route struct {
+	// DepCity 是出发城市名。
+	DepCity string
+	// DepCode 是出发城市在该渠道的码。
+	DepCode string
+	// DepAirport 是出发机场三字码。
+	DepAirport string
+	// ArrCity 是到达城市名。
+	ArrCity string
+	// ArrCode 是到达城市在该渠道的码。
+	ArrCode string
+	// ArrAirport 是到达机场三字码。
+	ArrAirport string
+}
+    Route 是归一化后的航线信息。
+
+    DepCode / ArrCode 是**该渠道自己的**城市码（飞猪城市码 ≠ IATA， PRD §4.3 的硬要求）；DepAirport /
+    ArrAirport 是机场三字码。
+
+type Segment struct {
+	// FlightNo 是航班号。
+	FlightNo string
+	// DepAirport 是出发机场三字码。
+	DepAirport string
+	// DepTerminal 是出发航站楼（可能为空串）。
+	DepTerminal string
+	// DepTime 是出发时刻原文（上游给什么就存什么）。
+	DepTime string
+	// ArrAirport 是到达机场三字码。
+	ArrAirport string
+	// ArrTerminal 是到达航站楼（可能为空串）。
+	ArrTerminal string
+	// ArrTime 是到达时刻原文。
+	ArrTime string
+	// DurationMin 是该航段飞行时长（分钟）；nil = 未知。
+	DurationMin *int
+	// Aircraft 是机型。
+	Aircraft string
+	// Stops 是该航段的经停次数。
+	Stops int
+}
+    Segment 是归一化后的航段明细（内部表示）。
+
+    DurationMin 为 nil = 该航段拿不到真实起降时刻（**不是**「0 分钟」， PRD §7.6）；出参层直接照抄这个指针，nil
+    序列化成 null。
 
 ```
 
@@ -2736,6 +3185,7 @@ type Violation struct {
 
 ```
 
+
 ### §1.1 补充：首版生成时漏列的 7 个符号（**现已由 §1 原始输出自动覆盖**，留档备查）
 
 | 包 | 符号 | 语义 |
@@ -2838,17 +3288,19 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 | `internal/mcpserver/types.go` | 同步上面对外字段名（`durationKnown` 与 `needsUserConfirm`） | 同上 |
 
 > ✅ **「出参侧的完整形状」已由守门位钉住**（`internal/mcpserver/mcpserver_l2_durationnull_test.go`，`c500ec7`）：未知 ⇒ `segments[].durationMin` 出 `null` **不写 0**；**已知 0 保持 0**；对外 option 的 leg **不得**带 `durationMin`。
-> ⏳ **仍属第三批**：领域层 → `mcpserver` 的**逐字段映射**（PRD §4.5 / §4.6），spec 见 `docs/handoff-batch3.md`（含九条实现层硬约束）。
+> ✅ **已由第三批落地**（`58e38ea` + `8620d4e`）：领域层 → `mcpserver` 的**逐字段映射**（PRD §4.5 / §4.6），实现见 `internal/mcpserver/mapping.go`（`mapQuote` / `mapLegs` / `mapComparedOption` / `mapSuggestedVariant` 等）；spec 见 `docs/handoff-batch3.md`（含九条实现层硬约束）。
 
-### 4.4 符号清单里没有、但仍待落地的东西（不在 `internal/suggest`）
+### 4.4 符号清单里没有的东西（不在 `internal/suggest`）
+
+> **第三批已收口**（`58e38ea` + `8620d4e`，均已在 `main`），下表状态按 `main` 现状更新；只剩最后一行为待落地项。
 
 | 项 | 归属 | 状态 |
 |---|---|---|
-| `mcpserver` 聚合层：并发查渠道 → 汇总 → 排序 → 填 coverage → 翻译错误 | `internal/mcpserver` | ⏳ 第三批（`docs/handoff-batch3.md`） |
-| `mcpserver` 出参映射：`suggest` 领域层 → 对外 DTO | `internal/mcpserver` | ⏳ 第三批 |
-| 8 个工具壳接上真实实现（`multi_source` / `flight_details` / `airports` / `cheapest_dates` / `compare_options` / `suggest_variants` / `channel_health` / `reauth_channel`） | `internal/mcpserver` | ⏳ 第三批 |
-| 整体超时 ⇒ 对外 `Timeout` + 四集合全空 | 聚合层 | ⏳ 第三批（唯一产出点是聚合层，用自己的 ctx 状态） |
-| `fliggy_domestic` 含税口径实测确证 | 真实上游 | ⏳ **未获 owner 授权**（`docs/fliggy-price-basis.md` 结论仍是「未知」） |
+| `mcpserver` 聚合层：并发查渠道 → 汇总 → 排序 → 填 coverage → 翻译错误 | `internal/mcpserver` | ✅ 已落地（`internal/mcpserver/aggregate.go`：`aggregator` / `mergeOutcomes` / `normalizeChannelError` / `coverageDTO` / `verdict`） |
+| `mcpserver` 出参映射：`suggest` 领域层 → 对外 DTO | `internal/mcpserver` | ✅ 已落地（`internal/mcpserver/mapping.go`） |
+| 8 个工具壳接上真实实现（`multi_source` / `flight_details` / `airports` / `cheapest_dates` / `compare_options` / `suggest_variants` / `channel_health` / `reauth_channel`） | `internal/mcpserver` | ✅ 已落地（`internal/mcpserver/tools.go`：8 处 `mcp.AddTool`） |
+| 整体超时 ⇒ 对外 `Timeout` | 聚合层 | ✅ 已落地（`58e38ea` + `8620d4e`）。**唯一产出点是聚合层，用自己的 ctx 状态**；触发条件是「工具级 15 秒墙钟耗尽**且未取得任何渠道结论**」。⚠️ 「四集合全空」**不再字面成立**：被整体预算掐断的渠道仍按渠道级失败进 `coverage.channelsFailed`（PRD §7.1 超时行 / v1.9 澄清） |
+| `fliggy_domestic` 含税口径实测确证 | 真实上游 | ⏳ **未获 owner 授权**（`docs/fliggy-price-basis.md` 结论仍是「未知」→ 对外 `priceBasis = tax_unknown`、`comparable = false`） |
 
 ---
 
@@ -2857,7 +3309,7 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 - §1 由 `go doc -all ./internal/<包>` **逐包机械生成**（2026-12-06 起改为**原始输出**，任何人一条命令即可复现，不再经过二次加工）。复现方式：
 
   ```bash
-  git archive c500ec7 | tar -x -C /tmp/fm-inv && cd /tmp/fm-inv
+  git archive a71f06a | tar -x -C /tmp/fm-inv && cd /tmp/fm-inv
   for pkg in $(find internal -type d -not -path '*/testdata*' | while read d; do
       ls "$d"/*.go >/dev/null 2>&1 && echo "$d"; done | sort); do
       echo "### \`$pkg\`"; echo
@@ -2866,5 +3318,44 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
   ```
 
   每包上方的「来源 commit」= 该包**非测试文件**的最近改动（`git log -1 --format=%h -- <pkg> ':!*_test.go'`）。
+
+  > 本次刷新（基线 `a71f06a`）共 **15 个包**；相对上一版（基线 `c500ec7`，14 个包）**新增 `internal/channelset`**（渠道装配层，第三批 `58e38ea` 引入）。其余 14 个包的「来源 commit」全部前移，其中变动最大的是 `internal/mcpserver`（`2068d53` → `8620d4e`，聚合层 + 出参层 + 失败包络全部落地）与 `internal/channel`（`3ff6146` → `910dc7d`，新增 `Querier` / `PlaceQuerier` 两个能力接口）。
 - §2 / §3 的表格内容**逐字取自** `internal/apperr` 与 `internal/price` 的包注释与 `bases` 表，**不是 PM 另写的口径**。
 - **发现不一致请报 PM**，由 PM 决定改代码还是改文档——**不要在本文里改口径**。
+
+---
+
+## 6. L4 golden 基准（锁定，2026-12-06）
+
+> **为什么写在本文档里**（PM 偏好此方案，而非另开 `docs/l4-golden-baseline.md`）：L4 golden 比对的基准（规格那五节）描述的正是**「§1 列出的工具对外字段」怎么被 skill 呈现**——符号清单与基准是同一条链的两端（符号清单＝工具返回什么，基准＝skill 应当怎么呈现）。把基准放进符号清单文档，测试侧做 L4 时**只开一份文件**就能同时拿到「工具返回什么」与「skill 应当说什么」；另开文件则必须两处对照，容易漏看基准是否已过期。**本节只锁基准指针，不复制基准正文**——正文永远以规格文件为准。
+
+### 6.1 基准来源
+
+| 项 | 值 |
+|---|---|
+| **基准文件** | `docs/spec/skill-flight-price-planner.md`（skill 规格） |
+| **基准章节（仅这五节）** | **§3.1**（四段结构：段不可缺、顺序不可换）/ **§3.3**（固定映射表，`note` 列是逐字文案）/ **§6**（固定话术，逐字）/ **§7.1**（按 `errorType` 逐类执行的行为表）/ **§8**（两个示例的完整输出） |
+| **不是基准** | `skills/flight-price-planner/SKILL.md` —— 它是**实现物**（L4 比对的**被测对象**），不是基准；实现物与基准不一致时**改实现物**，不动基准 |
+| **第二来源（条件参与）** | PRD `docs/spec/prd-flight-mcp.md` —— **只在规格那五节直接引用 PRD 逐字文案时**，才把 PRD 当作该文案的**第二来源**参与三方对照（规格 / 实现物 / PRD）。规格没引 PRD 文案的地方，**PRD 不参与比对**；PRD 的判定口径**整体不参与**本项比对（口径权威始终是 PRD，但它不是 L4 的比对基准） |
+
+### 6.2 建立基准时的版本与 sha（2026-12-06 锁定）
+
+| 项 | 值 | 来源（`grep -n` 实测，非凭印象） |
+|---|---|---|
+| PRD 版本号 | **v1.9** | `docs/spec/prd-flight-mcp.md:3` → `- 文档版本：**v1.9**` |
+| 规格版本号 | **v1.5** | `docs/spec/skill-flight-price-planner.md:3` → `- 文档版本：**v1.5**` |
+| **基线 commit sha** | **`a71f06a`** | = 本次刷新**开工时**的 `main` HEAD（`git rev-parse HEAD`）。其后只有 `519fd5a` / `9703de2` 两条**纯文档**提交，`internal/**` **无任何改动** ⇒ §1 与本节对当前 `main` 同样成立 |
+| 规格文件自身 commit | `94ac67b` | `git log -1 -- docs/spec/skill-flight-price-planner.md`（v1.5 落库） |
+| PRD 文件自身 commit | `a1b7013` | `git log -1 -- docs/spec/prd-flight-mcp.md`（v1.9 澄清五条落库） |
+| 实现物（被测对象）commit | `b5f3624` | `git log -1 -- skills/flight-price-planner/SKILL.md`（**实现物会继续变，不进基准**） |
+
+> **变更记录**
+> - **2026-12-06（建立）**：首次锁定。基准＝规格 v1.5 的 §3.1 / §3.3 / §6 / §7.1 / §8；PRD v1.9 作条件性第二来源；仓库基线 `a71f06a`。
+
+### 6.3 使用规则
+
+1. **L4 比对只认这五节**：规格其余章节（§1 / §2 / §4 / §5 / §9 / §10 / §11）**不是**本次比对对象。
+2. **PRD 的参与是有条件的**：见 §6.1 末行 —— 规格那五节里凡标「PRD 逐字」的文案，PRD 才作为第二来源参与三方对照。
+3. **基准与符号清单同基线**：本项比的是「skill 呈现」；工具返回什么字段、签名是什么，以 **§1 + §2 + §3** 为准（基线同为 `a71f06a`）。§1 的基线若前移，**本节的基线须同步前移**并更新 §6.2 的 sha。
+4. **基准变了怎么办**：PRD / 规格任一改版本号 ⇒ **§6.2 的版本号与 sha 一并更新**，并在 §6.2 的变更记录下**追加一行**；**不要**在没更新本文的情况下重跑 L4（否则结论指向旧基准）。
+5. **发现不一致请报 PM**：由 PM 决定改实现物还是改基准——**不要在本文里改口径**（同 §5 末条）。
