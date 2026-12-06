@@ -950,7 +950,9 @@ func handleCompareOptions(cfg config.Config, reg *channel.Registry) func(context
 		}
 
 		result := compareOptions(res, rp, ops, scfg, baselineIdx)
-		result.Notes = append([]string{fixedNote}, res.Notes...)
+		// 固定说明由聚合层统一挂在 res.Notes 首位（PRD §7.5）：这里直接沿用，
+		// 不要再追加一遍（追加会把同一条文案放进同一个 notes 两次）。
+		result.Notes = append([]string{}, res.Notes...)
 		return nil, Envelope[CompareOptionsData]{OK: true, Data: &result}, nil
 	}
 }
@@ -1017,7 +1019,8 @@ func handleSuggestVariants(cfg config.Config, reg *channel.Registry) func(contex
 		}
 
 		result := suggestVariants(res, rp, cities, in.Trip.Dates, scfg, in.Trip.AnchorLabel)
-		result.Notes = append([]string{fixedNote}, res.Notes...)
+		// 同上：固定说明已在聚合层的 res.Notes 里，不重复追加。
+		result.Notes = append([]string{}, res.Notes...)
 		if rp.truncated {
 			result.Notes = append(result.Notes,
 				"本次查询的航线数超出上限，部分候选可能因查不到价被淘汰")

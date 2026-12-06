@@ -168,7 +168,13 @@ func Judge(cfg Config, baseline, candidate Option) (Suggestion, Delta) {
 	}
 
 	// R-7 国家集合不变：不得引入 / 删除国家。
-	if flagOrDefault(c.RequireSameCountrySet, true) && !sameCountrySet(baseline.Countries, candidate.Countries) {
+	//
+	// 国家集合为空 = **未知**（这一程经过哪些国家没查出来），不是「没经过任何国家」：
+	// 未知就判不了「变了」⇒ 不误报。只有**两边都已知**且不同才判违规
+	// （候选没带国家集合时，比价工具不该打出「国家集合变了：CN → 」这种空集合违规）。
+	if flagOrDefault(c.RequireSameCountrySet, true) &&
+		knownCountrySet(baseline.Countries) && knownCountrySet(candidate.Countries) &&
+		!sameCountrySet(baseline.Countries, candidate.Countries) {
 		violations = append(violations, Violation{
 			Rule: RuleSameCountrySet,
 			Detail: fmt.Sprintf("国家集合变了：%s → %s",
@@ -506,6 +512,13 @@ func sameCountrySet(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+// knownCountrySet 判断国家集合是否已知（非空）。
+//
+// 空集合 = 未知（工具层没拿到这一程的国家信息），不能拿来判「国家集合变了」。
+func knownCountrySet(in []string) bool {
+	return len(sortedUnique(in)) > 0
 }
 
 // sortedUnique 去重并排序（集合比较与输出都要稳定顺序）。
