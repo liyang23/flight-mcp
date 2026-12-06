@@ -218,9 +218,11 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 **裁定：带 `data`**，且 `data` 里**只装 `coverage`**。依据：coverage 的家在 §4.1 的响应结构里是 `data.coverage`；§7.1 两行都要求 coverage 可观察 ⇒ **「失败包络不带 data」才是与 §7.1 冲突的那个实现**。四条口径：
 
 1. `ok=false` 时包络 = `{ok, error, errorType, data}`；`data` 里只装 `coverage`，数据字段（报价/建议/日期/alias 等）**整体缺席**（不是空数组占位）。
-2. coverage 的四个集合必须是**空数组 `[]`**，不许 `null`、不许字段缺失 ——「空」与「没这个字段」要可分辨。
+2. coverage 的四个集合**必须是数组**（非 `null`、字段不缺失）；**该集合为空时值是 `[]`**。⚠️ **2026-12-06 更正**：原写「必须是空数组」措辞不准 —— 与第 3 条「全部渠道失败时两个集合列出全部尝试渠道」冲突（测试侧实测指出，PM 认）。正确表述：数组是强制的，空的时候是 `[]`。
 3. 整体超时 ⇒ 四集合全空；全部渠道失败 ⇒ `channelsQueried` 与 `channelsFailed` 都列出全部尝试过的渠道，另两个集合为空数组。
-4. 实现注意：`internal/mcpserver/types.go` 的 `Response[T].Data` 带 `omitempty` ⇒ 失败路径给 nil 指针会让 `data` 整条消失，**失败路径必须给非 nil 的 Data**。
+4. 实现注意：`internal/mcpserver/types.go` 的 **`Envelope[T].Data`**（⚠️ 原写 `Response[T]` 是 PM 引用错类型名，2026-12-06 更正）带 `omitempty` ⇒ 失败路径给 nil 指针会让 `data` 整条消失，**失败路径必须给非 nil 的 Data**。
+5. **失败时 `data` 的序列化结果只有 `coverage` 一个键**（字节级断言锁）。形态 = **每工具一个「成功/失败共用」的数据体**，不给失败单独造 DTO：MCP 出参 schema 由 Out 的静态类型生成 ⇒ 一个工具只能有一个 Out 类型 ⇒ 独立失败 DTO 与 `Envelope[T]` 泛型不能共存；且 8 份空 DTO 更容易让实现顺手加回字段（第三批现状正是「拿零值当失败体」⇒ 顶层 8 个键全出现）。实现四条：① 顶层非 `coverage` 字段一律 `omitempty`，`coverage` 永不加；② 顶层零值但必填的字段（`count`/`dataEmpty`/`days`/`coveredCount`/`totalCount`）改指针并显式赋值，结构体字段（`query`/`priceRange`/`aliases`）同理（结构体的 omitempty 不生效）；③ **时长四字段的禁 omitempty 约束不变**（它们在数组元素与 option 内，数组缺席时不会序列化出来）；④ 成功路径把 PRD 要求的顶层键全部显式赋值 + 加「成功时键齐全」断言。
+6. **参数非法路径 `data` 整体缺席**（没有渠道尝试 ⇒ 没有 coverage）—— 保持现状。
 
 **PRD 变更**：§4.0 的失败示意要补成带 `data.coverage` + 一句说明 ⇒ **动了对外响应字段集 ⇒ 版本号 +1 ⇒ PRD v1.9**，由老四-产品改（已发 `msg_519466747b5c`），**研发不许自己改 PRD**。§7.1 / §4.1 不动。v1.9 定稿后 SKILL.md §0 指针、用例集头部指针、台账基准链由 PM 刷。测试侧已预告先别动手（`msg_1df7316a5b93`）。
 
