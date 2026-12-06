@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -456,5 +457,45 @@ func TestChannelHealthReportsCredentialState(t *testing.T) {
 	entry = healthEntry(t, cfg, "qunar_list")
 	if entry.Status != "credential_expired" {
 		t.Fatalf("过期凭证时 status = %q，期望 credential_expired", entry.Status)
+	}
+}
+
+// TestChannelHealthLastErrorHasNoLocalPath 锁住 health 的 lastError **不回带本机路径**。
+//
+// 凭证文件权限过宽时 credential.Load 按 C-11 拒绝加载、提示里要带 chmod —— 但那条原始
+// 错误带着凭证文件/目录的绝对路径，**不能**经 lastError 进对外响应（本机路径属环境信息，
+// 与 C-3 同一条底线）。响应里只留错误类别 + 处置动作，chmod 提示必须保留。
+func TestChannelHealthLastErrorHasNoLocalPath(t *testing.T) {
+	cfg := reauthTestConfig(t)
+	path := cfg.CredentialPathFor(channelid.QunarList)
+
+	cred := &credential.Credential{
+		Channel:   "qunar_list",
+		Cookies:   fakeCookies(),
+		ExpiresAt: time.Now().UTC().Add(3 * time.Hour).Truncate(time.Second),
+	}
+	if err := credential.Save(path, cred); err != nil {
+		t.Fatalf("落盘失败：%v", err)
+	}
+	// 手动放宽文件权限 ⇒ 加载器按 C-11 拒绝加载。
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatalf("chmod 失败：%v", err)
+	}
+
+	entry := healthEntry(t, cfg, "qunar_list")
+	if entry.Status != "credential_required" {
+		t.Fatalf("凭证不可用时 status = %q，期望 credential_required", entry.Status)
+	}
+	if entry.LastError == nil {
+		t.Fatal("凭证不可用时必须给 lastError")
+	}
+	if strings.Contains(*entry.LastError, cfg.CredentialDir) {
+		t.Fatalf("lastError 不得回带本机路径：%q", *entry.LastError)
+	}
+	if strings.Contains(*entry.LastError, path) {
+		t.Fatalf("lastError 不得回带凭证文件路径：%q", *entry.LastError)
+	}
+	if !strings.Contains(*entry.LastError, "chmod") {
+		t.Fatalf("lastError 必须保留 chmod 提示（C-11）：%q", *entry.LastError)
 	}
 }

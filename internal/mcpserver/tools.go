@@ -1123,14 +1123,15 @@ func handleChannelHealth(cfg config.Config, reg *channel.Registry) func(context.
 //
 // status 取值：没有凭证 ⇒ credential_required；凭证已过期 ⇒ credential_expired；
 // 凭证有效且渠道已登记 ⇒ ok；凭证有效但渠道未登记 ⇒ unavailable（附原因）。
-// 凭证文件在但不可用（权限过宽 / 内容不合法）⇒ 仍是 credential_required，并把原因写进 lastError。
+// 凭证文件在但不可用（权限过宽 / 内容不合法）⇒ 仍是 credential_required，并把原因写进 lastError
+// （**只写错误类别，不带凭证文件/目录的本机路径** —— 路径属本机环境信息，不进对外响应）。
 func fillCredentialState(cfg config.Config, id channelid.ID, registered bool, entry *ChannelHealth) {
 	present := false
 	entry.CredentialPresent = &present
 	cred, err := credential.Load(cfg.CredentialPathFor(id), id.String())
 	if err != nil {
 		if !errors.Is(err, credential.ErrNotFound) {
-			msg := "凭证文件不可用：" + err.Error()
+			msg := "凭证文件不可用：" + credentialErrorClass(err)
 			entry.LastError = &msg
 		}
 		entry.Status = "credential_required"
@@ -1151,6 +1152,23 @@ func fillCredentialState(cfg config.Config, id channelid.ID, registered bool, en
 		entry.Status = "unavailable"
 		msg := "本进程未登记该渠道（未开启真实触网 FLIGHT_MCP_LIVE）"
 		entry.LastError = &msg
+	}
+}
+
+// credentialErrorClass 把凭证加载错误压成**不带本机路径**的错误类别文案。
+//
+// 为什么不带路径：credential 包的原始错误里带凭证文件/目录的绝对路径（chmod 提示要指明
+// 改哪个文件），而这些错误会经 check_channel_health 的 lastError **进对外响应** ——
+// 本机路径属环境信息，不该出现在给调用方看的响应里（C-3 的同一条底线：响应不得回显
+// 凭证面的可定位信息）。这里只保留**错误类别 + 处置动作**，处置动作仍带 chmod（C-11）。
+func credentialErrorClass(err error) string {
+	switch {
+	case errors.Is(err, credential.ErrPermissionTooWide):
+		return "权限过宽（要求凭证文件 0600、凭证目录 0700），请对凭证文件执行 chmod 600、对凭证目录执行 chmod 700"
+	case errors.Is(err, credential.ErrMalformed):
+		return "内容不合法（凭证文件无法解析），请人工检查或删除该文件后重试"
+	default:
+		return "读取失败，请检查凭证目录与文件权限"
 	}
 }
 
