@@ -315,6 +315,25 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 3. **item 1 下一步已派工**：Go 版服务的**跑批命令**写进 `scripts/` 与 `README`（owner 拍板第 ④ 条；也是 item 1 done-means ②「可复现的触网冒烟」的前置）—— 本轮**只交付命令与 `--dry-run` 路径、零真实请求**；owner 在 item 15 授权后，才由研发跑真实冒烟并回填 U 清单。派工记录：dispatch `ctx_86472d8d9f3d`，硬边界 = 不动 `internal/`、`cmd/`，不改 PRD/边界清单/出参 DTO/台账，归档真实响应正文不得入库、不得进夹具，提交用显式路径禁 `git add -A`。
 4. **守门第 3 步通过（老大-测试回执）**：基线 `3114069` 上 `go test ./... -count=1` **11 包 ok / 0 FAIL**，顶层 PASS 299、子用例 PASS 154；断言按 PRD 澄清①（被整体预算掐断的渠道进 `channelsFailed` + `channelsQueried`）；用例集 **v4.21**、边界清单 v3.1 零差异；包级数 suggest 62 / mcpserver 36。下一轮基线会有 PM 的两处**文档**订正（`2a3522b`）与台账增量（`228bd7e`）—— **不动代码与出参**，无须重跑用例集。
 
+### 6.14 PM 补记：跑批脚本独立复核通过 + 两条尾巴派工（2026-12-06，PM 记）
+
+1. **跑批脚本 PM 独立复核通过**（不采信 worker 自证；worker 交 `ed40853` + `19432ae` + `2ff9aa7`）
+   - `bash -n` 两个脚本语法 OK；**干净 clone**（`git archive HEAD` 解到 `/tmp`）复跑仍 OK ⇒ 脚本不依赖工作区残留。
+   - `--dry-run`：只打印 JSON-RPC 帧，**不启动服务进程、零出网**（脚本自证 + PM 现场跑）。
+   - `--offline`：`FLIGHT_MCP_LIVE=0`，端到端跑通（整体成功态、`queried/succeeded/failed` 三集合全空、4 个渠道进 `skipped`）⇒ 零出网时对外是**诚实空结果**，不是报错。
+   - **授权闸门实测有效**：无 `FLIGHT_MCP_LIVE_AUTHORIZED=1` 时 `smoke-live.sh` 拒绝执行并给出三条前置（item 15 授权 + `--authorize` + 环境变量）；`mcp-batch.sh` 的真实触网是**双闸门**（命令行 `--authorize-live` **且**环境变量）。
+   - **归档禁令已落到脚本与 README**：真实响应正文只打 stdout、**不落盘/不入库/不进夹具**（`README.md` 第九节第 332 行明写）。
+   - 工具名核对：`search_flights_multi_source` 与 `internal/mcpserver/tools.go:37` 的 `ToolSearchFlightsMultiSource` 常量一致；入参字段（`dep/arr/date/tripType/passengers/limit`）与 `MultiSourceInput`（`tools.go:103`）一致。
+   - **口径未动**：本批只加 `scripts/` 与 `README`，未碰 `internal/`、`cmd/`、PRD、边界清单、出参 DTO。
+2. **item 1 下一条尾巴已派工**（纯文档，不改代码）
+   - **符号清单刷新 + L4 golden 基准锁定** —— dispatch `ctx_4e90263a6249`，spec `docs/handoff-symbol-inventory-refresh.md`（PM 写）。起因：`docs/step1-symbol-inventory.md` 的基线还停在 `c500ec7`（第一批验收点），第三批 `58e38ea` 落地后未刷新；台账要求 **L4 golden 开跑前把基准锁死**。
+   - 任务内容：基线改到当前 HEAD；§1 按 `go doc -all` 机械重生成；每包标注非测试文件的最近改动 commit；新增 **L4 golden 基准**小节（基准 = 规格 §3.1/§3.3/§6/§7.1/§8 五节；`SKILL.md` 是**实现物**不是基准；PRD v1.9 **只在规格那五节直接引用 PRD 逐字文案时**作第二来源三方对照）。
+3. **item 2 已开 L4 golden 比对**（第三批落地 ⇒ 前置满足）
+   - dispatch `ctx_7cb47f6e1632`，spec `docs/handoff-l4-golden.md`（PM 写）。**只出报告**（`docs/l4-golden-report.md`），**不改 SKILL.md**；判定只断**逐字**（中文标点/空格/数字/占位符都算），不做语义等价判断；差异与未决项交产品裁定，worker 自行不决定。
+   - item 2 状态：Waiting → **In progress**（原等待条件「第三批聚合层出参落地」已满足，`58e38ea` 在 `main` 上）。
+4. **并行纪律**：两个 worker 同在 `/Users/liyang129/code/flight-mcp` ⇒ 提交一律**显式路径**、禁 `git add -A`，各自只提自己的文件；遇 `index.lock` 冲突等 10 秒重试（≤3 次），不得用 `git add -A` 绕开。已写进两份 spec。
+
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
