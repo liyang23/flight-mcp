@@ -374,6 +374,28 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 7. **并行执行者**：老四-产品正在同一工作区改规格与 SKILL.md（item 2 的 10 项裁定）⇒ 提交一律显式路径、禁 `git add -A`；遇 `index.lock` 等 10 秒重试（≤3 次）。
 
 
+### 6.17 PRD v1.9 澄清入库的 PM 独立复核（2026-12-06，PM 记）
+
+1. **复核对象**：老四-产品 2026-12-06 handoff 报的两笔 commit —— `a1b7013`（5 条澄清）与 `d9a5d48`（2 处引用对齐），均落在 `docs/spec/prd-flight-mcp.md`。
+2. **在位与范围**：`git merge-base --is-ancestor` 确认两笔都在当前 HEAD（`d9a5d48` 即 HEAD 顶部）；`git show --stat` 确认两笔**只改 PRD 一个文件**（+10/-5、+5/-3）⇒ 未牵动实现、用例集、SKILL.md。
+3. **逐条判定（PM 全部认可，无异议）**
+   - (a) §7.1 整体超时判据改「未取得任何渠道结论」+ 表下注「超时三条并列」（无结论 ⇒ Timeout；有失败无成功 ⇒ AllChannelsUnavailable；有成功 ⇒ ok=true 部分结果）—— 属澄清，不 +1 版本号，认可。
+   - (b) §4.0 `Timeout` 行写明确 —— 认可。
+   - (c) §4.1 成功但无报价时 `priceRange` 键在位、值为零值区间、不表示「最低 0 元」—— 认可。
+   - (d) §4.0 失败包络带 `data` 的适用范围＝五个聚合层工具带（§4.1/4.2/4.4/4.5/4.6）；`search_airports`(§4.3)、`reauth_channel`(§4.8)、`check_channel_health`(§4.7) 不带 —— 认可。
+   - (e) §4.3 补 `AllChannelsUnavailable` —— 认可。
+   - (f) §4.0 依据与示例注解里「整体超时＝四集合全空」旧表述改成与 §7.1 一致（被掐断渠道进 `channelsFailed`）—— 认可。
+   - (g) §4.1 补 `cheapest` / `cheapestAny` = `null` —— 认可。
+4. **实现侧逐点核对（PM 只读复核，全部通过）**
+   - **整体超时分支**：`internal/mcpserver/aggregate.go` 的 `verdict()` 超时分支用 `coverageDTO(res)`（:535），**不是** `emptyCoverage()` —— `:550` 的 `emptyCoverage()` 属 **NotFound 分支**（全部渠道解析不到城市 ⇒ 四集合全空，符合边界清单第 22 行）⇒ 与 §7.1 / §4.0 新表述一致。
+   - **带 `data` 的五个工具**：`internal/mcpserver/tools.go:37-42` 八个工具常量齐全，与 §4.1/4.2/4.4/4.5/4.6 对得上。
+   - **不带 `data` 的三个工具**：`internal/mcpserver/types.go:44-53` 的 `Envelope[T].Data *T` 带 `omitempty` ⇒ 失败体（`invalidEnvelope`，`tools.go:273`）确实不会带 `data` 键 ⇒ 与澄清 ④ 一致。
+   - **`internal/price/sort.go` 存在** ⇒ §4.1 中 `cheapest` / `cheapestAny` 为 `null` 的引用成立。
+5. **结论**：复核通过。**对外字段集与类型未变** ⇒ 版本号不动（仍 v1.9）、SKILL.md / 用例集 / 台账三处指针不牵动；这批澄清**不需要 owner 再拍**，也不需要研发返工。
+6. **PM 的一处自我更正（留痕）**：我先前的口头表述把 `emptyCoverage` 当成「已被替换掉的旧函数」，实际该函数**仍在**（`tools.go:248` 定义），只是超时分支不再用它。结论不变，行号归属曾凭印象 —— 沿用 §6.12 第 4 条纪律：**跨文件引用行号与函数归属必须实测复核后才能写进台账**。
+7. **对产品的下一步要求（不变）**：item 2 的 10 项 L4 裁定（清单 `docs/l4-golden-decisions-needed.md`）仍是改规格 §6.3 与 SKILL.md 的**唯一前置**；裁定前不动 SKILL.md。PRD 这批澄清**不能替代**那 10 项裁定，两件事互不替代。
+
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
