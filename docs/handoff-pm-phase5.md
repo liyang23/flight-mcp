@@ -15,14 +15,14 @@
 2. **飞猪取数修复已完成并验收**（item 19 Done，`6a0b601`）：`stop` 类型容错 + `buildPrice` 回航班顶层，离线 49/49 条；PM 独立复核五项。守门第 3 步 `3114069` 全绿。
 3. **第三批已落地**（`58e38ea`，在 `main` 上）⇒ item 2 的 L4 golden 前置满足。
 
-## 三、进行中（两个 worker，同一工作区）
+## 三、已交回（两个 worker 都完成，PM 复核过）
 
-| dispatch | item | 任务 | spec |
+| dispatch | item | 交付 | commit |
 |---|---|---|---|
-| `ctx_4e90263a6249` | item 1 | 符号清单刷新到第三批基线 + 锁 L4 golden 基准 | `docs/handoff-symbol-inventory-refresh.md` |
-| `ctx_7cb47f6e1632` | item 2 | L4 golden 逐字比对（出 `docs/l4-golden-report.md`，**不改 SKILL.md**） | `docs/handoff-l4-golden.md` |
+| `ctx_4e90263a6249` | item 1 | 符号清单刷新（基线 `c500ec7`→`a71f06a`，15 包）+ 新增 §6 锁 L4 基准 | `281c89f` |
+| `ctx_7cb47f6e1632` | item 2 | L4 golden 逐字比对报告 `docs/l4-golden-report.md` | `62faa8f` |
 
-两者同在 `/Users/liyang129/code/flight-mcp` ⇒ 提交一律**显式路径**、禁 `git add -A`；遇 `index.lock` 等 10 秒重试（≤3 次）。
+台账 §6.15 有完整复核明细。**两个条目现状：item 1 = Waiting（等 owner 授权真实冒烟）、item 2 = Waiting（等产品裁定）** —— 都不是「无事可做」，是有明确的外部唤醒条件。
 
 ## 四、卡在 owner（item 15，三问已挂）
 
@@ -44,4 +44,5 @@
 1. `orca bot work list` 看两个 worker；`orca bot item list` 看 item 状态。
 2. 两个 worker 交回后 **PM 独立复核**（符号清单：基线 sha 是否 = 开工 HEAD、`go doc` 抽查；L4 报告：每条判定是否都能定位到行、汇总数与表格行数是否一致），再更新 item。
 3. owner 答了 item 15 三问 ⇒ 给研发派「跑一次真实上游冒烟 + 回填 U 清单」的工（只跑一次、不批量、凭证不外传）。
-4. 收口还差：真实冒烟销账 U → 聚合层出参落地 → L4 golden → **item 1 ③ 回 resource-share 删旧物料与旧分支**。
+4. 收口还差：真实冒烟销账 U1/U2/U5/U8/U9 → **产品裁定 10 项 → 改规格 §6.3 与 SKILL.md → 复跑 L4** → **item 1 ③ 回 resource-share 删旧物料与旧分支**（清理等真实冒烟 + L4 都过再动）。
+5. **换会话时机**：owner 已授权 `orca bot new-chat`；token 守门提示上下文超线时，在「两条尾巴交回」这个收口点换一次（台账 §8.7 的「阶段收口」三条标准当前成立）。
