@@ -221,11 +221,11 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 2. coverage 的四个集合**必须是数组**（非 `null`、字段不缺失）；**该集合为空时值是 `[]`**。⚠️ **2026-12-06 更正**：原写「必须是空数组」措辞不准 —— 与第 3 条「全部渠道失败时两个集合列出全部尝试渠道」冲突（测试侧实测指出，PM 认）。正确表述：数组是强制的，空的时候是 `[]`。
 3. 整体超时 ⇒ 四集合全空；全部渠道失败 ⇒ `channelsQueried` 与 `channelsFailed` 都列出全部尝试过的渠道，另两个集合为空数组。
 4. 实现注意：`internal/mcpserver/types.go` 的 **`Envelope[T].Data`**（⚠️ 原写 `Response[T]` 是 PM 引用错类型名，2026-12-06 更正）带 `omitempty` ⇒ 失败路径给 nil 指针会让 `data` 整条消失，**失败路径必须给非 nil 的 Data**。
-5. **失败时 `data` 的序列化结果只有 `coverage` 一个键**（字节级断言锁）。形态 = **每工具一个「成功/失败共用」的数据体**，不给失败单独造 DTO：MCP 出参 schema 由 Out 的静态类型生成 ⇒ 一个工具只能有一个 Out 类型 ⇒ 独立失败 DTO 与 `Envelope[T]` 泛型不能共存；且 8 份空 DTO 更容易让实现顺手加回字段（第三批现状正是「拿零值当失败体」⇒ 顶层 8 个键全出现）。实现四条：① 顶层非 `coverage` 字段一律 `omitempty`，`coverage` 永不加；② 顶层零值但必填的字段（`count`/`dataEmpty`/`days`/`coveredCount`/`totalCount`）改指针并显式赋值，结构体字段（`query`/`priceRange`/`aliases`）同理（结构体的 omitempty 不生效）；③ **时长四字段的禁 omitempty 约束不变**（它们在数组元素与 option 内，数组缺席时不会序列化出来）；④ 成功路径把 PRD 要求的顶层键全部显式赋值 + 加「成功时键齐全」断言。
+5. **失败时 `data` 的序列化结果只有 `coverage` 一个键**（字节级断言锁）。形态 = **每工具一个「成功/失败共用」的数据体**，不给失败单独造 DTO：MCP 出参 schema 由 Out 的静态类型生成 ⇒ 一个工具只能有一个 Out 类型 ⇒ 独立失败 DTO 与 `Envelope[T]` 泛型不能共存；且 8 份空 DTO 更容易让实现顺手加回字段（第三批现状正是「拿零值当失败体」⇒ 顶层 8 个键全出现）。**实现做法（2026-12-06 晚 PM 复核工作区后定稿，取代此前的「顶层 omitempty + 指针化」方案）**：**每工具一个「成功/失败共用」的数据体 + 数据体自定义 `MarshalJSON`** —— 失败态（数据体里一个**未导出**的 `failedOnly` 标记置位）只输出 `{"coverage": {...}}`，成功态走 `type alias` 全量输出 ⇒ **成功态对外输出逐字不变**（`quotes: []` / `cheapest: null` / `cheapestAny: null` / `minPrice: null` / `maxPrice: null` 都在原位）。不给失败单独造 DTO：MCP 出参 schema 由 Out 的静态类型生成 ⇒ 一个工具只能有一个 Out 类型 ⇒ 独立失败 DTO 与 `Envelope[T]` 泛型不能共存；且 8 份空 DTO 更容易让实现顺手加回字段（第三批现状正是「拿零值当失败体」⇒ 顶层 8 个键全出现）。配套两条：① **出参 schema 要清空 `data.required`**（失败体是成功体的子集；不清空 ⇒ go-sdk 的出参校验链 `mcp/server.go` → `applySchema` 会把这次调用判成**协议级错误**，调用方拿不到 `ok=false` 的失败包络）；compare / suggest 另用 `patternProperties {"^coverage$": ...}` **精确开口**（这两个工具成功态顶层没有 coverage，声明成普通属性会对外多一个 PRD 没写的字段；放开 `additionalProperties` 则其余键全放行）。② **时长四字段的禁 omitempty 约束不变**（它们在数组元素与 option 内，数组缺席时不会序列化出来）。
 6. **参数非法路径 `data` 整体缺席**（没有渠道尝试 ⇒ 没有 coverage）—— 保持现状。
-7. **顶层 slice / map 字段也要指针化**（2026-12-06 补，研发已入库断言 `tools_test.go:126` 触发）：Go 的 `encoding/json` 里 `omitempty` 对 slice 是 **len==0 就省略** ⇒ 成功态无报价时 `quotes` 会被吞掉、`"quotes": []` 这个键消失；而不带 omitempty 又会让失败态冒出 `"quotes": []`（违 v1.9「数据字段整体缺席、不是空数组占位」）⇒ **只有指针化能同时满足两端**：`quotes *[]Quote json:"quotes,omitempty"`，成功路径显式赋 `&[]Quote{}`、失败路径 nil。同理适用于 `results` / `options` / `suggestions` / `dates` / `airports` / `aliases` 里的 `iata`/`qunar`/`fliggy` / `notes`。
+7. ~~**顶层 slice / map 字段也要指针化**~~ —— **2026-12-06 晚作废**。此条是为「顶层非 `coverage` 字段一律 omitempty」配套的（Go 的 `omitempty` 对 slice 是 len==0 就省略 ⇒ 成功态 `quotes: []` 会被吞掉）。既然第 5 条的实现形态换成**数据体自定义 `MarshalJSON`**（成功态走 `type alias`、字段与 json tag 一个都不动），**顶层集合字段指针化、可空指针字段的双层指针 `**T` 都不需要**；同理「顶层非 `coverage` 字段一律 omitempty」一并作废。替代口径：**成功态对外输出逐字等价**（改前改后同一输入同一字节），用断言锁住。
 8. **`coverage` 的四个集合字段禁 omitempty，且失败路径必须给非 nil 的空 slice**：v1.9 第 ③ 条要求四个集合**必须存在、且都是数组**（空时 `[]`）⇒ 不能 omitempty（否则字段缺失），也不能给 nil slice（Go 里 nil slice 序列化成 `null`，不是 `[]`）。整体超时时四个集合都要是 `[]`。
-9. **PRD §4.0 有一处路径笔误待更正**（已发老四，**不动版本号**）：那句「部分渠道失败不导致整体失败：ok=true，并在 `data.channelsFailed[]` 里逐条列出」应为 **`data.coverage.channelsFailed[]`**（§4.1 / §7.1 / v1.9 §4.0 正文三处一致，只有这一处少了 `coverage.`）—— 路径笔误不是口径变更 ⇒ 不进 v1.10，三处指针不牵动。
+9. **PRD §4.0 的一处路径笔误 —— 已更正入库 `8889ac7`**（**不动版本号**，仍 v1.9）：那句「部分渠道失败不导致整体失败：ok=true，并在 `data.channelsFailed[]` 里逐条列出」已改为 **`data.coverage.channelsFailed[]`**（§4.1 / §7.1 / v1.9 §4.0 正文三处一致，只有这一处少了 `coverage.`）—— 路径笔误不是口径变更 ⇒ 不进 v1.10，三处指针不牵动。老四已核过 §4.0 全文，**同类笔误只有这一处**。
 
 **PRD 变更**：§4.0 的失败示意要补成带 `data.coverage` + 一句说明 ⇒ **动了对外响应字段集 ⇒ 版本号 +1 ⇒ PRD v1.9**，由老四-产品改（已发 `msg_519466747b5c`），**研发不许自己改 PRD**。§7.1 / §4.1 不动。v1.9 定稿后 SKILL.md §0 指针、用例集头部指针、台账基准链由 PM 刷。测试侧已预告先别动手（`msg_1df7316a5b93`）。
 
@@ -237,6 +237,24 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 | `ErrNoData` 守门位零覆盖 | 属**第三批**，**必须修完才提第三批**（守门位要真被跑到，不是摆设） |
 
 **第三批新增守门断言**：整体超时 ⇒ `ok=false` + `errorType=Timeout` + `data.coverage` 存在且四集合均为 `[]` + 数据字段缺席 + 不重试；全部渠道失败 ⇒ `ok=false` + `errorType=AllChannelsUnavailable` + `data.coverage.channelsQueried` / `channelsFailed` 列出全部尝试渠道。
+
+### 6.8 第三批的对外口径裁定（2026-12-06 晚，PM 一轮拍完六封）
+
+**背景**：研发第三批复核提出一个真 bug（`aggregate.go` 的 NotFound 判定写错 ⇒ 部分成功 + 部分 NotFound 会丢报价）+ 三条对外口径；测试侧问 C43；产品侧问两件。**六封回信已发**（研发 `msg_c74bf48cba94` / `msg_36d5a461077c` / `msg_400c6db8282c`，测试 `msg_9446c5610521` / `msg_e70e78004665`，产品 `msg_40b41dde9411`）。
+
+| # | 待拍事项 | 裁定 | 依据 / 后果 |
+|---|---|---|---|
+| 1 | 出参 schema 清空 `data.required` + compare/suggest 的 `patternProperties ^coverage$` | **认可，不改 PRD** | 清空是**实现必需**（不清空 ⇒ go-sdk `applySchema` 把失败体判成协议级错误）；`patternProperties` 是**精确开口**（只放行 coverage 一个键，其余键仍 `additionalProperties=false` 严查）。字段名/类型/嵌套/顶层 `ok` 必填逐字保留 ⇒ 对外契约零变更。**台账记一笔 + golden 快照重刷**（交付物 13） |
+| 2 | `search_airports` / `reauth_channel` 失败体带不带 `data` | **不带**（按研发建议） | 通用判据：**失败体带不带 `data`，只看这个失败有没有渠道级事实可报**。走聚合层、发过渠道比价的五个（§4.1/§4.2/§4.4/§4.5/§4.6）⇒ 带 `data` 只装 `coverage`；`search_airports`（§4.3，成功态返回结构无 coverage）/`reauth_channel`（§4.8）/`check_channel_health`（§4.7）⇒ 不带（与 `InvalidArgument` 同形） |
+| 3 | 实现多给的 `AllChannelsUnavailable` | **保留，不算多给** | 它是 §4.0 的 errorType 枚举成员、§7.1「全部渠道失败」行也是它，只是 §4.3 的错误语义列表漏了 ⇒ 已请老四在 §4.3 **补一句列举**（只补列举、不动版本号） |
+| 4 | NotFound 时 `coverage.partial` 取值 | **不出现** | 第 2 条落地后 `search_airports` 的失败体没有 `data` ⇒ 没有 coverage 对象、无取值问题。比价类工具的 `partial` 仍按 §7.1 各行填（全失败/全空 ⇒ false；部分成功 ⇒ true） |
+| 5 | 超时口径（表下注「整次比价中止」vs 实现「无成功渠道才报 Timeout」） | **以 §7.1 矩阵行为准**：① `Timeout` 只在「15 秒墙钟耗尽**且未取得任何渠道结论**（既无成功也无失败）」时出现（`ok=false`、四集合全空）；② 已取得渠道结论但无成功渠道 ⇒ `AllChannelsUnavailable`（不是 Timeout）；③ 已有成功渠道 ⇒ `ok=true` 返回部分结果，**不得**用 Timeout 覆盖 | ⇒ **实现要改一处**：`aggregate.go` 的 `verdict` 现在判 `isTimedOut && len(res.Coverage.ChannelsSucceeded)==0` ⇒ Timeout，判据应是「无成功**且**无失败结论」。表下注措辞请老四澄清（不动版本号） |
+| 6 | C43：成功但无报价时 `priceRange`/`minPrice`/`maxPrice` 取值（PRD 未定义） | **取测试侧建议②「键都在、值诚实」**：`quotes: []`、`cheapest`/`cheapestAny`/`minPrice`/`maxPrice` = `null`、**`priceRange` = `{"min":0,"max":0,"spread":0}`**、`dataEmpty: true` | `priceRange` **保持值类型 struct、不改可空指针**（改成可空是对外契约变更、要动 PRD 版本号，代价大于收益）。配套：`dataEmpty=true` 时 priceRange 的 0 表示「无报价」，不是「最低 0 元」 |
+| 7 | 解法 A（失败体只输出 coverage） | **点头**，形态更正为「数据体自定义 `MarshalJSON` + 未导出 `failedOnly` 标记」 | 成功态走 `type alias` ⇒ 逐字不变 ⇒ **不需要**顶层集合字段指针化、**不需要**双层指针 `**T` ⇒ §6.7 第 5 条（顶层 omitempty）与第 7 条（指针化）**作废**，第 8 条（coverage 四集合禁 omitempty + 非 nil 空 slice）**保留** |
+
+**PRD 待办（已发老四 `msg_40b41dde9411`，四条澄清 + 一条「澄清行保留」）**：§4.0 失败体带 `data` 的适用范围、§4.3 补 `AllChannelsUnavailable` 列举、§7.1 表下注三条并列、§4.1 补成功但无报价时的取值。**四条按「澄清 / 补列举」处理 ⇒ 不动版本号（仍 v1.9），不进 v1.10，三处指针不牵动**；老四若判断哪条算口径变更需 +1，先回 PM 再动。
+
+**PM 侧实测（2026-12-06 晚）**：工作区在途代码 `go build ./...` / `go vet ./...` 通过，`go test ./internal/mcpserver/... -count=1` **全绿（15.9s）**；研发自建的 `batch3_failure_test.go` 已覆盖「失败体 data 只有 coverage 一个键 + 四集合都是数组」（含 compare/suggest 走 `patternProperties` 的路径）、「成功态键齐全（`quotes: []` / `cheapest: null`）」、「部分 NotFound 保留报价」、「InvalidArgument 无 data」，**PM 已逐条核过并跑通**。
 
 ## 七、风险与阻塞
 
