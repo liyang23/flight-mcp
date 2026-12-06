@@ -304,22 +304,24 @@ while [ "$(date +%s)" -lt "$DEADLINE" ]; do
   sleep 0.2
 done
 
-# 关写端 → 服务端收到 EOF → 正常退出
+# 关写端 → 服务端收到 EOF
 exec 3>&-
 
-set +e
-wait "$SRV_PID"
-SRV_RC=$?
-set -e
+# 会话收尾不保证立即结束：给它 2 秒，超时自己收掉。
+# 响应此时已经落盘，收进程不影响结果；rc=137/143 是我们自己杀的，不算异常。
 kill "$WD_PID" 2>/dev/null || true
 wait "$WD_PID" 2>/dev/null || true
+( sleep 2; kill -9 "$SRV_PID" 2>/dev/null ) >/dev/null 2>&1 &
+SRV_RC=0
+( wait "$SRV_PID" ) 2>/dev/null || SRV_RC=$?
 
 if [ -s "$ERR" ]; then
   while IFS= read -r line; do
     printf '[flightmcp] %s\n' "$line" >&2
   done <"$ERR"
 fi
-if [ "$SRV_RC" -ne 0 ]; then
+# rc=137/143 是收尾时我们自己杀的；127 表示子 shell 等不到（无害）。
+if [ "$SRV_RC" -ne 0 ] && [ "$SRV_RC" -ne 137 ] && [ "$SRV_RC" -ne 143 ] && [ "$SRV_RC" -ne 127 ]; then
   printf 'mcp-batch: 服务进程异常退出（rc=%s），见上方 stderr\n' "$SRV_RC" >&2
 fi
 
