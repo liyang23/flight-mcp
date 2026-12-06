@@ -3,7 +3,7 @@
 > 交付对象：李阳-项目经理 / owner ｜ 状态：**实施中**（Step 0 / Step 1 已入库；**Step 2 第一批已入库（`7e499ef`）+ 守门位 `c500ec7`**；第二批渠道适配器：去哪儿 `763cdef`、飞猪 `c5bbc79` + buildPrice 两级 `7ccb3e8`/`3ff6146` 已入库；**第三批已派工在途**（`docs/handoff-batch3.md`））
 > 仓库：`flight-mcp`（本文所有路径均为**仓库相对路径**）
 > 上游依据：`docs/qunar-flight-feasibility.md`、`docs/qunar-login-session.md`、`docs/fliggy-domestic-feasibility.md`、`docs/fliggy-international-feasibility.md`、`docs/qunar-auth-cookie-design.md`（鉴权渠道设计，2026-12-05）、`reference/python/`（Python 参考实现）、`scripts/x5/`（抓包现场）
-> **契约权威 = PRD v1.8**（`docs/spec/prd-flight-mcp.md`，老四-产品维护；v1.8 = v1.7 + §4.1 的 `channelsSkipped.reason` 枚举补第四个值 `malformed_credential`，已入库 commit `2f23f2b`，**只补列举、口径未动**；v1.7 已入库 commit `c328638`：§7.1 加 5 行 + §4.0 补 3 处半句 + 新增 AC-1.8）：工具的入参/出参字段名、统一响应包络、errorType 枚举、Offer 报价模型、凭证交付与 CDP 登录流程，一律以 PRD 为准；本方案写的是**实现要点**，与 PRD 冲突时以 PRD 为准并回来改本方案。
+> **契约权威 = PRD v1.9**（`docs/spec/prd-flight-mcp.md`，老四-产品维护；**v1.9 = v1.8 + §4.0 失败包络带 `data`（其中只装 `coverage`）、数据字段整体缺席、`coverage` 四集合必须存在且是数组、参数非法不带 `data`，已入库 commit `66f61f4`，只改 §4.0、§7.1/§4.1/其它章节一字未动**；v1.8 = v1.7 + §4.1 的 `channelsSkipped.reason` 枚举补第四个值 `malformed_credential`，已入库 commit `2f23f2b`，**只补列举、口径未动**；v1.7 已入库 commit `c328638`：§7.1 加 5 行 + §4.0 补 3 处半句 + 新增 AC-1.8）：工具的入参/出参字段名、统一响应包络、errorType 枚举、Offer 报价模型、凭证交付与 CDP 登录流程，一律以 PRD 为准；本方案写的是**实现要点**，与 PRD 冲突时以 PRD 为准并回来改本方案。
 
 ## v10 变更摘要（相对 v9）
 
@@ -1218,7 +1218,7 @@ export FLIGHT_MCP_CREDENTIAL_DIR=~/.config/flight-mcp
 
 ### 10.2 第一批语义修正批：中转时长按时刻算（sequencing 已由 PM 裁定：第三批收口后开工，2026-12-06）
 
-**为什么**：PRD §5.1 已定义「中转时长 = **上一段落地 → 下一段起飞**」「总时长 = **门到门**（末段落地 − 首段起飞）」；`internal/suggest/price.go` 现在算的是「两段飞行时长之和 − 直飞」= **绕飞增量** ⇒ **R-2（总时长增量 ≤ 180）/ R-3 / R-4（90–300 分钟）判错**（失败场景：f1=400、f2=380、直飞 650、真实地面停留 200 ⇒ PRD 口径增量 330（R-2 不满足 ⇒ 降级），现实现算成 130 ⇒ **自动采纳一个实际多花 330 分钟的方案**）。**PRD 不动**（若产品认为「绕飞增量」才是要的语义 ⇒ 那是口径变更 ⇒ 走 PRD v1.9）。
+**为什么**：PRD §5.1 已定义「中转时长 = **上一段落地 → 下一段起飞**」「总时长 = **门到门**（末段落地 − 首段起飞）」；`internal/suggest/price.go` 现在算的是「两段飞行时长之和 − 直飞」= **绕飞增量** ⇒ **R-2（总时长增量 ≤ 180）/ R-3 / R-4（90–300 分钟）判错**（失败场景：f1=400、f2=380、直飞 650、真实地面停留 200 ⇒ PRD 口径增量 330（R-2 不满足 ⇒ 降级），现实现算成 130 ⇒ **自动采纳一个实际多花 330 分钟的方案**）。**PRD 不动**（若产品认为「绕飞增量」才是要的语义 ⇒ 那是口径变更 ⇒ 走 PRD **v1.10** —— v1.9 已被「§4.0 失败包络带 `data`」占用）。
 
 **改法四条**：
 
