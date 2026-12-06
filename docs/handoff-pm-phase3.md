@@ -25,10 +25,10 @@
 
 | 谁 | 等什么 | 唤醒方式 |
 |---|---|---|
-| 大姐夫-研发 | ① 修 NotFound 判定 bug（`aggregate.go:469`）+ **改 `verdict` 一处**（超时判据：须「无成功**且**无失败结论」才 Timeout）⇒ 交**一笔** sha + `go test ./... -count=1` 原始输出；② **item 15 冒烟**：飞猪国内 + 去哪儿低价库各一次，回填 `docs/fliggy-price-basis.md` + `docs/unverified-items.md` 的 U 状态列（含 U1 若确证含税 ⇒ 连带 `internal/price/basis.go` 常量表 + `reference/channel-facts.yaml:829`） | agent 邮件 |
+| 大姐夫-研发 | ① **第三批已改完待交 sha**：NotFound 判定 + `verdict` 判据（`res.Conclusions == 0`，PM 已核代码在位）+ 台账 §6.9（已写未提交，27 项未提交改动）⇒ 交**一笔** sha + `go test ./... -count=1` 原始输出；② **贴 item 15 冒烟的错误对象**（`errorType` + `Message` 里的 detail + `Op`）—— 零成本、不打上游，PM 用它定位飞猪取数失败原因 | agent 邮件 |
 | 老四-产品 | PRD 补四条澄清（§4.0 data 适用范围 / §4.3 补列举 / §7.1 超时三条并列 / §4.1 无报价取值），**不动版本号**；U1 若确证含税 ⇒ PRD §3.2/§3.3 回填（由 PM 派工，研发不得自改 PRD） | agent 邮件 |
-| 老大-测试 | 守门位**后于实现**再写；等 PM 交同一 sha 做独立全量复跑；U1 结论出来后再按结论改断言（PM 派工） | PM 派工 |
-| **owner** | ① **item 15 已授权**（2026-12-06，一次）—— 不再等 owner；② PRD v1.9 审核 | item 15 / item 1 |
+| 老大-测试 | 守门位**后于实现**再写；等 PM 交同一 sha 做独立全量复跑；U1 结论出来后再按结论改断言（PM 派工）。**注意**：首版若只剩去哪儿一个渠道，`cheapest` 为 nil、`cheapestAny` 仍有值 ⇒ 老大据实写用例预期，别把 nil 当 bug | PM 派工 |
+| **owner** | ① **item 15 三问待拍**（2026-12-06，Needs you，各带推荐）：③ 是否补飞猪诊断 / ① 是否扩授权 V2 / ② 飞猪缺失如何处置；② PRD v1.9 审核 | item 15 / item 1 |
 
 ## 四、下一步命令（可直接跑）
 
