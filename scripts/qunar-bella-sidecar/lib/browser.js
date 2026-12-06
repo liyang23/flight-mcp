@@ -1,0 +1,123 @@
+'use strict';
+
+/**
+ * 浏览器层：用 Playwright 打开去哪儿列表页，拿到签名与签名相关的请求头。
+ *
+ * 为什么必须用浏览器（Bella 的 envHash 依赖浏览器环境）：
+ *   Bella = june_v + '##' + sha1 + '##' + envHash + '##' + nonce + '##' + keyArray，
+ *   其中 envHash = enhanceBase(JSON.stringify(envMap), ver)，
+ *   enhanceBase / nonSecure / buildBParam 是上游自研加密（yaml:690-711），
+ *   纯 node crypto 复现没有成功先例 ⇒ 只能让真实浏览器算。
+ *
+ * **绝不打印 Bella / pre / Cookie 的明文**（C-3 / C-4）：本模块只把结果**返回**给调用方，
+ * 由 main.js 写进 0600 文件；任何 console / stderr 只允许出现指纹与长度。
+ */
+
+const qunar = require('./qunar');
+
+/**
+ * 启动浏览器：优先用系统 Chrome（与 scripts/fliggy-intl-playwright 同款），
+ * 没有就回落到 Playwright 自带的 Chromium。
+ */
+async function launchBrowser() {
+  // 延迟 require：没装 playwright 时 sidecar 仍要能起来（ping / 纯函数自检不依赖它）。
+  const { chromium } = require('playwright');
+  const base = {
+    headless: true,
+    args: ['--disable-blink-features=AutomationControlled', '--ignore-certificate-errors'],
+  };
+  try {
+    return await chromium.launch(Object.assign({ channel: 'chrome' }, base));
+  } catch (err) {
+    return await chromium.launch(base);
+  }
+}
+
+/**
+ * 算出 Bella 签名与签名相关的请求头。
+ *
+ * 流程照 Python 参考实现（reference/python/qunar_flight/qunar_session.py）的行为规格：
+ *   1. 打开列表页（带出发地 / 目的地 / 日期，页面会自己发一次 touchInnerList）；
+ *   2. 从这次请求里抓 `pre` / `csht` / `wps` / 随机名 token 头；
+ *   3. 等风控脚本就位（window.Bella 是函数），在**页面上下文内**算 Bella。
+ *
+ * @param {object} body 上游请求体（不含 Bella）。
+ * @returns {Promise<{bella: string, headers: object}>}
+ */
+async function signRequest(body) {
+  const browser = await launchBrowser();
+  try {
+    const context = await browser.newContext({
+      userAgent: qunar.USER_AGENT,
+      viewport: { width: 1440, height: 900 },
+      locale: 'zh-CN',
+      timezoneId: 'Asia/Shanghai',
+      ignoreHTTPSErrors: true,
+    });
+    const page = await context.newPage();
+
+    let captured = null;
+    const onRequest = (request) => {
+      if (request.url().includes('InnerList')) {
+        try {
+          captured = request.allHeaders();
+        } catch (err) {
+          captured = null;
+        }
+      }
+    };
+    page.on('request', onRequest);
+
+    const url =
+      qunar.LIST_PAGE +
+      '?dep=' +
+      encodeURIComponent(body.depCity || '') +
+      '&arr=' +
+      encodeURIComponent(body.arrCity || '') +
+      '&date=' +
+      encodeURIComponent(body.goDate || '');
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 90000 });
+    // 风控脚本是异步注入的：等 window.Bella 就位。
+    await page.waitForFunction('() => typeof window.Bella === "function"', { timeout: 30000 });
+    // 给页面自己那次列表请求留出时间（抓 pre / token 头要用）。
+    await page.waitForTimeout(3000);
+    page.removeListener('request', onRequest);
+
+    const bella = await page.evaluate((raw) => {
+      const copy = Object.assign({}, raw);
+      copy.Bella = window.Bella(copy);
+      return copy.Bella;
+    }, body);
+
+    return {
+      bella: String(bella || ''),
+      headers: qunar.pickHeaders(captured || {}),
+    };
+  } finally {
+    await browser.close().catch(() => {});
+  }
+}
+
+/**
+ * 用 Node 自带的 fetch 发列表请求（浏览器只负责算签名）。
+ *
+ * 请求头 = 固定头 + 浏览器采集的签名头 + Cookie。
+ */
+async function postList(body, bella, headers, cookie) {
+  const signed = Object.assign({}, body);
+  signed.Bella = bella;
+
+  const requestHeaders = qunar.staticHeaders(cookie);
+  for (const key of Object.keys(headers || {})) {
+    requestHeaders[key] = headers[key];
+  }
+  const response = await fetch(qunar.INNER_LIST_URL, {
+    method: 'POST',
+    headers: requestHeaders,
+    body: JSON.stringify(signed),
+  });
+  const text = await response.text();
+  return { status: response.status, bodyText: text };
+}
+
+module.exports = { launchBrowser, signRequest, postList };

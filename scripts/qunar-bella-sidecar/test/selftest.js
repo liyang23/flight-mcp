@@ -1,0 +1,186 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * sidecar 离线自检：**不触网、不开浏览器**，全绿时打印 `ok`。
+ *
+ * 跑法：
+ *   node scripts/qunar-bella-sidecar/test/selftest.js
+ *   npm --prefix scripts/qunar-bella-sidecar run selftest
+ *
+ * 覆盖三块：
+ *   1. 纯函数层（请求体构造、请求头挑选、响应归一化、上游码分类）；
+ *   2. **风控优先**的上游码归属（code=7 / bstatus.code=10004 不得落到登录态）；
+ *   3. 协议层（stdio JSON-RPC 的 ping 往返，全程离线）。
+ */
+
+const assert = require('assert');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const qunar = require('../lib/qunar');
+
+let checks = 0;
+
+function check(name, fn) {
+  fn();
+  checks += 1;
+  process.stderr.write('  ok - ' + name + '\n');
+}
+
+// ---------------------------------------------------------------- 请求体构造
+
+check('请求体字段与上游 schema 对齐', () => {
+  const body = qunar.buildBody({ dep: '北京', arr: '上海', date: '2026-12-20', now: 1700000000000 });
+  assert.strictEqual(body.depCity, '北京');
+  assert.strictEqual(body.arrCity, '上海');
+  assert.strictEqual(body.goDate, '2026-12-20');
+  assert.strictEqual(body.from, 'touch_index_search');
+  assert.strictEqual(body.firstRequest, true);
+  assert.strictEqual(body.startNum, 0);
+  assert.strictEqual(body.sort, 5);
+  assert.strictEqual(body._v, 2);
+  assert.strictEqual(body.underageOption, '');
+  assert.strictEqual(body.r, 1700000000000);
+  assert.strictEqual(body.st, 1700000000000);
+  // Bella 由浏览器算 ⇒ 请求体里不带。
+  assert.strictEqual(body.Bella, undefined);
+});
+
+// ---------------------------------------------------------------- 请求头挑选
+
+check('请求头只保留签名相关的头 + 随机名 token 头', () => {
+  const picked = qunar.pickHeaders({
+    pre: 'PRE-VALUE',
+    csht: 'CSHT-VALUE',
+    wps: '6',
+    '09c061': 'TOKEN-VALUE',
+    'X-Requested-With': 'XMLHttpRequest',
+    'user-agent': 'UA',
+    cookie: 'JSESSIONID=SECRET',
+    'x-trace-id': 'TRACE',
+  });
+  assert.strictEqual(picked.pre, 'PRE-VALUE');
+  assert.strictEqual(picked.csht, 'CSHT-VALUE');
+  assert.strictEqual(picked.wps, '6');
+  assert.strictEqual(picked['09c061'], 'TOKEN-VALUE');
+  assert.ok(picked['X-Requested-With'] === 'XMLHttpRequest');
+  // cookie 头不走上游采集路径（会话 cookie 只由 Go 侧的凭证加载器注入）。
+  assert.strictEqual(picked.cookie, undefined);
+  assert.strictEqual(picked['x-trace-id'], undefined);
+});
+
+check('随机名 token 头识别：6 位小写 hex', () => {
+  assert.strictEqual(qunar.isTokenHeaderName('09c061'), true);
+  assert.strictEqual(qunar.isTokenHeaderName('3f1e02'), true);
+  assert.strictEqual(qunar.isTokenHeaderName('09C061'), false);
+  assert.strictEqual(qunar.isTokenHeaderName('09c0611'), false);
+  assert.strictEqual(qunar.isTokenHeaderName('pre'), false);
+});
+
+// ---------------------------------------------------------------- 上游码分类
+
+check('上游码归属：风控优先（code=7 与 bstatus.code=10004 都归风控）', () => {
+  assert.strictEqual(qunar.classify({ code: 7 }).kind, 'risk');
+  assert.strictEqual(qunar.classify({ code: 0, bstatus: { code: 10004 } }).kind, 'risk');
+  // code=8 与风控信号同时出现 ⇒ 风控优先，**不得**归登录态。
+  assert.strictEqual(qunar.classify({ code: 8, bstatus: { code: 10004 } }).kind, 'risk');
+  assert.strictEqual(qunar.classify({ code: 7, bstatus: { code: 10004 } }).kind, 'risk');
+});
+
+check('上游码归属：登录态失效归 auth', () => {
+  assert.strictEqual(qunar.classify({ code: 8 }).kind, 'auth');
+});
+
+check('上游码归属：签名失败归 signature（**不得**当无数据）', () => {
+  assert.strictEqual(qunar.classify({ code: -1 }).kind, 'signature');
+  assert.strictEqual(qunar.classify({ code: 0, bstatus: { code: 1999 } }).kind, 'signature');
+});
+
+check('上游码归属：网关参数错误归 param；成功归 ok', () => {
+  assert.strictEqual(qunar.classify({ code: 0, bstatus: { code: -50 } }).kind, 'param');
+  assert.strictEqual(qunar.classify({ code: 0, ret: true }).kind, 'ok');
+  assert.strictEqual(qunar.classify({ code: 0, data: { bstatus: { code: 10004 } } }).kind, 'risk');
+});
+
+// ---------------------------------------------------------------- 响应归一化
+
+check('响应归一化按 fallback 顺序取字段', () => {
+  const flights = qunar.normalizeFlights([
+    {
+      flightCode: 'MU5101',
+      airlineName: '东方航空',
+      depAirportName: '北京首都',
+      depTerminal: 'T2',
+      depTime: '08:00',
+      arrAirportName: '上海虹桥',
+      arrTerminal: 'T1',
+      arrTime: '10:20',
+      duration: '2h20m',
+      stop: 0,
+      planeType: '波音737-800',
+      price: 780,
+    },
+    { flightNo: 'CA1501', depAirport: 'PEK', price: '620' },
+  ]);
+  assert.strictEqual(flights.length, 2);
+  assert.strictEqual(flights[0].flightNo, 'MU5101');
+  assert.strictEqual(flights[0].airline, '东方航空');
+  assert.strictEqual(flights[0].depTerminal, 'T2');
+  assert.strictEqual(flights[0].price, 780);
+  assert.strictEqual(flights[0].stops, '0');
+  // 第二条走 fallback：flightNo / depAirport / 字符串价格。
+  assert.strictEqual(flights[1].flightNo, 'CA1501');
+  assert.strictEqual(flights[1].depAirport, 'PEK');
+  assert.strictEqual(flights[1].price, 620);
+  // 非数组 ⇒ 空列表（不抛异常）。
+  assert.deepStrictEqual(qunar.normalizeFlights(undefined), []);
+});
+
+// ---------------------------------------------------------------- 指纹纪律
+
+check('指纹是 sha256 前 8 位，且与明文无关', () => {
+  const fp = qunar.fingerprint('BELLA-PLAINTEXT-VALUE');
+  assert.strictEqual(fp.length, 8);
+  assert.ok(/^[0-9a-f]{8}$/.test(fp));
+  assert.ok(!fp.includes('BELLA'));
+  assert.strictEqual(fp, qunar.fingerprint('BELLA-PLAINTEXT-VALUE'));
+});
+
+// ---------------------------------------------------------------- 协议层
+
+check('stdio JSON-RPC 的 ping 往返（离线，不起浏览器）', () => {
+  const script = path.join(__dirname, '..', 'main.js');
+  const child = spawnSync(process.execPath, [script], {
+    input: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping', params: {} }) + '\n',
+    encoding: 'utf8',
+    timeout: 20000,
+  });
+  assert.strictEqual(child.status, 0, 'sidecar 进程退出码异常');
+  const lines = String(child.stdout || '').trim().split('\n').filter(Boolean);
+  assert.strictEqual(lines.length, 1, '期望恰好一行 JSON-RPC 响应');
+  const reply = JSON.parse(lines[0]);
+  assert.strictEqual(reply.jsonrpc, '2.0');
+  assert.strictEqual(reply.id, 1);
+  assert.strictEqual(reply.result.ok, true);
+  assert.strictEqual(reply.result.protocol, 'jsonrpc-2.0-ndjson');
+  // ping 的响应里**不得**出现任何载荷。
+  assert.ok(!('bella' in reply.result));
+  assert.ok(!('headers' in reply.result));
+});
+
+check('未知方法回错误对象，且不泄露明文', () => {
+  const script = path.join(__dirname, '..', 'main.js');
+  const child = spawnSync(process.execPath, [script], {
+    input: JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'nope', params: {} }) + '\n',
+    encoding: 'utf8',
+    timeout: 20000,
+  });
+  const reply = JSON.parse(String(child.stdout || '').trim());
+  assert.strictEqual(reply.id, 7);
+  assert.ok(reply.error, '期望错误对象');
+  assert.strictEqual(reply.error.code, -32601);
+});
+
+process.stderr.write('selftest: ' + checks + ' 项通过\n');
+process.stdout.write('ok\n');

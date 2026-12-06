@@ -40,6 +40,7 @@ import (
 	"flight-mcp/internal/channel"
 	"flight-mcp/internal/channelid"
 	"flight-mcp/internal/coverage"
+	"flight-mcp/internal/credential"
 	"flight-mcp/internal/price"
 )
 
@@ -334,10 +335,17 @@ func (a *aggregator) queryChannel(ctx context.Context, id channelid.ID, r routeQ
 			Reason: coverage.ReasonNotApplicable, Message: "人机验证渠道首批不接入直连（二期 sidecar）"}
 	}
 	// B 类（需凭证）渠道：没有可用凭证就安静缺席（不是故障）。
+	//
+	// **渠道已登记直连适配器时交给适配器判定**：适配器按本地凭证的真实状态返回
+	// 「压根没有凭证」（⇒ skipped/no_credential，AC-5.6）或「凭证格式非法」
+	// （⇒ skipped/malformed_credential）；本层不再提前跳过。
+	// 没登记适配器（未开启真实触网 / 本批没有实现）⇒ 照旧安静缺席。
 	if capability.AuthClass == channel.AuthClassCredential {
-		return channelResult{ID: id, Status: coverage.StatusSkipped,
-			Reason:  coverage.ReasonNoCredential,
-			Message: "鉴权渠道本次未参与：本地没有可用凭证（本批未接入凭证加载与 CDP 登录）"}
+		if _, ok := a.registry.QuerierOf(id); !ok {
+			return channelResult{ID: id, Status: coverage.StatusSkipped,
+				Reason:  coverage.ReasonNoCredential,
+				Message: "鉴权渠道本次未参与：本地没有可用凭证（本批未接入凭证加载与 CDP 登录）"}
+		}
 	}
 	querier, ok := a.registry.QuerierOf(id)
 	if !ok {
@@ -356,6 +364,21 @@ func (a *aggregator) queryChannel(ctx context.Context, id channelid.ID, r routeQ
 		// 「渠道正常但确实无价」不是错误：算成功（边界清单第 20 行）。
 		if errors.Is(err, apperr.ErrNoData) {
 			return channelResult{ID: id, Status: coverage.StatusSucceeded}
+		}
+		// 「压根没有凭证」也不是错误：鉴权渠道安静缺席（PRD §4.1 / AC-5.6）——
+		// 进 channelsSkipped（reason=no_credential，诊断 errorType=CredentialRequired），
+		// **不进 channelsFailed**，**不触发** AllChannelsUnavailable。
+		if errors.Is(err, apperr.ErrNoCredential) {
+			return channelResult{ID: id, Status: coverage.StatusSkipped,
+				Reason:  coverage.ReasonNoCredential,
+				Message: "鉴权渠道本次未参与：本地没有可用凭证"}
+		}
+		// 凭证文件在、但本地判定不可用（格式非法 / 权限宽于 0600）⇒ 同样不触网、
+		// 不算失败：进 channelsSkipped（reason=malformed_credential）。
+		if errors.Is(err, credential.ErrMalformed) || errors.Is(err, credential.ErrPermissionTooWide) {
+			return channelResult{ID: id, Status: coverage.StatusSkipped,
+				Reason:  coverage.ReasonMalformedCredential,
+				Message: apperr.UserMessage(err)}
 		}
 		// 被整体墙钟预算掐断 ⇒ 这个渠道**未完成**、没给出结论
 		// （整体超时的判据是「没有任何渠道结论」）。

@@ -424,6 +424,15 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 6. **改动清单**：`docs/intl-calendar-scope-change-list.md`（逐文件 → 改了什么 → 为什么 → 引用哪条裁定）。
 7. **PM 复核补改（2026-12-06，同一 item）**：PM 指出 §4.7 的 `check_channel_health` 是本轮 spec 的**漏项** —— `supportedChannels` 是**对外响应字段**，把「没有直连适配器、首批明确不实现」的 `fliggy_intl_calendar` 列在里面 = 对外声称它受支持，与 owner「对外不再声称首批支持国际日期比价」的决策直接冲突；且同一工具里 `fliggy_intl_detail` 已在 `deferredChannels` 里带原因，不该两套标准。⇒ **`fliggy_intl_calendar` 从 `supportedChannels` 移到 `deferredChannels`**：代码 `internal/mcpserver/tools.go`（`supported` 去掉该渠道 + `deferred` 加一条）+ PRD §4.7 说明注与 JSON 示例同步 + 变更记录加第 9 条 + 新增回归用例 2 条（`internal/mcpserver/channel_health_scope_test.go`：默认 `supportedChannels` 只含 `qunar_lowprice` / `qunar_list` / `fliggy_domestic`、`deferredChannels` 含两个国际线渠道且各有原因、显式点名延后渠道仍不进 `supportedChannels`）。**PRD 版本号仍 v1.10**（本次是把 §4.7 补齐到 v1.10 已记录的裁定，未新增口径、未再 +1）；AC-5.5 未触碰（仍成立），AC 子项数仍 111。
 
+### 6.21 item 23 第 1 期：去哪儿 Bella 签名 sidecar + qunar_list 适配器（2026-12-07，研发侧补记）
+
+1. **sidecar（新增）**：`scripts/qunar-bella-sidecar/`（Node + Playwright，stdio JSON-RPC / NDJSON）—— 算 `Bella` / `pre` / `wps` / `csht` 等签名头与 6 位小写 hex 的随机名 token 头；方法 `ping`（离线）/ `sign` / `search`；**载荷只走仓库外 0600 临时文件，JSON-RPC 通道只走控制数据**（ok / `sha256[:8]` 指纹 / 错误类名），stdout/stderr 无凭证明文。
+2. **Go 侧（新增）**：`internal/sidecar/`（stdio JSON-RPC 客户端 + 0600 载荷文件读写）、`internal/qunarlist/`（请求构造 → 注入 cookie 与签名头 → 发请求 → 解析 → 归一化明细级 `Quote`，上游码→`errorType` 映射，**风控优先**）、`internal/channelset` 登记 `qunar_list`；聚合层（`internal/mcpserver/aggregate.go`）的 B 类渠道分支改为「**登记了适配器就交给适配器判定**」：适配器按本地凭证的真实状态返回「压根没有凭证」（⇒ `skipped/no_credential`）或「凭证格式非法 / 权限宽于 0600」（⇒ `skipped/malformed_credential`）⇒ **不触网、不进 channelsFailed、不触发 AllChannelsUnavailable**（AC-5.6）。上游地址走硬编码常量（C-8 白名单面：`Options.Endpoint` **只允许回环地址**，且只给离线测试用）；sidecar 侧的列表地址同样是固定常量。
+3. **口径纪律**：对外字段集 / 固定文案 / `priceBasis` / `comparable` 与 `internal/price/basis.go` 常量表**一字未改**；PRD 版本号**不动**（仍 v1.11）、`SKILL.md` 未动；cookie **只**来自第 1 期凭证加载器（sidecar 无凭证存储，**未另起凭证面**）；本轮**不触网、不开真浏览器、不做人工登录、不读真实凭证文件**。
+4. **离线验证**：`go build ./... && go vet ./... && gofmt -l .` 零输出；`go test ./... -count=1` **0 FAIL**（顶层 PASS **364** / SKIP 0 / FAIL 0，子用例 **172** / FAIL 0，15 包 ok）；sidecar 离线自检 **11 项通过**、末行打印 `ok`。交付报告见 `docs/qunar-list-phase1-report.md`。
+5. **仍未验证（交回 owner / PM）**：① **真实上游一次没跑** —— Bella 是否被上游接受、签名头真实取值、请求体字段名都只有静态推演；② **夹具是合成的**（`internal/qunarlist/testdata/touch_inner_list_ok.json` 内已写明），真实响应可能推翻字段名与归一化 fallback 顺序；③ 浏览器签名链路未验证（Playwright 未装、浏览器未起，只测了纯函数层与假 sidecar）；④ 价格口径仍 `tax_unknown`，含税与可出票须 owner 登录后实测（item 22 ⑤）；⑤ sidecar 20 秒预算 vs 工具级 15 秒的边界未实测（超时会先撞墙钟报 Timeout）。
+6. **预算回填**：模型调用 **199** 次 / 工具调用 **123** 次（**超**派工预算 ≤60 次模型调用 —— 原因是依据文件读全 + 多次修编译/测试错误；**未自行扩范围**，产出仍在派工边界内）。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
