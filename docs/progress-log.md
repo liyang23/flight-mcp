@@ -64,8 +64,8 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 
 ## 六、下一步（按序）
 
-1. **研发（第一批收尾）**：修完下表 3 个阻断项（+ handoff 里的 4 条应改）→ 回归 `go build ./...` + `go test -count=1 ./...` 全绿 → **一个 commit** 带 `internal/suggest/*`（显式路径 add；测试侧那 3 个已跟踪的 `ac*_pending_l0_test.go` 由研发那笔一并带上，为保 HEAD 绿；**测试侧新增的 `ac8_candidates_l0_test.go` 不进研发那笔，由 PM 统一入库**——但**必须等实现入库后**才能提，见 §6.5）→ 交 `go doc -all ./internal/suggest` 导出符号清单 → **PM 刷 `docs/step1-symbol-inventory.md` 并转测试侧**。⏳ 当前：**2 条红（阻断项 ①③）已修绿**，十三个包全 ok，但**提交压着没提**——修复 worker 仍在 working，提在它的在途改动上会变成两笔；worker 一报告就按显式路径提一笔、随即交 sha + 清单。**那个 sha 才是「第一批实现绿」的验收点**（见 §6.5 第一条澄清）。
-2. **研发（第二批）**：渠道适配器（Step 2 去哪儿低价 **已落 `763cdef`**；Step 3 飞猪国内 **已落 `c5bbc79`**，含税口径钉死 `tax_unknown`）→ **第三批 `mcpserver` 聚合层与出参填充**（L4 golden 前置，第二批一落地就起；方案 v9 §10.1 的聚合层超时规则必须实现，§6.4 两条出参硬约束必须实现）。**第三批明确「不加」option 的 per-leg `durationMin`**（产品核过：对外响应字段集是口径、在 PRD 没写处加字段 = 口径变更 ⇒ 要 v1.9；逐航段时长已在 `Quote.Segments[].durationMin`，option 级时长用 `totalDurationMin` / `transferDurationMin` / `durationKnown`）。**若第三批确实需要逐段分钟数 ⇒ 回产品走 v1.9，不许在实现里临时加字段。**
+1. **研发（第一批收尾）**：✅ **已完成** —— 实现 `7e499ef`（10 个文件）+ 守门位 `c500ec7`（PM 代提 2 个守门文件）；PM 干净 clone 复验 `internal/suggest` 59 PASS / 0 FAIL、`mcpserver` 6 PASS / 0 FAIL、build/vet/gofmt 全过；测试侧在 `c500ec7` 上独立全量复跑 **264 顶层 PASS / 0 FAIL**（子用例 152 / 0）。**第一批收口，验收点 = `c500ec7`。** 残留：PM 刷 `docs/step1-symbol-inventory.md`（基线仍停在 `1076a5b`，待刷到 `c500ec7`）。
+2. **研发（第二批）**：渠道适配器（Step 2 去哪儿低价 **已落 `763cdef`**；Step 3 飞猪国内 **已落 `c5bbc79`**，含税口径钉死 `tax_unknown`；另有 `7ccb3e8` + `207e60e`，见 §6.5 ⑩）→ **第三批 `mcpserver` 聚合层与出参填充**（L4 golden 前置）—— **spec 已落 `docs/handoff-batch3.md`（PM 写，2026-12-06）**：范围（做什么/不做什么）+ **七条实现层硬约束**（禁 omitempty、nil 排末尾、0 哨兵→null、判未知只认 `durationKnown`、`buildPrice` 不作 `totalPrice`、整体超时必带 `ClassTimeout`、对外字段名）+ 八条守门断言 + 提交纪律 + 三步验收流程。**第三批明确「不加」option 的 per-leg `durationMin`**（产品核过：对外响应字段集是口径、在 PRD 没写处加字段 = 口径变更 ⇒ 要 v1.9；逐航段时长已在 `Quote.Segments[].durationMin`，option 级时长用 `totalDurationMin` / `transferDurationMin` / `durationKnown`）。**若第三批确实需要逐段分钟数 ⇒ 回产品走 v1.9，不许在实现里临时加字段。**
 3. **测试**：新会话从 `docs/handoff-test-l1l2.md` 续；等研发交符号清单后作 L1 断言基准；研发提交第一批后**独立复跑 L0 44 条**；整体超时用例等第三批；**用例集头部指针已从 PRD v1.7 切到 v1.8（`2f23f2b`，用例集 v4.12 已切）**；**扫一眼用例集里「与 12 个内部 kind 都不同值」那条断言的残留，12 要改 13**。
 4. **产品**：✅ 边界清单 v3 只读核**已收口**（与 PRD v1.8 逐字对得上，第 12 行 = `parse` 维持）；⏳ 无待办。
 5. **PM**：研发每次动 `internal/suggest` / `internal/mcpserver` 后重刷 `docs/step1-symbol-inventory.md`；L4 golden 开跑前把基准锁死；~~统一提交测试侧那 8 个未跟踪 `*_test.go`~~ → **已完成（`20244a3`）**；⏳ **待办：研发那笔实现入库后，统一提测试侧新增的 `internal/suggest/ac8_candidates_l0_test.go`**（守门位用例，现在**不能**单独提——它调用 `suggest.GenerateCandidates` 等**尚未入库**的实现符号，单独提会把主干带红）；⏳ **研发交 sha 后，在干净 clone 里复验那一版 HEAD**（那次才是「第一批实现绿」的证明，见 §6.5 第一条）。
@@ -147,7 +147,9 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 | 1 | 研发 | 一笔提交：实现 7 个文件 + **研发自己的 `judge_step1_test.go`（22 条 `TestStep1_*`）** + 测试侧那 3 个已跟踪的 `ac*_pending_l0_test.go`（**不含** `ac8_candidates_l0_test.go`） | 绿 —— **`7e499ef`** ✅ |
 | 2 | **PM** | 提**两个**守门文件（同笔）：`internal/suggest/ac8_candidates_l0_test.go`（2 条）+ `internal/mcpserver/mcpserver_l2_durationnull_test.go`（2 条）。**必须后于实现**——`ac8_candidates_l0_test.go` 调用 `suggest.GenerateCandidates` / `suggest.NewPriceIndex` / `IndexEntry.Dep` / 本地 `l0IntPtr`，这些在实现入库前不在 HEAD 上，单独提会**编译失败** | 绿 —— **`c500ec7`** ✅ |
 | 3 | **PM** | 干净 clone 复验那一版 HEAD ⇒ **一次同时覆盖实现 + 3 个已跟踪适配 + 守门位**（判据见下） | **已完成 ✅**（见下表） |
-| 4 | 测试侧 | 在 **`c500ec7`** 上独立全量复跑（405 条），失败按四类分开报，输出原样贴回 | ⏳ 在途 |
+| 4 | 测试侧 | 在 **`c500ec7`** 上独立全量复跑（405 条），失败按四类分开报，输出原样贴回 | ✅ **已完成：264 顶层 PASS / 0 FAIL、子用例 152 / 0 FAIL、十三个包全 ok、build/vet exit 0、gofmt 零输出**（`git archive c500ec7` 干净检出，未动共享工作树） |
+
+**第一批到此收口。** 验收点 = **`c500ec7`**。分包实测：`internal/suggest` 59、`price` 52、`httpx` 28、`coverage` 25、`channel/qunar` 20、`channel` 17、`channel/fliggy` 17、`redact` 14、`apperr` 13、`geo` 13、`mcpserver` 6 = 264。
 
 **第 3 步的验收判据（双验，2026-12-06 按测试侧实测校正）**
 
@@ -176,6 +178,8 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 **⑧ 又一处 PM 计数错误（已认，2026-12-06）**：PM 给第 3 步定的判据是「跑满 6+29+2 = **37** 条」，**漏算了研发自己那 22 条 `TestStep1_*`**（`internal/suggest/judge_step1_test.go`，解 tag 后才跑）。测试侧实测：**工作树 59 条 `--- PASS`；同一 HEAD（`c5bbc79`，tag 未解）只有 6 条**。**以 59 条为准，判据已按上表改为「≥37 且 0 FAIL + 文件清单双验」，硬底线是「不再是 6 条」。**
 
 **⑨ 第三处数字口径差（2026-12-06，已澄清）**：研发回信说「干净检出 `internal/suggest` **59** 条」，测试侧在 `c500ec7` 之前的干净检出实测是 **57** —— 差的 2 条是守门位用例，**在未跟踪文件里，不进干净检出**（`go test` 会编译未跟踪的 `*_test.go`，所以在工作树里跑是 59，`git archive` 掏出来的干净检出是 57）。⇒ **「59」只在守门位入库之后成立**，现在守门位已入库（`c500ec7`），干净检出实测 **59 PASS / 0 FAIL**。**口径统一为：工作树数字与干净检出数字不可混用，报数时必须说清是哪一种。**
+
+**⑩ 一次提交裹夹（2026-12-06，研发自报 + 已自纠）**：研发提交交接文档那笔 **`7ccb3e8`** 时，把飞猪 worker **自己 `git add` 过、仍留在暂存区**的 4 个文件一起提了 —— `internal/channel/fliggy/{search.go, fliggy.go, fliggy_contract_test.go}` + `docs/fliggy-price-basis.md`。**代码层面无损失**（内容 = PM 裁定的「`buildPrice` 不作对外 `totalPrice`、回退改 PRD 两级」，实现完整、契约测试与文档同步、`internal/channel/fliggy` 全绿），只是 **commit 归类错了**。研发按纪律**只在顶上追加修正 commit `207e60e`**（记经过与教训，**不改历史**），教训写进 `docs/handoff-batch2.md` §6：**共享工作区里暂存区不是研发独占的**，提交前 `git diff --cached --name-only` 要逐行核。**PM 已把这条并进第三批 spec 的提交纪律节（`docs/handoff-batch3.md` §5）。**
 
 ## 七、风险与阻塞
 
