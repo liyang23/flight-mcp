@@ -1,0 +1,468 @@
+// Package cdp 实现「服务自己起浏览器 → 用户在弹出页面完成去哪儿登录 → 抓 cookie →
+// 关浏览器删临时 profile」的 CDP 登录流程（PRD §3.7）。
+//
+// 硬约束（不可放宽）：
+//
+//   - CDP 端口只监听 127.0.0.1；端口被占用时顺延，最多试 10 个，都不行 ⇒ browser_unavailable（C-9）。
+//   - 临时 profile 落在**仓库外**，流程结束（成功或失败）即删（C-10）。
+//   - cookie 明文只在本进程内存里流转；日志与错误里**不得**出现明文或片段（C-3 / C-4）。
+//   - 本包**不触网**：只连本机回环上的 CDP 端点，不请求任何上游。
+package cdp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
+
+	"flight-mcp/internal/apperr"
+	"flight-mcp/internal/channelid"
+	"flight-mcp/internal/config"
+	"flight-mcp/internal/credential"
+)
+
+const (
+	// DefaultPort 是 CDP 端口起始值（与 config.DefaultCDPDebugPort 一致）。
+	DefaultPort = 9222
+	// DefaultPortLimit 是端口顺延上限：起始端口起的 10 个端口都占着 ⇒ browser_unavailable。
+	DefaultPortLimit = 10
+	// DefaultTimeout 是等待人工登录的**无活动**超时（5 分钟，PRD §3.7.3）。
+	DefaultTimeout = 5 * time.Minute
+	// DefaultPollInterval 是轮询间隔。
+	DefaultPollInterval = time.Second
+	// DefaultEndpointTimeout 是等 CDP 端点就绪的时限。
+	DefaultEndpointTimeout = 20 * time.Second
+	// DefaultLoginURL 是去哪儿首页（用户在这个页面里自己完成登录）。
+	DefaultLoginURL = "https://flight.qunar.com/"
+	// EnvChromePath 指定 Chrome/Chromium 可执行文件（**只放路径**，不放任何凭证）。
+	EnvChromePath = "FLIGHT_MCP_CHROME_PATH"
+)
+
+// Options 是一次 CDP 登录的运行参数。
+type Options struct {
+	// ChromePath 是浏览器可执行文件路径；空 = 自动探测。
+	ChromePath string
+	// Port 是 CDP 端口起始值。
+	Port int
+	// PortLimit 是端口顺延上限。
+	PortLimit int
+	// ProfileParent 是临时 profile 的父目录（必须在仓库外）；空 = 系统临时目录。
+	ProfileParent string
+	// Timeout 是等待人工登录的无活动超时。
+	Timeout time.Duration
+	// PollInterval 是轮询间隔。
+	PollInterval time.Duration
+	// EndpointTimeout 是等 CDP 端点就绪的时限。
+	EndpointTimeout time.Duration
+	// LoginURL 是打开的登录页。
+	LoginURL string
+}
+
+// launcher 启动浏览器进程，返回的 stop 负责收尾（关浏览器）。
+type launcher func(ctx context.Context, chromePath string, args []string) (stop func(), err error)
+
+// Runner 执行 CDP 登录流程。
+type Runner struct {
+	opts Options
+	// launch 是启动钩子；测试注入假实现（本轮不真开浏览器）。
+	launch launcher
+}
+
+// NewRunner 按进程配置造一个 CDP 登录执行器。
+func NewRunner(cfg config.Config) *Runner {
+	return &Runner{
+		opts: Options{
+			ChromePath:      os.Getenv(EnvChromePath),
+			Port:            cfg.CDPDebugPort,
+			PortLimit:       DefaultPortLimit,
+			ProfileParent:   cfg.ChromeProfileDir,
+			Timeout:         DefaultTimeout,
+			PollInterval:    DefaultPollInterval,
+			EndpointTimeout: DefaultEndpointTimeout,
+			LoginURL:        DefaultLoginURL,
+		},
+	}
+}
+
+// Run 执行一次 CDP 登录，返回抓到的 cookie 明文。
+//
+// 返回的 cookie **不得**进日志或响应：调用方负责落盘（C-3 / C-4）。
+// 四类失败按 apperr 的哨兵返回，调用方用 apperr.KindCode 拿对外 errorType。
+func (r *Runner) Run(ctx context.Context, ch channelid.ID) ([]credential.CookiePair, error) {
+	opts := r.opts
+	chromePath := opts.ChromePath
+	if chromePath == "" {
+		chromePath = findChrome()
+	}
+	if chromePath == "" {
+		return nil, cdpErr(apperr.ErrBrowserUnavailable, "本机没找到可用的 Chrome/Chromium")
+	}
+
+	port, err := pickPort(opts.Port, opts.PortLimit)
+	if err != nil {
+		return nil, err
+	}
+
+	profileDir, err := makeProfileDir(opts.ProfileParent)
+	if err != nil {
+		return nil, cdpErr(apperr.ErrBrowserUnavailable, "建临时 profile 失败：%v", err)
+	}
+	// C-10：用完即删（成功与失败都删）。
+	defer func() { _ = os.RemoveAll(profileDir) }()
+
+	args := []string{
+		"--remote-debugging-port=" + strconv.Itoa(port),
+		"--remote-debugging-address=127.0.0.1", // C-9：只绑回环
+		"--user-data-dir=" + profileDir,
+		"--no-first-run",
+		"--no-default-browser-check",
+		"--disable-background-networking",
+		opts.LoginURL,
+	}
+	launch := r.launch
+	if launch == nil {
+		launch = launchChrome
+	}
+	stop, err := launch(ctx, chromePath, args)
+	if err != nil {
+		return nil, cdpErr(apperr.ErrBrowserUnavailable, "拉起浏览器失败：%v", err)
+	}
+	defer stop()
+
+	wsURL, err := waitEndpoint(ctx, port, opts.EndpointTimeout)
+	if err != nil {
+		return nil, cdpErr(apperr.ErrBrowserUnavailable, "CDP 端点没就绪：%v", err)
+	}
+	conn, err := wsDial(ctx, wsURL)
+	if err != nil {
+		return nil, cdpErr(apperr.ErrBrowserUnavailable, "连 CDP 失败：%v", err)
+	}
+	defer conn.close()
+
+	return waitLogin(ctx, &cdpSession{ws: conn}, opts)
+}
+
+// cdpErr 造一个带分类的错误（对外 errorType 一律由 apperr.KindCode 决定）。
+func cdpErr(sentinel error, format string, args ...any) error {
+	return apperr.New(sentinel, apperr.ClassLoginRequired, "", "cdp.login", fmt.Sprintf(format, args...))
+}
+
+// pickPort 从 start 起顺延找空闲端口；limit 个都占着 ⇒ browser_unavailable。
+func pickPort(start, limit int) (int, error) {
+	if start <= 0 {
+		start = DefaultPort
+	}
+	if limit <= 0 {
+		limit = DefaultPortLimit
+	}
+	for i := 0; i < limit; i++ {
+		p := start + i
+		if p > 65535 {
+			break
+		}
+		ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(p))
+		if err != nil {
+			continue
+		}
+		_ = ln.Close()
+		return p, nil
+	}
+	return 0, cdpErr(apperr.ErrBrowserUnavailable, "CDP 端口 %d..%d 都被占用", start, start+limit-1)
+}
+
+// makeProfileDir 在仓库外建临时 profile 目录（0700，用完即删）。
+func makeProfileDir(parent string) (string, error) {
+	if parent == "" {
+		parent = os.TempDir()
+	}
+	if _, err := os.Stat(parent); os.IsNotExist(err) {
+		if err := os.MkdirAll(parent, 0o700); err != nil {
+			return "", err
+		}
+		_ = os.Chmod(parent, 0o700)
+	}
+	return os.MkdirTemp(parent, "flight-mcp-cdp-")
+}
+
+// launchChrome 真启动浏览器（生产路径）。
+//
+// 浏览器进程的 stdout / stderr 一律丢弃：里面可能有 URL 与 cookie 片段，
+// 不能进日志（C-3 / C-4）。
+func launchChrome(ctx context.Context, chromePath string, args []string) (func(), error) {
+	cmd := exec.CommandContext(ctx, chromePath, args...)
+	cmd.Stdout = io.Discard
+	cmd.Stderr = io.Discard
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	return func() {
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+		_ = cmd.Wait()
+	}, nil
+}
+
+// findChrome 在常见位置找 Chrome / Chromium；找不到返回空串。
+func findChrome() string {
+	candidates := []string{
+		"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+		"/Applications/Chromium.app/Contents/MacOS/Chromium",
+		"/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+		"/usr/bin/google-chrome",
+		"/usr/bin/chromium",
+		"/usr/bin/chromium-browser",
+	}
+	for _, p := range candidates {
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			return p
+		}
+	}
+	for _, name := range []string{"google-chrome", "chromium", "chromium-browser"} {
+		if p, err := exec.LookPath(name); err == nil {
+			return p
+		}
+	}
+	return ""
+}
+
+// waitEndpoint 等 CDP 的 HTTP 端点就绪，返回浏览器级 WebSocket 地址。
+func waitEndpoint(ctx context.Context, port int, timeout time.Duration) (string, error) {
+	if timeout <= 0 {
+		timeout = DefaultEndpointTimeout
+	}
+	deadline := time.Now().Add(timeout)
+	var lastErr error
+	for {
+		wsURL, err := fetchEndpoint(ctx, port)
+		if err == nil {
+			return wsURL, nil
+		}
+		lastErr = err
+		if time.Now().After(deadline) {
+			return "", lastErr
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+}
+
+// fetchEndpoint 读 CDP 的 /json/version，拿浏览器级 WebSocket 地址。
+//
+// 主机名一律换成本机回环（C-9：即便浏览器把地址报成别的，也只连 127.0.0.1）。
+func fetchEndpoint(ctx context.Context, port int) (string, error) {
+	target := fmt.Sprintf("http://127.0.0.1:%d/json/version", port)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	var out struct {
+		WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&out); err != nil {
+		return "", err
+	}
+	if out.WebSocketDebuggerURL == "" {
+		return "", errors.New("没有 webSocketDebuggerUrl")
+	}
+	u, err := url.Parse(out.WebSocketDebuggerURL)
+	if err != nil {
+		return "", err
+	}
+	u.Scheme = "ws"
+	u.Host = net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	return u.String(), nil
+}
+
+// cdpSession 是与 Chrome DevTools 协议的一次会话。
+type cdpSession struct {
+	ws     *wsConn
+	nextID int
+}
+
+// call 发一条 CDP 命令并等它的应答（期间跳过事件消息）。
+func (s *cdpSession) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	s.nextID++
+	id := s.nextID
+	req := map[string]any{"id": id, "method": method}
+	if params != nil {
+		req["params"] = params
+	}
+	raw, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	s.ws.setDeadline(ctx)
+	if err := s.ws.writeFrame(opText, raw); err != nil {
+		return nil, err
+	}
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		msg, err := s.ws.readMessage()
+		if err != nil {
+			return nil, err
+		}
+		var resp struct {
+			ID     int             `json:"id"`
+			Result json.RawMessage `json:"result"`
+			Error  *struct {
+				Code    int    `json:"code"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal(msg, &resp); err != nil {
+			continue
+		}
+		if resp.ID != id {
+			continue // 事件消息
+		}
+		if resp.Error != nil {
+			return nil, fmt.Errorf("CDP %s 失败：%s", method, resp.Error.Message)
+		}
+		return resp.Result, nil
+	}
+}
+
+// cookies 取浏览器里的全部 cookie（明文只在进程内存里流转）。
+func (s *cdpSession) cookies(ctx context.Context) ([]credential.CookiePair, error) {
+	raw, err := s.call(ctx, "Storage.getCookies", nil)
+	if err != nil {
+		// 老版本 Chrome 没有 Storage.getCookies，退回 Network.getAllCookies。
+		raw, err = s.call(ctx, "Network.getAllCookies", nil)
+		if err != nil {
+			return nil, err
+		}
+	}
+	var out struct {
+		Cookies []struct {
+			Name     string  `json:"name"`
+			Value    string  `json:"value"`
+			Domain   string  `json:"domain"`
+			Path     string  `json:"path"`
+			Expires  float64 `json:"expires"`
+			HTTPOnly bool    `json:"httpOnly"`
+			Secure   bool    `json:"secure"`
+		} `json:"cookies"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("解析 cookie 失败：%w", err)
+	}
+	pairs := make([]credential.CookiePair, 0, len(out.Cookies))
+	for _, ck := range out.Cookies {
+		expires := int64(0)
+		if ck.Expires > 0 {
+			expires = int64(ck.Expires)
+		}
+		pairs = append(pairs, credential.CookiePair{
+			Name:     ck.Name,
+			Value:    ck.Value,
+			Domain:   ck.Domain,
+			Path:     ck.Path,
+			Secure:   ck.Secure,
+			HTTPOnly: ck.HTTPOnly,
+			Expires:  expires,
+		})
+	}
+	return pairs, nil
+}
+
+// pageURL 取当前页面 URL（判断用户是否已离开登录页）；拿不到返回空串。
+func (s *cdpSession) pageURL(ctx context.Context) string {
+	raw, err := s.call(ctx, "Target.getTargets", nil)
+	if err != nil {
+		return ""
+	}
+	var out struct {
+		TargetInfos []struct {
+			Type string `json:"type"`
+			URL  string `json:"url"`
+		} `json:"targetInfos"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return ""
+	}
+	for _, t := range out.TargetInfos {
+		if t.Type == "page" && t.URL != "" {
+			return t.URL
+		}
+	}
+	return ""
+}
+
+// waitLogin 等用户完成登录。
+//
+// 判据：
+//
+//   - 抓到含 JSESSIONID 的 cookie ⇒ 成功。
+//   - 用户从登录页回到了业务页却仍没有 JSESSIONID ⇒ login_state_missing。
+//   - timeout 内**没有任何变化**（cookie 集合不变）⇒ login_abandoned。
+func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credential.CookiePair, error) {
+	timeout := opts.Timeout
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
+	poll := opts.PollInterval
+	if poll <= 0 {
+		poll = DefaultPollInterval
+	}
+	last := ""
+	lastChange := time.Now()
+	sawLoginPage := false
+	for {
+		cookies, err := sess.cookies(ctx)
+		if err == nil {
+			if credential.HasSessionCookie(cookies) {
+				return cookies, nil
+			}
+			if fp := credential.Fingerprint(cookies); fp != last {
+				last = fp
+				lastChange = time.Now()
+			}
+		}
+		if pageURL := sess.pageURL(ctx); pageURL != "" {
+			switch {
+			case isLoginURL(pageURL):
+				sawLoginPage = true
+			case sawLoginPage && strings.Contains(pageURL, "qunar.com"):
+				// 登录页走完了却没拿到会话标识。
+				return nil, cdpErr(apperr.ErrLoginStateMissing, "登录页已离开但没拿到 JSESSIONID")
+			}
+		}
+		if time.Since(lastChange) >= timeout {
+			return nil, cdpErr(apperr.ErrLoginAbandoned, "等待人工登录超时（%s 无活动）", timeout)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, cdpErr(apperr.ErrLoginAbandoned, "等待人工登录被中断")
+		case <-time.After(poll):
+		}
+	}
+}
+
+// isLoginURL 判断是不是登录页（去哪儿 passport / 通用 login 路径）。
+func isLoginURL(u string) bool {
+	lower := strings.ToLower(u)
+	return strings.Contains(lower, "passport.qunar.com") || strings.Contains(lower, "login")
+}

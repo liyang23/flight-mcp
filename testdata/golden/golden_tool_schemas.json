@@ -154,6 +154,9 @@
                       "message": {
                         "type": "string"
                       },
+                      "reason": {
+                        "type": "string"
+                      },
                       "retryAfterSec": {
                         "type": "integer"
                       }
@@ -1008,6 +1011,129 @@
       "properties": {
         "data": {
           "additionalProperties": false,
+          "patternProperties": {
+            "^coverage$": {
+              "additionalProperties": false,
+              "properties": {
+                "arrAirportsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsFailed": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "channel": {
+                        "type": "string"
+                      },
+                      "class": {
+                        "type": "string"
+                      },
+                      "errorType": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "retryAfterSec": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "channel",
+                      "errorType",
+                      "message"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsSkipped": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "channel": {
+                        "type": "string"
+                      },
+                      "errorType": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "channel",
+                      "reason"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsSucceeded": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "depAirportsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "note": {
+                  "type": "string"
+                },
+                "partial": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "channelsQueried",
+                "channelsSucceeded",
+                "channelsSkipped",
+                "channelsFailed",
+                "depAirportsQueried",
+                "arrAirportsQueried",
+                "partial",
+                "note"
+              ],
+              "type": "object"
+            }
+          },
           "properties": {
             "channel": {
               "type": "string"
@@ -1206,6 +1332,9 @@
                         "type": "string"
                       },
                       "message": {
+                        "type": "string"
+                      },
+                      "reason": {
                         "type": "string"
                       },
                       "retryAfterSec": {
@@ -1654,6 +1783,9 @@
                         "type": "string"
                       },
                       "message": {
+                        "type": "string"
+                      },
+                      "reason": {
                         "type": "string"
                       },
                       "retryAfterSec": {
@@ -2518,6 +2650,9 @@
                       "message": {
                         "type": "string"
                       },
+                      "reason": {
+                        "type": "string"
+                      },
                       "retryAfterSec": {
                         "type": "integer"
                       }
@@ -2975,6 +3110,9 @@
                         "type": "string"
                       },
                       "message": {
+                        "type": "string"
+                      },
+                      "reason": {
                         "type": "string"
                       },
                       "retryAfterSec": {

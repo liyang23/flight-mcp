@@ -22,6 +22,7 @@ import (
 	"flight-mcp/internal/channel"
 	"flight-mcp/internal/channelid"
 	"flight-mcp/internal/config"
+	"flight-mcp/internal/credential"
 	"flight-mcp/internal/geo"
 	"flight-mcp/internal/price"
 	"flight-mcp/internal/suggest"
@@ -241,7 +242,7 @@ func registerTools(server *mcp.Server, cfg config.Config, reg *channel.Registry)
 	mcp.AddTool(server, &mcp.Tool{
 		Name:         ToolReauthChannel,
 		Description:  "引导用户在浏览器里登录，刷新指定渠道的凭证并落盘到仓库外的 0600 文件。只返回指纹与过期时间，不回显 cookie。",
-		OutputSchema: outputSchema[ReauthData](),
+		OutputSchema: outputSchemaWithFailureCoverage[ReauthData](),
 	}, handleReauthChannel(cfg, reg))
 }
 
@@ -1033,7 +1034,7 @@ func handleSuggestVariants(cfg config.Config, reg *channel.Registry) func(contex
 //
 // 口径（PRD §4.7）：status 取值 ok / rate_limited / unavailable /
 // login_required / credential_required / credential_expired / challenge_required /
-// no_data；凭证字段只回显存在与否与指纹（本批没有凭证存储 ⇒ 恒为未登录）。
+// no_data；凭证字段只回显存在与否与指纹（B 类渠道按本地凭证文件的**真实**状态回填）。
 //
 // supportedChannels 只列**首批已实现直连**的渠道（首批只做国内线：去哪儿低价 /
 // 去哪儿列表 / 飞猪国内）；延后与二期渠道一律进 deferredChannels 并带原因
@@ -1095,10 +1096,8 @@ func handleChannelHealth(cfg config.Config, reg *channel.Registry) func(context.
 			}
 			switch {
 			case known && capability.AuthClass == channel.AuthClassCredential:
-				// B 类渠道：本批没有凭证存储（CDP 登录属 Step 7），恒为「未登录」。
-				entry.Status = "credential_required"
-				present := false
-				entry.CredentialPresent = &present
+				// B 类渠道：如实回填凭证状态（PRD §4.7）—— 读本地凭证文件的真实状态。
+				fillCredentialState(cfg, id, registered, &entry)
 			case registered:
 				entry.Status = "ok"
 				if probe {
@@ -1115,6 +1114,43 @@ func handleChannelHealth(cfg config.Config, reg *channel.Registry) func(context.
 			SupportedChannels: channelNames(supported),
 			DeferredChannels:  deferred,
 		}}, nil
+	}
+}
+
+// fillCredentialState 如实回填 B 类渠道的凭证状态（PRD §4.7）。
+//
+// 口径：只回显**存在与否 + 指纹 + 过期时间**，不得回显凭证明文或片段（C-3 / C-4）。
+//
+// status 取值：没有凭证 ⇒ credential_required；凭证已过期 ⇒ credential_expired；
+// 凭证有效且渠道已登记 ⇒ ok；凭证有效但渠道未登记 ⇒ unavailable（附原因）。
+// 凭证文件在但不可用（权限过宽 / 内容不合法）⇒ 仍是 credential_required，并把原因写进 lastError。
+func fillCredentialState(cfg config.Config, id channelid.ID, registered bool, entry *ChannelHealth) {
+	present := false
+	entry.CredentialPresent = &present
+	cred, err := credential.Load(cfg.CredentialPathFor(id), id.String())
+	if err != nil {
+		if !errors.Is(err, credential.ErrNotFound) {
+			msg := "凭证文件不可用：" + err.Error()
+			entry.LastError = &msg
+		}
+		entry.Status = "credential_required"
+		return
+	}
+	present = true
+	entry.CredentialPresent = &present
+	fingerprint := cred.Fingerprint
+	entry.CredentialFingerprint = &fingerprint
+	expiresAt := cred.ExpiresAt.Format(time.RFC3339)
+	entry.CredentialExpiresAt = &expiresAt
+	switch {
+	case cred.Expired(time.Now().UTC()):
+		entry.Status = "credential_expired"
+	case registered:
+		entry.Status = "ok"
+	default:
+		entry.Status = "unavailable"
+		msg := "本进程未登记该渠道（未开启真实触网 FLIGHT_MCP_LIVE）"
+		entry.LastError = &msg
 	}
 }
 
@@ -1188,23 +1224,6 @@ func intersectChannelIDs(first, wanted []channelid.ID) []channelid.ID {
 		}
 	}
 	return out
-}
-
-// handleReauthChannel 是 reauth_channel。
-//
-// 首批只做入参校验：CDP 登录取凭证流程属 Step 7（未实现），明确回报未实现，
-// 绝不含任何凭证明文（PRD §4.8 的输出硬约束）。
-func handleReauthChannel(cfg config.Config, reg *channel.Registry) func(context.Context, *mcp.CallToolRequest, ReauthInput) (*mcp.CallToolResult, Envelope[ReauthData], error) {
-	return func(_ context.Context, _ *mcp.CallToolRequest, in ReauthInput) (*mcp.CallToolResult, Envelope[ReauthData], error) {
-		if !reauthSupported[channelid.ID(strings.TrimSpace(in.Channel))] {
-			return nil, invalidEnvelope[ReauthData]("channel 不在首批支持列表（目前只支持 qunar_list）"), nil
-		}
-		return nil, Envelope[ReauthData]{
-			OK:        false,
-			Error:     "reauth_channel 尚未实现：CDP 登录取凭证流程在 Step 7 落地",
-			ErrorType: "Internal",
-		}, nil
-	}
 }
 
 // suggestConfig 把入参约束映射成领域层配置。

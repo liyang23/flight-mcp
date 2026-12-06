@@ -55,6 +55,8 @@ type Credential struct {
 	Fingerprint string `json:"fingerprint"`
 	// LoadedAt 是加载时刻。
 	LoadedAt time.Time `json:"loadedAt"`
+	// LoggedInAt 是这次登录发生的时刻（落盘时写、加载时读回；零值表示未知）。
+	LoggedInAt time.Time `json:"loggedInAt,omitempty"`
 	// ExpiresAt 是凭证过期时间（用户自填，服务端不探测）。
 	ExpiresAt time.Time `json:"expiresAt"`
 }
