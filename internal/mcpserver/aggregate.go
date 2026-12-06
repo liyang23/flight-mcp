@@ -371,14 +371,14 @@ func (a *aggregator) queryChannel(ctx context.Context, id channelid.ID, r routeQ
 		if errors.Is(err, apperr.ErrNoCredential) {
 			return channelResult{ID: id, Status: coverage.StatusSkipped,
 				Reason:  coverage.ReasonNoCredential,
-				Message: "鉴权渠道本次未参与：本地没有可用凭证"}
+				Message: "本次比价未包含去哪儿列表渠道——登录一次就能补上完整航班明细。"}
 		}
 		// 凭证文件在、但本地判定不可用（格式非法 / 权限宽于 0600）⇒ 同样不触网、
 		// 不算失败：进 channelsSkipped（reason=malformed_credential）。
 		if errors.Is(err, credential.ErrMalformed) || errors.Is(err, credential.ErrPermissionTooWide) {
 			return channelResult{ID: id, Status: coverage.StatusSkipped,
 				Reason:  coverage.ReasonMalformedCredential,
-				Message: apperr.UserMessage(err)}
+				Message: "去哪儿列表渠道的凭证格式异常，重新登录一次就能恢复；本次比价仍基于其他渠道完成。"}
 		}
 		// 被整体墙钟预算掐断 ⇒ 这个渠道**未完成**、没给出结论
 		// （整体超时的判据是「没有任何渠道结论」）。
