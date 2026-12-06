@@ -4,13 +4,13 @@
 > **研发已核对通过并认领**（2026-12-05）：用 `go doc -all` 逐包机器比对，**符号名无错项**（代码有清单缺的 0 条、清单多列的 0 条），抽查 `suggest.IndexEntry` / `suggest.Leg` / `suggest.Suggestion` 与代码逐字段一致，§2 对照表与 `apperr.KindCode` 逐条一致，§3 与 `price.bases` 一致。核对时补出 **7 个首版漏列的符号**（见 §1.1），已补入本文档。
 > 研发提交相关实现后，PM 会按新 commit 更新这份文档。
 > **它是什么**：**实现现状**的清单，不是口径。**口径一律以 `docs/spec/prd-flight-mcp.md`（PRD）为准**；本文只回答「现在代码里有什么、签名是什么、内部 kind 对外表现成什么」。
-> **快照基线**：commit `1076a5b`（HEAD）；§1 由 `go doc -all` 机械生成。生成时间：2026-12-05 晚。
+> **快照基线**：commit `c500ec7`（**第一批验收点**；代码自此未变，其后的提交只动文档）；§1 由 `go doc -all` 机械生成。刷新时间：2026-12-06。
 
 ## 0. 用法
 
 - **测试侧 L1（渠道契约）/ L2（集成）**以 §1 的签名与 §2/§3 的对照表作引用基准——写用例时**照抄签名**，不要凭印象写参数名。
-- §1 由 `go doc -all ./internal/<包>` 机械生成，**结构体字段一并列出**；每包标注「该包非测试文件的最近改动 commit」。
-- 标注了「**在途改动**」的包，符号清单会在研发提交后变化；**以研发最终提交的 commit 为准**，本清单在研发提交前只作参考。
+- §1 由 `go doc -all ./internal/<包>` 机械生成（**原始输出**，任何人一条命令即可复现，见 §5），**结构体字段一并列出**；每包标注「该包非测试文件的最近改动 commit」。
+- **快照基线 = `c500ec7`（第一批验收点）**。研发提交后本文会跟着变；**引用前先确认基线 commit**——与手头代码对不上时，以 `go doc` 现场输出为准（并报 PM）。
 
 ---
 
@@ -20,317 +20,2735 @@
 
 ### `internal/apperr`
 
-来源 commit（该包非测试文件的最近改动）：`c0bcc93`
+来源 commit（该包非测试文件的最近改动）：`a2183f8`
 
-- **const**：`KindAuthRequired`、`KindCredentialInvalid`、`KindRiskControl`、`KindNetwork`、`KindHTTPStatus`、`KindParse`、`KindUpstream`、`KindNoData`、`KindInvalidInput`、`KindNotFound`、`KindLoginRequired`、`KindInternal` —— KindAuthRequired 是「压根没有凭证」（凭证文件不存在、尚未 CDP 登录过）。
-- **const**：`ClassAuthRequired`、`ClassCredentialInvalid`、`ClassRiskControl`、`ClassNetwork`、`ClassHTTPStatus`、`ClassParse`、`ClassUpstream`、`ClassNoData`、`ClassInvalidInput`、`ClassNotFound`、`ClassLoginRequired`、`ClassInternal` —— ClassAuthRequired      = KindAuthRequired
-- **const**：`ActionNone`、`ActionReauth`、`ActionManualVerify`、`ActionRetryLater`、`ActionFixInput` —— ActionNone         = "none"
-- **var**：`ErrInvalidInput`、`ErrNotFound`、`ErrNoCredential`、`ErrNoData`、`ErrRiskControl`、`ErrRateLimited`、`ErrAuthRequired`、`ErrLoginRequired`、`ErrSignatureFailed`、`ErrUpstreamParamError`、`ErrChannelUnavailable`、`ErrTimeout`、`ErrUpstreamChanged`、`ErrLoginAbandoned`、`ErrLoginStateMissing`、`ErrBrowserUnavailable`、`ErrCredentialStoreUnwritable` —— ErrInvalidInput 入参非法（日期格式、缺字段、参数越界）。
-- **var**：`ErrCredentialInvalid`、`ErrHumanChallenge`、`ErrSignatureInvalid`、`ErrUpstreamUnavailable`、`ErrUpstreamParamInvalid`、`ErrEmptyResult` —— ErrCredentialInvalid    = ErrAuthRequired
-- `func ClassOf(err error) string`
-- `func IsRetryable(err error) bool`
-- `func KindCode(err error) string`
-- `func KindOf(err error) string`
-- `func RetryAfterOf(err error) time.Duration`
-- `func UserMessage(err error) string`
-- `type Error struct {` —— Sentinel 是分类哨兵，供 errors.Is 判定。
-  - 字段：`Sentinel error`、`Class string`、`Channel string`、`Op string`、`Message string`、`Action string`、`RetryAfter time.Duration`、`Cause error`
-- `func New(sentinel error, class, channel, op, message string) *Error`
-- `func (e *Error) Error() string`
-- `func (e *Error) Unwrap() []error`
-- `func (e *Error) WithAction(action string) *Error`
-- `func (e *Error) WithCause(err error) *Error`
-- `func (e *Error) WithRetryAfter(d time.Duration) *Error`
+```
+package apperr // import "flight-mcp/internal/apperr"
+
+Package apperr 定义全服务统一的错误分类与错误载体。
+
+本包是**唯一**的错误分类入口：对外的 errorType 一律由 KindCode 决定， 内部 kind 一律由 KindOf 决定，别处不写第二套映射。
+
+# 内部 kind → 对外 errorType → 落哪个集合（PM 2026-12-05 定案）
+
+    内部 kind            对外 errorType                     渠道级归属
+    auth_required        CredentialRequired（诊断用）        channelsSkipped（reason=no_credential）
+    credential_invalid   CredentialExpired                  channelsFailed（不重试）
+    risk_control         ChallengeRequired                  channelsFailed（不重试）
+    network              ChannelUnavailable（整体超时→Timeout） channelsFailed（可退避重试）
+    http_status          ChannelUnavailable（429→RateLimited）channelsFailed（429 不重试）
+    parse                ChannelUnavailable                  channelsFailed（结构变更，不重试）
+    upstream             ChannelUnavailable                  channelsFailed（不重试）
+    no_data              NoData（不是错误）                   不进失败集合 → dataEmpty=true
+    invalid_input        InvalidArgument                     整体 ok=false
+    not_found            NotFound                            整体 ok=false
+    login_required       LoginRequired                       channelsFailed
+    internal             Internal                            兜底
+
+内部 kind **只活在 Go 侧**：响应里 errorType 字段只能是上表右列的 PRD §4.0 枚举值， 内部 kind 字符串绝不出现在
+errorType 字段里（TC-AC4-11）。
+
+# 分类优先级（风控优先，顺序不可调换）
+
+ 1. risk_control HTML 验证页 / HTTP 403 / 滑块 / code=7 / bstatus.code=10004 /
+    challenge
+ 2. credential_invalid code=8 或登录页 HTML；凭证过期但上游没给明确信号时也归此类
+ 3. upstream code=-1 / bstatus.code=1999（签名校验失败）、bstatus.code=-50（上游参数校验失败）
+ 4. parse 上游响应结构变了（解析不出结构）
+ 5. http_status HTTP 状态码异常（429 单独给 RateLimited）
+ 6. network sidecar 未就绪 / 超时 / 网络不可达
+
+重试策略：4xx、429、限流、人机验证一律不重试；只有 5xx、网络错误、超时可退避重试（恰好 2 次）。
+
+上游同时给出风控信号与失效信号时**风控优先**（本包的分类顺序即体现这一点）。 PRD §4.0 的 errorType 枚举里没有
+auth_required 这个值，不要自造。
+
+本包是叶子包：不允许 import 其他 internal 包，避免包间循环依赖。
+
+CONSTANTS
+
+const (
+	// KindAuthRequired 是「压根没有凭证」（凭证文件不存在、尚未 CDP 登录过）。
+	KindAuthRequired = "auth_required"
+	// KindCredentialInvalid 是「本地有凭证但上游会话失效」（上游 code=8 或返回登录页 HTML）。
+	KindCredentialInvalid = "credential_invalid"
+	// KindRiskControl 是风控拦截（code=7 / bstatus.code=10004 / 滑块 / x5 / HTTP 403）。
+	KindRiskControl = "risk_control"
+	// KindNetwork 是网络不可达 / **渠道级**超时（单次请求超时、该渠道连同重试与
+	// 退避超过自身预算）。
+	KindNetwork = "network"
+	// KindTimeout 是**整体超时**（工具级墙钟耗尽、未取得任何渠道结果）。
+	//
+	// 它与渠道级超时**严格分开**：渠道级任何超时都归 KindNetwork，整体超时是
+	// **聚合层**的判定（对外 `Timeout`）。若两者共用同一个内部 kind，同一个值就会
+	// 同时描述两种含义（对外一个是 ChannelUnavailable、一个是 Timeout），诊断时
+	// 分不开（李阳裁定 2026-12-05）。
+	KindTimeout = "timeout"
+	// KindHTTPStatus 是 HTTP 状态码异常（429 单独走 RateLimited）。
+	KindHTTPStatus = "http_status"
+	// KindParse 是上游响应结构变了（解析不出结构）。
+	KindParse = "parse"
+	// KindUpstream 是上游业务错误（签名校验失败 / 上游参数校验失败）。
+	KindUpstream = "upstream"
+	// KindNoData 是「渠道正常但确实无价」——不是错误。
+	KindNoData = "no_data"
+	// KindInvalidInput 是入参非法（日期格式、缺字段、参数越界）。
+	KindInvalidInput = "invalid_input"
+	// KindNotFound 是城市/机场解析不到。
+	KindNotFound = "not_found"
+	// KindLoginRequired 是需要人工登录（CDP 登录流程层面）。
+	KindLoginRequired = "login_required"
+	// KindInternal 是未预期的兜底分类。
+	KindInternal = "internal"
+)
+    内部 kind：Go 侧的内部分类（PM 2026-12-05 定案）。
+
+    这些字符串是**内部**的：它们只出现在 Go 侧与诊断用的 class 字段里， 绝不出现在响应的 errorType 字段（TC-AC4-11）。
+
+const (
+	ClassAuthRequired      = KindAuthRequired
+	ClassCredentialInvalid = KindCredentialInvalid
+	ClassRiskControl       = KindRiskControl
+	ClassNetwork           = KindNetwork
+	ClassTimeout           = KindTimeout
+	ClassHTTPStatus        = KindHTTPStatus
+	ClassParse             = KindParse
+	ClassUpstream          = KindUpstream
+	ClassNoData            = KindNoData
+	ClassInvalidInput      = KindInvalidInput
+	ClassNotFound          = KindNotFound
+	ClassLoginRequired     = KindLoginRequired
+	ClassInternal          = KindInternal
+)
+    分类（class）：渠道级失败的原因说明，取值与内部 kind 同一套词表。
+
+    class 是**诊断字段**，不是 errorType：对外的 errorType 一律走 KindCode。 PRD §7.1
+    里提到的细分（如签名校验失败）体现在 class 与错误文案上， 不另造 errorType 值。
+
+const (
+	ActionNone         = "none"
+	ActionReauth       = "reauth"
+	ActionManualVerify = "manual_verify"
+	ActionRetryLater   = "retry_later"
+	ActionFixInput     = "fix_input"
+)
+    用户可见的处置动作。
+
+const ErrorTypeAllChannelsUnavailable = "AllChannelsUnavailable"
+    对外 errorType 里**不由 KindCode 产生**的那一个值：「实际尝试的渠道非空且全部失败」 时由聚合层翻译出来的整体级
+    errorType（PRD §4.0 的 `AllChannelsUnavailable` 行、 §7.1 的「全部渠道失败」行）。
+
+    它**不是**渠道级失败、也不是内部 kind：渠道级失败各自有自己的 errorType （`ChannelUnavailable` /
+    `RateLimited` / `ChallengeRequired` / `CredentialExpired`）， 一律由 KindCode
+    决定；「全部渠道失败」是**整体级**判定，所以单独给一个具名常量， 免得聚合层到处硬写字面量。
+
+
+VARIABLES
+
+var (
+	// ErrInvalidInput 入参非法（日期格式、缺字段、参数越界）。
+	ErrInvalidInput = errors.New("invalid input")
+	// ErrNotFound 城市/机场解析不到。
+	ErrNotFound = errors.New("not found")
+	// ErrNoCredential 鉴权渠道尚未通过登录获取凭证（正常状态，不是故障）。
+	ErrNoCredential = errors.New("no credential")
+	// ErrNoData 渠道正常但该查询确实没有报价。
+	ErrNoData = errors.New("no data")
+
+	// ErrRiskControl 风控拦截：验证页、403、滑块、challenge。
+	ErrRiskControl = errors.New("risk control")
+	// ErrRateLimited 上游限流：HTTP 429 / 令牌桶耗尽。属于风控类，但对外给出更细的 errorType。
+	ErrRateLimited = errors.New("rate limited")
+	// ErrAuthRequired 需要登录或凭证已失效（上游 code=8 或登录页 HTML）。
+	ErrAuthRequired = errors.New("auth required")
+	// ErrLoginRequired 需人工登录且本服务不代为登录。
+	// 登录走 skill 的 CDP 流程：服务打开内置浏览器页面，用户在页面里自己过滑块/验证码，服务只取 cookie 存本地。
+	// 这是 CDP 登录流程层面的判定，渠道查询层不产生它。
+	ErrLoginRequired = errors.New("login required")
+	// ErrSignatureFailed 上游签名校验失败（内部问题）。
+	ErrSignatureFailed = errors.New("signature failed")
+	// ErrUpstreamParamError 上游参数校验失败（bstatus.code=-50）。
+	ErrUpstreamParamError = errors.New("upstream param error")
+	// ErrChannelUnavailable 渠道不可用（网络不可达 / 5xx / 单次请求超时 / sidecar 未就绪）。
+	// 对外 errorType = ChannelUnavailable：渠道级失败，进 channelsFailed。
+	ErrChannelUnavailable = errors.New("channel unavailable")
+
+	// ErrTimeout **整体流程**超时（请求级预算耗尽，兜底级整体错误，不描述单个渠道）。
+	// 对外 errorType = Timeout。渠道级的单次请求超时用 ErrChannelUnavailable
+	// （PRD §4.0：ChannelUnavailable = 渠道网络异常 / 5xx / 超时；Timeout = 整体超时）。
+	ErrTimeout = errors.New("timeout")
+	// ErrUpstreamChanged 上游响应结构变了：能解析但关键字段缺失（禁止静默返回空）。
+	ErrUpstreamChanged = errors.New("upstream changed")
+	// ErrLoginAbandoned CDP 登录流程中用户放弃或超时。
+	ErrLoginAbandoned = errors.New("login abandoned")
+	// ErrLoginStateMissing 登录完成但没取到含 JSESSIONID 的 cookie。
+	ErrLoginStateMissing = errors.New("login state missing")
+	// ErrBrowserUnavailable 本机没有可用浏览器或调试端口起不来。
+	ErrBrowserUnavailable = errors.New("browser unavailable")
+	// ErrCredentialStoreUnwritable 凭证文件写不进去（不得降级为明文环境变量）。
+	ErrCredentialStoreUnwritable = errors.New("credential store unwritable")
+)
+    哨兵错误：分类用，errors.Is 可判。
+
+var (
+	ErrCredentialInvalid    = ErrAuthRequired
+	ErrHumanChallenge       = ErrRiskControl
+	ErrSignatureInvalid     = ErrSignatureFailed
+	ErrUpstreamUnavailable  = ErrChannelUnavailable
+	ErrUpstreamParamInvalid = ErrUpstreamParamError
+	ErrEmptyResult          = ErrNoData
+)
+    兼容既有文档与用例里的旧命名：与上面的哨兵是同一个值，errors.Is 行为一致。
+
+
+FUNCTIONS
+
+func ClassOf(err error) string
+    ClassOf 取出错误的分类字符串（诊断用，不是对外 errorType）。
+
+    取值与内部 kind 同一套词表：调用方拿到的 class 可以直接对应本包文档里的 「内部 kind → 对外
+    errorType」表。ErrUpstreamChanged 归 parse、 ErrChannelUnavailable 归
+    network、ErrRateLimited 归 http_status、 ErrTimeout 归 timeout（**整体级**，与渠道级超时的
+    network 分开）。
+
+func IsRetryable(err error) bool
+    IsRetryable 判断错误是否允许退避重试：只有 5xx / 网络错误 / 超时可以。
+
+func KindCode(err error) string
+    KindCode 把错误映射成 PRD §4.0 的 errorType 枚举值。
+
+    注意：风控类里 HTTP 429 与令牌桶限流映射成 RateLimited（PRD 要求给出 retryAfterSec）， 其余风控信号映射成
+    ChallengeRequired；两者的 class 都是 risk_control。
+
+func KindOf(err error) string
+    KindOf 取出错误的内部 kind。
+
+    优先看构造错误时写死的 class（httpx 已经能区分 network / http_status / parse / upstream
+    这几类），否则按哨兵推导。
+
+    kind 只活在 Go 侧与诊断字段里，绝不出现在响应的 errorType 字段（TC-AC4-11）。
+
+func RetryAfterOf(err error) time.Duration
+    RetryAfterOf 取出建议等待时长。
+
+func UserMessage(err error) string
+    UserMessage 把错误转成给用户看的一句话（不含凭证明文）。
+
+
+TYPES
+
+type Error struct {
+	// Sentinel 是分类哨兵，供 errors.Is 判定。
+	Sentinel error
+	// Class 是对外暴露的分类字符串（见 Class* 常量）。
+	Class string
+	// Channel 是出问题的渠道 go_id，空表示不针对具体渠道。
+	Channel string
+	// Op 是操作名，例如 qunar_lowprice.get_async_price。
+	Op string
+	// Message 是面向用户的中文说明（不得含任何凭证明文）。
+	Message string
+	// Action 是建议的用户动作（见 Action* 常量）。
+	Action string
+	// RetryAfter 是建议的等待时长，零值表示不适用。
+	RetryAfter time.Duration
+	// Cause 是底层错误。
+	Cause error
+}
+    Error 是带分类与上下文的业务错误。
+
+func New(sentinel error, class, channel, op, message string) *Error
+    New 构造一个分类错误。
+
+func (e *Error) Error() string
+
+func (e *Error) Unwrap() []error
+    Unwrap 同时暴露分类哨兵与底层错误，使 errors.Is 对两者都成立。
+
+func (e *Error) WithAction(action string) *Error
+    WithAction 设置建议的用户动作。
+
+func (e *Error) WithCause(err error) *Error
+    WithCause 挂上底层错误。
+
+func (e *Error) WithRetryAfter(d time.Duration) *Error
+    WithRetryAfter 设置建议等待时长。
+
+```
 
 ### `internal/channel`
 
-来源 commit（该包非测试文件的最近改动）：`c0bcc93`
+来源 commit（该包非测试文件的最近改动）：`3ff6146`
 
-- **const**：`ChannelQunarLowprice`、`ChannelQunarList`、`ChannelFliggyDomestic`、`ChannelFliggyIntlCalendar`、`ChannelFliggyIntlDetail` —— ChannelQunarLowprice 去哪儿免签名低价库（航线级聚合价）。
-- `func All() []channelid.ID`
-- `func LabelOf(id channelid.ID) (string, bool)`
-- `type Adapter interface {` —— ID 返回该适配器负责的渠道标识。
-- `type AuthClass string`
-- **const**：`AuthClassNone`、`AuthClassCredential`、`AuthClassBrowserChallenge` —— AuthClassNone 免凭证渠道：免签名、免登录，默认全开。
-- `type Capability struct {` —— ID 是渠道标识。
-  - 字段：`ID channelid.ID`、`Label string`、`AuthClass AuthClass`、`Experimental bool`、`Kind price.Kind`、`PriceBasis price.PriceBasis`
-- `func Capabilities() []Capability`
-- `func CapabilityOf(id channelid.ID) (Capability, bool)`
-- `type Registry struct {` —— Has unexported fields.
-- `func NewRegistry() *Registry`
-- `func (r *Registry) Lookup(id channelid.ID) (Adapter, bool)`
-- `func (r *Registry) Register(a Adapter) error`
-- `func (r *Registry) Registered() []channelid.ID`
+```
+package channel // import "flight-mcp/internal/channel"
+
+Package channel 是渠道注册表：权威渠道常量、能力描述与适配器登记处。
+
+标识本身由 internal/channelid 定义（叶子包），本包在其上提供三件事：
+
+ 1. 五个权威渠道常量（ChannelQunarLowprice 等），取值与 internal/channelid 对齐；
+ 2. 渠道能力描述（鉴权类别、是否实验渠道、报价粒度与含税口径）；
+ 3. 适配器的注册与查询骨架（Step 1 尚无任何真实实现）。
+
+本包不重复定义价格口径：kind / priceBasis / note / 渠道标签一律取自 internal/price 的唯一常量表（PRD
+§3.2：口径只写一处，不得各算一遍）。
+
+# fliggy_intl_detail：常量在，但没有直连实现
+
+该渠道（二期、C 类人机验证渠道）**保留**渠道常量：yaml 的 go_id 逐条对齐契约测试、 PRD §3.2 的固定值表、以及夹具目录 ID
+都依赖它。本包**不**提供它的适配器类型、 适配器实现或直连 HTTP 通路——它的直连实现受 x5 人机验证阻断，属二期 sidecar 范围。
+表达方式是「常量在、注册表里没有直连适配器」，不是「该渠道不存在」。
+
+# coverage 的 skipped / failed 分界（Step 2+ 引用，PRD §4.1）
+
+  - no_credential：压根没有凭证（凭证文件不存在、尚未 CDP 登录过） →
+    coverage.channelsSkipped[]，reason=no_credential， 诊断
+    errorType=CredentialRequired； **不进** channelsFailed，**不触发**
+    AllChannelsUnavailable。
+  - 本地有凭证但会话失效（上游 code=8 或返回登录页 HTML） →
+    coverage.channelsFailed[]，errorType=CredentialExpired （PRD §4.0 的枚举里没有
+    auth_required 这个值）； **不重试**，其余渠道的结果照常返回。 两种失效形态（失效 / 过期 / 未登录）映射到同一个
+    errorType，不细分。
+  - ok 不写死： 部分渠道 failed → ok=true，并在 channelsFailed[] 里逐条列出； 全部渠道失败 → ok=false
+    + AllChannelsUnavailable； 全部无价或全部 skipped → ok=true + dataEmpty=true 且
+    channelsFailed=[]（无数据不是错误）。
+
+errorType 的映射沿用 internal/apperr（ErrNoCredential → CredentialRequired，
+ErrAuthRequired → CredentialExpired），本包不另起一套映射。
+
+CONSTANTS
+
+const (
+	// ChannelQunarLowprice 去哪儿免签名低价库（航线级聚合价）。
+	ChannelQunarLowprice channelid.ID = channelid.QunarLowprice
+	// ChannelQunarList 去哪儿登录态列表接口（B 类鉴权渠道）。
+	ChannelQunarList channelid.ID = channelid.QunarList
+	// ChannelFliggyDomestic 飞猪国内列表（免签名、免登录）。
+	ChannelFliggyDomestic channelid.ID = channelid.FliggyDomestic
+	// ChannelFliggyIntlCalendar 飞猪国际低价日历（免签名，强限流）。
+	ChannelFliggyIntlCalendar channelid.ID = channelid.FliggyIntlCalendar
+	// ChannelFliggyIntlDetail 飞猪国际明细 poller（二期 experimental；无常量以外的直连实现）。
+	ChannelFliggyIntlDetail channelid.ID = channelid.FliggyIntlDetail
+)
+    五个权威渠道常量（与 internal/channelid 的常量逐条对齐）。
+
+    注意：常量只声明渠道身份，不代表有直连实现；有没有直连适配器看注册表。
+
+
+FUNCTIONS
+
+func All() []channelid.ID
+    All 返回全部比价渠道标识，顺序稳定（与 internal/channelid.All() 一致）。
+
+func LabelOf(id channelid.ID) (string, bool)
+    LabelOf 按渠道标识取渠道中文标签。
+
+
+TYPES
+
+type Adapter interface {
+	// ID 返回该适配器负责的渠道标识。
+	ID() channelid.ID
+}
+    Adapter 是渠道适配器的最小契约。
+
+    Step 1 尚无任何实现：本包只给出注册与查询的骨架，不写任何假的渠道实现。 报价查询方法等各渠道的 HTTP 与解析实现到位后再补（Step
+    2+）。
+
+type AuthClass string
+    AuthClass 是渠道的鉴权类别（PRD §3.1 的准入判据）。
+
+const (
+	// AuthClassNone 免凭证渠道：免签名、免登录，默认全开。
+	AuthClassNone AuthClass = "none"
+	// AuthClassCredential 需要用户凭证（B 类）：凭证就绪即启用，
+	// 未就绪则安静缺席（属正常状态，不是故障）→ coverage.channelsSkipped[]，reason=no_credential。
+	AuthClassCredential AuthClass = "credential"
+	// AuthClassBrowserChallenge 浏览器人机验证渠道（C 类）：给 cookie 也没用，
+	// 走二期 sidecar（fliggy_intl_detail）。
+	AuthClassBrowserChallenge AuthClass = "browser_challenge"
+)
+type Capability struct {
+	// ID 是渠道标识。
+	ID channelid.ID
+	// Label 是渠道中文标签（取自 price 包的唯一常量表）。
+	Label string
+	// AuthClass 是鉴权类别。
+	AuthClass AuthClass
+	// Experimental 标记二期 / 实验渠道：不进自动化验收，也不参与 cheapest 结论。
+	Experimental bool
+	// Kind 是报价粒度（取自 price 包的唯一常量表）。
+	Kind price.Kind
+	// PriceBasis 是含税口径（取自 price 包的唯一常量表）。
+	PriceBasis price.PriceBasis
+}
+    Capability 描述一个渠道的能力与准入属性。
+
+func Capabilities() []Capability
+    Capabilities 返回全部渠道的能力描述，顺序稳定。
+
+func CapabilityOf(id channelid.ID) (Capability, bool)
+    CapabilityOf 按渠道标识取能力描述。
+
+type Registry struct {
+	// Has unexported fields.
+}
+    Registry 是渠道注册表：登记适配器并按渠道标识查询。
+
+    零值不可用，请用 NewRegistry 创建。
+
+func NewRegistry() *Registry
+    NewRegistry 返回一个空注册表。
+
+func (r *Registry) Lookup(id channelid.ID) (Adapter, bool)
+    Lookup 按渠道标识查适配器；没有登记直连适配器时返回 false。
+
+    fliggy_intl_detail 恒查不到直连适配器：常量在，但直连实现属二期 sidecar 范围。
+
+func (r *Registry) Register(a Adapter) error
+    Register 登记一个适配器。
+
+    渠道标识未知、适配器为空、同一渠道重复登记都返回 apperr.ErrInvalidInput。
+
+func (r *Registry) Registered() []channelid.ID
+    Registered 返回已登记直连适配器的渠道标识，顺序稳定（按 All() 的顺序）。
+
+```
+
+### `internal/channel/fliggy`
+
+来源 commit（该包非测试文件的最近改动）：`3ff6146`
+
+```
+package fliggy // import "flight-mcp/internal/channel/fliggy"
+
+Package fliggy 是飞猪渠道适配器（国内线）：免签名、免登录。
+
+渠道标识是 fliggy_domestic（internal/channelid 的权威常量）。
+
+# 覆盖的两个上游接口（reference/channel-facts.yaml）
+
+    https://sjipiao.alitrip.com/city_search.do    城市名 → 飞猪城市码（JSONP 包裹）
+    https://sjipiao.fliggy.com/searchow/search.htm 城市 + 日期 → 完整航班列表
+
+# 口径要点（都是实测事实，不是设计选择）
+
+  - 飞猪城市码**不是 IATA**（西安 = SIA，IATA 是 XIY；东京 TYO、首尔 SEL）： 直接把 IATA
+    码传上去，上游会回「出发城市三字码或到达城市三字码查不到城市信息」。 所以本包的主入口先走 city_search.do
+    把中文名解析成飞猪城市码，再拼搜索参数。
+  - searchow 的 depCityName / arrCityName **必须传中文名**，传错会城市校验失败。
+  - Referer **必须动态拼**（带 tripType/depCity/arrCity/depDate 的结果页 URL），
+    用固定站点根会被拒（yaml 的 headers_note）。
+  - 价格是**三级回退**：price → ticketPrice → buildPrice，且可能是数字也可能是字符串。 buildPrice
+    是**航司舱位基准价（不含附加费）**（PRD §3.3），只作最后兜底， 且**不参与排序**（AC-2.3）；它作为独立字段返回。
+  - 飞猪国内**没有单独的税费字段**：对外总价就是上游给的那个到手价， 票面/税的拆分拿不到 ⇒ tax = 0、priceBreakdownKnown
+    = false。
+  - **含税口径至今没有实测结论**（PRD §3.3 脚注 ①）：本包不宣称含税， priceBasis 由 internal/price
+    的唯一常量表给出（当前 tax_unknown）， 结论与验证方法见 docs/fliggy-price-basis.md。
+
+# 并发
+
+渠道内串行（httpx 客户端的并发闸门 MaxConcurrency 恒为 1）、渠道间并发由聚合层保证 （PRD
+§7.3：同一渠道的请求必须串行，不同渠道之间可并发）。
+
+# 错误分类
+
+本包**不自己造 HTTP 层分类**：5xx / 4xx / 429 / 403 / HTML 验证页全部由 internal/httpx
+判定。本包只补两处上游特有的信号：
+
+  - x5 风控 punish 链路（JSON 体里的 _____tmd_____ / FAIL_SYS_USER_VALIDATE）： →
+    apperr.ErrRiskControl（对外 ChallengeRequired，不重试）；
+  - 上游 errorMsg 文案：城市解析不到 → NotFound；查不到航班 → 无数据（不是错误）； 其余 → 上游参数错误。
+
+CONSTANTS
+
+const (
+	// CitySearchURL 是飞猪城市码解析接口。
+	CitySearchURL = "https://sjipiao.alitrip.com/city_search.do"
+	// SearchURL 是飞猪国内航班列表接口。
+	SearchURL = "https://sjipiao.fliggy.com/searchow/search.htm"
+	// ResultPageURL 是 searchow 的动态 Referer 的前缀（yaml 的 headers 段）。
+	ResultPageURL = "https://sjipiao.fliggy.com/homeow/trip_flight_search.htm"
+	// CacheTTL 是城市码缓存的存活时间。
+	//
+	// 对齐 PRD §3.5 的渠道 TTL（fliggy_domestic 5 分钟）。
+	CacheTTL = 5 * time.Minute
+)
+
+TYPES
+
+type Adapter struct {
+	// Has unexported fields.
+}
+    Adapter 是飞猪渠道适配器。
+
+    零值不可用，请用 New 构造。
+
+func New(cfg httpx.Config, opts httpx.Options) *Adapter
+    New 构造飞猪适配器（**不带**城市码缓存）。
+
+    硬约束（PRD §7.2 / §7.3）：
+      - Retries 固定为 2：只对 5xx / 网络错误 / 超时退避重试恰好 2 次； 4xx、限流、人机验证一律不重试（判定在
+        internal/httpx 与 internal/apperr）。
+      - MinInterval 固定为 300ms（yaml 的 client_min_interval_seconds）。
+      - MaxConcurrency 固定为 1：渠道内串行。
+
+    传入 cfg 里 Retries / MinInterval 为 0（未设置）时按上述默认值补齐。
+
+func NewWithCache(cfg httpx.Config, opts httpx.Options, cache *CityCache) *Adapter
+    NewWithCache 构造带城市码缓存的飞猪适配器。
+
+    cache 为 nil 时不缓存（每次都打上游）。聚合层用 NewCityCache 建一个共享缓存传进来。
+
+func (a *Adapter) CitySearch(ctx context.Context, keyword string) ([]geo.Airport, error)
+    CitySearch 解析城市名，返回飞猪的城市码条目。
+
+    上游是 city_search.do，响应是 **JSONP 包裹**（callback=cb），也可能直接给纯 JSON， 两种都兼容：解析交给
+    internal/geo 的唯一实现（ParseFliggyCities）。
+
+    查不到（result 为空数组）返回空切片且无错误——那是「查不到」不是「失败」。 入参为空返回 apperr.ErrInvalidInput。
+
+func (a *Adapter) ID() channelid.ID
+    ID 返回渠道标识（fliggy_domestic）。
+
+func (a *Adapter) ResolveCity(ctx context.Context, keyword string) (City, error)
+    ResolveCity 把城市名或三字码解析成飞猪城市码 + 中文名。
+
+    规则（对齐参考实现 reference/python/qunar_flight/fliggy_client.py 的 resolve_city）：
+
+      - 入参为空 → apperr.ErrInvalidInput；
+      - 纯三字母大写 ASCII：仍走 city_search.do 反查中文名；**查不到就采信这个码** （码当名字用），随后 searchow
+        若认不出这个码，上游会回「查不到城市信息」， 本包如实映射成 apperr.ErrNotFound；
+      - 中文名：优先**名称精确匹配**的那一条；都没有就取第一条；
+      - 一条都查不到 → apperr.ErrNotFound（PRD §4.0：城市/机场解析不到）。
+
+    上游本身失败（5xx / 结构变更）时**如实报错**，不吞掉（与参考实现的差异已记在交付说明里）。
+
+func (a *Adapter) SearchOW(ctx context.Context, dep, arr, date string, roundTrip bool) (SearchResult, error)
+    SearchOW 查某条航线某天的完整航班列表。
+
+    参数 dep / arr 是**中文城市名或飞猪城市码**；本包会先经 city_search.do 解析成 飞猪城市码与中文名（searchow 的
+    depCityName / arrCityName 必须传中文名）。
+
+    返回值：
+      - 上游报「查不到城市信息」→ apperr.ErrNotFound（PRD §4.0：城市/机场解析不到）；
+      - 上游报「没有查询到满足您筛选条件的航班」或 data.flight 为空 → **空列表、无错误** （那是「没查到价」，不是失败）；
+      - 响应结构对不上 → apperr.ErrUpstreamChanged（绝不静默返回空）。
+
+type City struct {
+	// Code 是飞猪城市码。
+	Code string
+	// Name 是中文城市名：searchow 的 depCityName / arrCityName 必须传它（yaml 的 notes）。
+	Name string
+}
+    City 是飞猪的城市码。
+
+    关键点：**飞猪城市码不是 IATA**（西安 = SIA，IATA 是 XIY；东京 TYO、首尔 SEL）。 把 IATA 码直接传进
+    searchow，上游会回「出发城市三字码或到达城市三字码查不到城市信息」。
+
+type CityCache struct {
+	// Has unexported fields.
+}
+    CityCache 是城市码解析结果的进程内缓存。
+
+    存在的理由：searchow 必须同时带飞猪城市码与中文城市名，每次查询都要先过一遍
+    city_search.do；缓存后同一城市的重复查询不再打上游（yaml 的 implementation_notes： 「参照实现用
+    min_interval=0.3s 的客户端限速」）。
+
+    缓存里只有城市码与中文名，**不含任何凭证**，也不含报价。
+
+    零值不可用，请用 NewCityCache 构造；nil 的 *CityCache 全部方法安全（不缓存）。
+
+func NewCityCache(ttl time.Duration) *CityCache
+    NewCityCache 构造城市码缓存。
+
+    ttl <= 0 时用 CacheTTL（5 分钟，对齐 PRD §3.5 的渠道 TTL）。
+
+func (c *CityCache) Get(key string) (City, bool)
+    Get 取缓存里的城市；没有或已过期时返回 false。
+
+    nil 接收者安全（视为没有缓存）。
+
+func (c *CityCache) Put(key string, city City)
+    Put 写入城市。
+
+    nil 接收者安全（直接丢弃）。
+
+type Flight struct {
+	// FlightNo 是航班号（如 "CZ8853"）。
+	FlightNo string
+	// Airline 是航司名（取自 data.aircodeNameMap，取不到时退回航司码）。
+	Airline string
+	// AirlineCode 是航司码。
+	AirlineCode string
+	// DepAirport / ArrAirport 是出发/到达机场三字码。
+	DepAirport string
+	// ArrAirport 是到达机场三字码。
+	ArrAirport string
+	// DepAirportName / ArrAirportName 是机场名（取自 data.airportMap，取不到时退回三字码）。
+	DepAirportName string
+	// ArrAirportName 是到达机场名。
+	ArrAirportName string
+	// DepTerminal / ArrTerminal 是航站楼（可能为空串或 "--"）。
+	DepTerminal string
+	// ArrTerminal 是到达航站楼。
+	ArrTerminal string
+	// DepTime / ArrTime 是原始起降时刻文本（"YYYY-MM-DD HH:MM:SS"）。
+	DepTime string
+	// ArrTime 是原始到达时刻文本。
+	ArrTime string
+	// Stops 是经停次数（"0" = 直飞；取不到按 0 处理）。
+	Stops int
+	// FlightType 是机型。
+	FlightType string
+	// Cabin 是舱位名（cabin.specialType，如「经济舱」）。
+	Cabin string
+	// PriceCents 是对外总价（成人 1 人单程，分）。
+	PriceCents int64
+	// HasPrice 表示 PriceCents 是否有意义。
+	//
+	// false = 这条航班没给出可用价格（三个价格字段都拿不到 / 不是数字）。
+	HasPrice bool
+	// PriceSource 说明 PriceCents 取自哪个字段（price / ticketPrice / buildPrice）。
+	PriceSource string
+	// BuildPriceCents 是航司舱位基准价（分），**不参与排序**（AC-2.3）。
+	BuildPriceCents int64
+	// HasBuildPrice 表示 BuildPriceCents 是否有意义。
+	HasBuildPrice bool
+	// Discount 是上游给的折扣原文（如 "8.5"）。
+	//
+	// **只保留原样**：PRD §3.3 说「折扣百分比（12 = 12% 折）」，
+	// yaml 说「形如 8.5」，两种读法都能自圆其说，判不准就不给语义（未确证项）。
+	Discount string
+	// DurationMin 是飞行时长（分钟）；起降时刻缺失或异常时为 nil（表达「未知」）。
+	DurationMin *int
+}
+    Flight 是一条归一化后的飞猪航班。
+
+    金额一律整数分（internal/price 的口径：内部用分）。
+
+func (f Flight) Quote(date string, observedAt time.Time) (price.Quote, error)
+    Quote 把这条航班盖成归一化报价（internal/price 的口径常量表是唯一口径源）。
+
+    kind / priceBasis / note / 渠道标签都取自 internal/price，本包不另写一套； comparable 由
+    price.QuoteComparable 按公式推导，本包不参与判定。
+
+    飞猪国内**没有单独的税费字段**：对外总价就是上游给的那个到手价， 票面/税的拆分拿不到，所以 fare = total、tax =
+    0、priceBreakdownKnown = false。
+
+    没有价格的航班返回 apperr.ErrNoData（那是「没查到价」，不是失败）。
+
+type SearchResult struct {
+	// Flights 是归一化后的航班列表（按上游顺序）。
+	Flights []Flight
+	// DepCity / ArrCity 是本次实际用的飞猪城市码与中文名。
+	DepCity City
+	ArrCity City
+	// Date 是出行日期 YYYY-MM-DD。
+	Date string
+	// RoundTrip 标记本次是否按往返查。
+	RoundTrip bool
+}
+    SearchResult 是一次 searchow 查询的结果。
+
+func (r SearchResult) Quotes(observedAt time.Time) ([]price.Quote, error)
+    Quotes 把有价的航班盖成归一化报价（无价的航班不出现，PRD §3.2：不留 null 占位）。
+
+```
+
+### `internal/channel/qunar`
+
+来源 commit（该包非测试文件的最近改动）：`763cdef`
+
+```
+package qunar // import "flight-mcp/internal/channel/qunar"
+
+Package qunar 是去哪儿渠道适配器：免签名、免登录的机场码解析与航线级最低价查询。
+
+渠道标识是 qunar_lowprice（internal/channelid 的权威常量）。
+
+# 覆盖的两个上游接口（reference/channel-facts.yaml）
+
+    /touch/api/suggest                   城市名 → 机场码（type=1 城市聚合码 / type=7 单个机场）
+    /lowFlightInterface/api/getAsyncPrice 航线 + 日期 → 当日航线级最低价
+
+# 口径要点（都是实测事实，不是设计选择）
+
+  - 低价库只认**机场三字码**组成的 flightCode（<出发IATA>_<到达IATA>_<日期>）。 传城市聚合码（BJS）或城市义的
+    SHA 会全部 MISS（yaml 的 flight_code_rules）。 所以本包的主入口先解析机场码，再拼
+    flightCode——不把城市码直接送进低价库。
+  - 单次请求最多 25 条 flightCode（BatchLimit）。超限部分被服务端**静默丢弃**
+    （不报错、不返回，表现为该条无价），所以本包自己按 25 切分，绝不一次发超量。
+  - price 字段是**字符串**（"310"），转不成整数一律按「无价」处理：不 panic、 不当成 0、不当成失败（yaml 的 errors 段
+    + price_garbage 夹具）。
+  - 响应缺 data / asyncResultMap 是**上游结构变更**，显式报 apperr.ErrUpstreamChanged，
+    绝不静默变成空结果（PRD §3.2 / httpx 的硬约束）。
+  - 低价库**不覆盖新机场**（PKX 大兴 / PVG 浦东 / TFU 天府），价格会系统性偏高； 该事实由 internal/price 的固定
+    note 文案承载，本包不另造文案。
+
+# 并发
+
+渠道内串行（httpx 客户端的并发闸门 MaxConcurrency 恒为 1）、渠道间并发由聚合层保证 （PRD
+§7.3：同一渠道的请求必须串行，不同渠道之间可并发）。
+
+# 错误分类
+
+本包**不自己造分类**：HTTP 状态码、业务码（code=7/8/-1、bstatus.code=10004/1999/-50）、 风控页与登录页 HTML
+全部由 internal/httpx 判定，本包只把渠道标识补到错误上。
+
+CONSTANTS
+
+const (
+	// SuggestURL 是去哪儿城市/机场码解析接口。
+	SuggestURL = "https://m.flight.qunar.com/touch/api/suggest"
+	// PriceURL 是去哪儿低价库（航线级聚合价）接口。
+	PriceURL = "https://m.flight.qunar.com/lowFlightInterface/api/getAsyncPrice"
+	// BatchLimit 是单次请求的 flightCode 条数上限。
+	//
+	// 取 25：参考实现的 BATCH_LIMIT=25，yaml 记录的实测上限是 30，按 25 保守切分。
+	// 超限部分被服务端静默丢弃，所以切分是**必须**的，不是优化。
+	BatchLimit = 25
+	// MaxFlightCodes 是单次查询允许展开的 flightCode 总数上限。
+	//
+	// all_airports 会把请求数按「出发机场数 × 到达机场数 × 日期数」放大，
+	// 必须设上限（yaml 的 implementation_notes）。100 条 = 4 批 × 25 条，
+	// 按 0.3 秒最小间隔约 1.2 秒出站，给工具级 15 秒墙钟留足余量。
+	//
+	// 取值是实现侧的保守上限，PRD / yaml 未给该数字；超限会显式报告
+	// （QueryResult.Truncated / DroppedCombinations），不静默截断。
+	MaxFlightCodes = 100
+	// CacheTTL 是机场码枚举缓存的存活时间。
+	//
+	// 对齐 PRD §3.5 的渠道 TTL（qunar_lowprice 15 分钟）。
+	CacheTTL = 15 * time.Minute
+)
+
+FUNCTIONS
+
+func FlightCode(depAirport, arrAirport, date string) string
+    FlightCode 拼装低价库要求的 flightCode：<出发机场IATA>_<到达机场IATA>_<YYYY-MM-DD>。
+
+    必须是**机场三字码**：传城市聚合码（BJS）或城市义的 SHA 会全部 MISS。
+
+func ParseFlightCode(code string) (depAirport, arrAirport, date string, ok bool)
+    ParseFlightCode 拆解 flightCode，返回出发机场码、到达机场码与日期。
+
+    形态不对时 ok=false。
+
+
+TYPES
+
+type Adapter struct {
+	// Has unexported fields.
+}
+    Adapter 是去哪儿渠道适配器。
+
+    零值不可用，请用 New 构造。
+
+func New(cfg httpx.Config, opts httpx.Options) *Adapter
+    New 构造去哪儿适配器（**不带**机场码枚举缓存）。
+
+    硬约束（PRD §7.2 / §7.3）：
+      - Retries 固定为 2：只对 5xx / 网络错误 / 超时退避重试恰好 2 次； 4xx、限流、人机验证一律不重试（该判定在
+        internal/httpx 与 internal/apperr 里）。
+      - MinInterval 固定为 300ms（yaml 的 client_min_interval_seconds）。
+      - MaxConcurrency 固定为 1：渠道内串行。
+
+    传入 cfg 里 Retries / MinInterval 为 0（未设置）时按上述默认值补齐。
+
+func NewWithCache(cfg httpx.Config, opts httpx.Options, cache *Cache) *Adapter
+    NewWithCache 构造带机场码枚举缓存的去哪儿适配器。
+
+    cache 为 nil 时不缓存（每次解析都打上游）。聚合层用 NewCache 建一个共享缓存传进来， all_airports
+    场景才不会把请求数放大成平方级（yaml 的 implementation_notes）。
+
+func (a *Adapter) GetAsyncPrice(ctx context.Context, flightCodes []string) (map[string]int64, error)
+    GetAsyncPrice 按 flightCode 列表批量查最低价。
+
+    返回 flightCode → 总价（分）：
+      - **缺 key** 表示该条无价（低价库没有这条航线），不是失败；
+      - 有 key 但转不成整数（空串 / null / 非法串）也按无价处理，不 panic、不当成 0。
+
+    内部按 BatchLimit（25）切分逐批发：超限部分会被服务端**静默丢弃**（不报错、 表现为该条无价），所以切分是必须的行为。
+
+func (a *Adapter) ID() channelid.ID
+    ID 返回渠道标识（qunar_lowprice）。
+
+func (a *Adapter) QueryPrices(ctx context.Context, dep, arr string, dates []string, allAirports bool) (QueryResult, error)
+    QueryPrices 查一批日期的最低价（组合入口：先解析机场码，再查价）。
+
+    allAirports 为 true 时展开两个城市下的**所有**机场组合（同城多机场必须展开， 否则低价库查不到新机场会系统性偏高，PRD §3.4
+    前提 3）； 为 false 时只查主机场码（城市聚合码优先）。
+
+    返回值里 Truncated / DroppedCombinations 如实报告被 MaxFlightCodes 上限截掉的组合，
+    不静默截断。查不到城市返回 apperr.ErrNotFound；日期非法返回 apperr.ErrInvalidInput。
+
+func (a *Adapter) Suggest(ctx context.Context, keyword string) ([]geo.Airport, error)
+    Suggest 解析城市名或机场三字码，返回该城市下的机场码列表。
+
+    上游是 /touch/api/suggest，可能返回纯 JSON 也可能返回 JSONP，两种都兼容； 解析交给 internal/geo
+    的唯一实现（ParseQunarSuggest）。
+
+    查不到（places 为空数组）返回空切片且无错误——那是「查不到」不是「失败」。 入参为空返回 apperr.ErrInvalidInput。
+
+type Cache struct {
+	// Has unexported fields.
+}
+    Cache 是机场码枚举（suggest 结果）的进程内缓存。
+
+    存在的理由：all_airports 会把「出发城市 × 到达城市」的机场组合两两展开， 每次都重新解析会让上游请求数放大成平方级（yaml 的
+    implementation_notes： 「all_airports 语义会让请求数平方级放大，要设上限并复用机场枚举缓存」）。
+
+    缓存里只有机场码与展示名，**不含任何凭证**，也不含报价。
+
+    零值不可用，请用 NewCache 构造；nil 的 *Cache 全部方法安全（不缓存）。
+
+func NewCache(ttl time.Duration) *Cache
+    NewCache 构造机场码枚举缓存。
+
+    ttl <= 0 时用 CacheTTL（15 分钟，对齐 PRD §3.5 的渠道 TTL）。
+
+func (c *Cache) Get(key string) ([]geo.Airport, bool)
+    Get 取缓存里的机场码列表；没有或已过期时返回 false。
+
+    nil 接收者安全（视为没有缓存）。
+
+func (c *Cache) Put(key string, airports []geo.Airport)
+    Put 写入机场码列表。
+
+    nil 接收者安全（直接丢弃）。
+
+type LowPrice struct {
+	// FlightCode 是这条价对应的 flightCode（<出发>_<到达>_<日期>）。
+	FlightCode string
+	// DepAirport 是出发机场三字码。
+	DepAirport string
+	// ArrAirport 是到达机场三字码。
+	ArrAirport string
+	// Date 是出行日期 YYYY-MM-DD。
+	Date string
+	// TotalCents 是成人 1 人单程总价（分）。
+	TotalCents int64
+	// HasPrice 表示是否真的查到了价。
+	//
+	// false = 该条无价（低价库没这条航线，或该条 price 字段转不成整数）。
+	// **不是错误**：低价库不覆盖新机场与冷门航线，无价是常态。
+	HasPrice bool
+}
+    LowPrice 是一条航线级最低价（去哪儿低价库的归一化结果，金额一律整数分）。
+
+    它是**航线级聚合价**：没有航班号、没有时刻，也不对应某一条具体航班 （yaml 的 granularity：「当日该机场组合的最低价」）。
+
+func (p LowPrice) Quote(observedAt time.Time) (price.Quote, error)
+    Quote 把这条最低价盖成归一化报价（internal/price 的口径常量表是唯一口径源）。
+
+    kind / priceBasis / note / 渠道标签都取自 internal/price，本包不另写一套； comparable 由
+    price.QuoteComparable 按公式推导，本包不参与判定。
+
+    低价库给的是**含税的航线级聚合价**，但拿不到票面/税的拆分， 所以 fare = total、tax = 0、priceBreakdownKnown
+    = false（PRD §3.2 的约定）。
+
+type QueryResult struct {
+	// Prices 是按日期升序的最低价列表；某日全部无价时该条的 HasPrice 为 false。
+	Prices []LowPrice
+	// FlightCodesQueried 是本次实际发给上游的 flightCode（用于回显「查了哪些机场组合」）。
+	FlightCodesQueried []string
+	// DepAirports / ArrAirports 是本次实际查过的机场码。
+	DepAirports []string
+	ArrAirports []string
+	// Truncated 表示触发了 MaxFlightCodes 上限，部分机场组合没查。
+	//
+	// 为 true 时必须把这件事透出（coverage.partial + note），不得静默截断。
+	Truncated bool
+	// DroppedCombinations 是被上限截掉的机场组合数。
+	DroppedCombinations int
+}
+    QueryResult 是一次低价查询的结果。
+
+```
 
 ### `internal/channelid`
 
 来源 commit（该包非测试文件的最近改动）：`345f8df`
 
-- `func Valid(id ID) bool`
-- `type ID string`
-- **const**：`QunarLowprice`、`QunarList`、`FliggyDomestic`、`FliggyIntlCalendar`、`FliggyIntlDetail` —— QunarLowprice 去哪儿免签名低价库（航线级聚合价）。
-- `func All() []ID`
-- `func (id ID) String() string`
+```
+package channelid // import "flight-mcp/internal/channelid"
+
+Package channelid 定义全服务唯一的渠道标识。
+
+标识口径来自 reference/channel-facts.yaml 的 meta.go_id_map： 事实标识 name → Go 侧
+go_id（常量名 / JSON 输出字段 / 夹具目录 ID）。 唯一 name 与 go_id 不同的是 fliggy_intl_poller →
+fliggy_intl_detail。
+
+本包是叶子包：不允许 import 其他 internal 包，避免包间循环依赖。
+
+CONSTANTS
+
+const AirportSuggestSource = "qunar_airport_suggest"
+    AirportSuggestSource 是机场码解析的来源名。
+
+    它**不是比价渠道**：落在 internal/geo 与 search_airports， 不进 channelsQueried /
+    channelsSucceeded / channelsSkipped / channelsFailed，也没有渠道 ID。
+
+
+FUNCTIONS
+
+func Valid(id ID) bool
+    Valid 判断 id 是否是已登记的比价渠道。
+
+
+TYPES
+
+type ID string
+    ID 是渠道标识。
+
+const (
+	// QunarLowprice 去哪儿免签名低价库（航线级聚合价）。
+	QunarLowprice ID = "qunar_lowprice"
+	// QunarList 去哪儿登录态列表接口（需凭证，Bella 签名走 sidecar）。
+	QunarList ID = "qunar_list"
+	// FliggyDomestic 飞猪国内列表（免签名免登录）。
+	FliggyDomestic ID = "fliggy_domestic"
+	// FliggyIntlCalendar 飞猪国际低价日历（免签名，令牌桶约 5 分钟 1 次）。
+	FliggyIntlCalendar ID = "fliggy_intl_calendar"
+	// FliggyIntlDetail 飞猪国际明细 poller（x5 人机验证，二期 experimental）。
+	FliggyIntlDetail ID = "fliggy_intl_detail"
+)
+func All() []ID
+    All 返回全部比价渠道标识，顺序稳定（国内渠道在前，国际渠道在后）。
+
+func (id ID) String() string
+    String 返回标识的字面量。
+
+```
 
 ### `internal/config`
 
-来源 commit（该包非测试文件的最近改动）：`345f8df`
+来源 commit（该包非测试文件的最近改动）：`2068d53`
 
-- **const**：`EnvCredentialDir`、`EnvCredentialFile`、`EnvQunarCredentialsPath`、`EnvStateDir`、`EnvChromeProfileDir`、`EnvCDPDebugPort`、`EnvAllowToolCredential`、`EnvSmoke`、`EnvLive` —— EnvCredentialDir 凭证目录，默认 ~/.config/flight-mcp（权限 0700）。
-- **const**：`DefaultCredentialFile`、`DefaultCDPDebugPort` —— DefaultCredentialFile = "credentials.json"
-- `type Config struct {` —— CredentialDir 是凭证目录。
-  - 字段：`CredentialDir string`、`CredentialFile string`、`StateDir string`、`ChromeProfileDir string`、`CDPDebugPort int`、`AllowToolCredential bool`、`Smoke bool`、`Live bool`
-- `func Default() Config`
-- `func Load() Config`
-- `func (c Config) CredentialPath() string`
-- `func (c Config) CredentialPathFor(channel channelid.ID) string`
+```
+package config // import "flight-mcp/internal/config"
+
+Package config 汇总进程级配置。
+
+硬约束：凭证相关的环境变量**只放路径**，绝不承载凭证明文（PRD §3.6.5）。 凭证本体只存在于仓库外的 0600 文件里，由
+internal/credential 只读加载。
+
+CONSTANTS
+
+const (
+	// EnvCredentialDir 凭证目录，默认 ~/.config/flight-mcp（权限 0700）。
+	EnvCredentialDir = "FLIGHT_MCP_CREDENTIAL_DIR"
+	// EnvCredentialFile 凭证文件名，默认 credentials.json（权限 0600）。
+	EnvCredentialFile = "FLIGHT_MCP_CREDENTIAL_FILE"
+	// EnvQunarCredentialsPath 去哪儿登录态渠道的凭证文件路径（只放路径，绝不放凭证明文）。
+	EnvQunarCredentialsPath = "FLIGHT_MCP_QUNAR_CREDENTIALS_PATH"
+	// EnvStateDir 运行期状态目录，默认 <凭证目录>/state。
+	EnvStateDir = "FLIGHT_MCP_STATE_DIR"
+	// EnvChromeProfileDir 独立浏览器 profile 目录，默认 <凭证目录>/chrome-profile（权限 0700）。
+	EnvChromeProfileDir = "FLIGHT_MCP_CHROME_PROFILE_DIR"
+	// EnvCDPDebugPort CDP 调试端口起始值，默认 9222；端口冲突时顺延。
+	EnvCDPDebugPort = "FLIGHT_MCP_CDP_DEBUG_PORT"
+	// EnvAllowToolCredential 是否允许通过 MCP 工具参数传凭证，默认关闭。
+	EnvAllowToolCredential = "FLIGHT_MCP_ALLOW_TOOL_CREDENTIAL"
+	// EnvSmoke 冒烟模式：只走夹具、不触网。
+	EnvSmoke = "FLIGHT_MCP_SMOKE"
+	// EnvLive 允许真实触网（默认只允许读夹具）。
+	EnvLive = "FLIGHT_MCP_LIVE"
+)
+const (
+	DefaultCredentialFile = "credentials.json"
+	DefaultCDPDebugPort   = 9222
+)
+    默认值。
+
+
+TYPES
+
+type Config struct {
+	// CredentialDir 是凭证目录。
+	CredentialDir string
+	// CredentialFile 是凭证文件名。
+	CredentialFile string
+	// StateDir 是运行期状态目录（缓存索引、渠道健康状态等，不含凭证明文）。
+	StateDir string
+	// ChromeProfileDir 是 CDP 登录用的独立浏览器 profile 目录。
+	ChromeProfileDir string
+	// CDPDebugPort 是 CDP 调试端口起始值。
+	CDPDebugPort int
+	// AllowToolCredential 是否允许工具参数传凭证（默认 false）。
+	AllowToolCredential bool
+	// Smoke 是否为冒烟模式（不触网）。
+	Smoke bool
+	// Live 是否允许真实触网。
+	Live bool
+}
+    Config 是进程级配置。
+
+func Default() Config
+    Default 返回默认配置（基于当前用户的 home 目录）。
+
+func Load() Config
+    Load 从环境变量读取配置，未设置的项用默认值。
+
+func (c Config) CredentialPath() string
+    CredentialPath 返回默认凭证文件的完整路径。
+
+func (c Config) CredentialPathFor(channel channelid.ID) string
+    CredentialPathFor 返回指定渠道的凭证文件路径。
+
+    环境变量优先，且**只放路径**、绝不承载凭证明文：
+
+        FLIGHT_MCP_QUNAR_CREDENTIALS_PATH → qunar_list
+
+    未设置时回落到默认的 <凭证目录>/credentials.json。
+
+```
 
 ### `internal/coverage`
 
-来源 commit（该包非测试文件的最近改动）：`c0bcc93`
+来源 commit（该包非测试文件的最近改动）：`f53e035`
 
-- **const**：`ReasonNoCredential`、`ReasonDisabledByUser`、`ReasonNotApplicable` —— ReasonNoCredential 是「压根没有凭证」的跳过原因。
-- `func Validate(c Coverage) error`
-- `type Coverage struct {` —— ChannelsQueried 是本次实际发起请求的渠道。
-  - 字段：`ChannelsQueried []string`、`ChannelsSucceeded []string`、`ChannelsSkipped []Skipped`、`ChannelsFailed []Failed`、`AllChannelsUnavailable bool`
-- `func Build(outcomes []Outcome) (Coverage, error)`
-- `func (c Coverage) AllFailed() bool`
-- `func (c Coverage) OK() bool`
-- `type Failed struct {` —— Channel 是渠道 go_id。
-  - 字段：`Channel string`、`ErrorType string`、`Class string`、`Message string`、`RetryAfterSec int`
-- `type Outcome struct {` —— Channel 是渠道标识。
-  - 字段：`Channel channelid.ID`、`Status Status`、`Reason string`、`Err error`
-- `type Skipped struct {` —— Channel 是渠道 go_id。
-  - 字段：`Channel string`、`Reason string`、`ErrorType string`、`Message string`
-- `type Status string`
-- **const**：`StatusSucceeded`、`StatusFailed`、`StatusSkipped` —— StatusSucceeded 渠道查询成功返回（含成功但无价——无价不是错误）。
+```
+package coverage // import "flight-mcp/internal/coverage"
+
+Package coverage 实现 PRD §4.1 的 coverage 四集合口径与三条不变式。
+
+口径（owner 拍板，2026-12-05）：
+
+ 1. channelsQueried = 本次**实际发起请求**的渠道（不是「本次覆盖的渠道」）。
+ 2. 不变式一：channelsQueried == channelsSucceeded ⊎ channelsFailed（并集相等、两两互斥）。
+ 3. 不变式二：channelsSkipped ∩ channelsQueried == ∅——无凭证的鉴权渠道**只在**
+    channelsSkipped（reason="no_credential"，诊断 errorType="CredentialRequired"），
+    既不在 channelsQueried、也不在 channelsFailed（被跳过就是压根没发起过请求）。
+    同理，**凭证格式非法**（本地判定、不触网，reason="malformed_credential"， 诊断
+    errorType="CredentialExpired"）也只在 channelsSkipped：它压根没发起过请求， 按不变式一就不可能在
+    channelsFailed（凡在 failed 的必然在 queried）。
+ 4. 不变式三：AllChannelsUnavailable **只在「实际尝试的渠道非空且全部失败」**时触发； 被跳过的渠道不参与这个判定。
+
+错误分类口径（项目经理确认）：**压根没有凭证**（凭证文件不存在、尚未 CDP 登录过）→ no_credential
+→ channelsSkipped；**本地有凭证但上游会话失效**（上游 code=8 或返回登录页
+HTML）→ channelsFailed，errorType=CredentialExpired，不重试；
+**凭证格式非法**（凭证文件在，但内容/字段格式非法；本地判定、不触网）→ malformed_credential → channelsSkipped，诊断
+errorType=CredentialExpired （裁定：不新增对外 errorType；用户可见提示与「缺凭证 / 凭证失效 / 通道不可用」
+四种情形互不相同，PRD AC-13.10）。三者用 internal/apperr 的 哨兵区分：apperr.ErrNoCredential
+→ CredentialRequired（skipped 语义）， apperr.ErrAuthRequired →
+CredentialExpired（failed 语义）。
+
+errorType 的**全部**映射由 internal/apperr 统一持有（KindCode / ClassOf / RetryAfterOf）：
+本包不另写映射表，也不硬编码任何 errorType 字符串——改了 apperr 就等于改了本包的口径。
+
+本包是**领域层**：不 import internal/mcpserver（那是响应 DTO），Step 4 聚合层负责把本包 的结果拷进 DTO（JSON
+字段名已对齐）。本包只负责集合与「是否全部失败」的判定。
+
+dataEmpty 口径（PRD v1.4 + 裁定）：dataEmpty **只由 A 类渠道（免凭证渠道）决定**—— 鉴权渠道的缺席（无论
+channelsSkipped 还是 channelsFailed）**不得**置 dataEmpty=true； 只有「渠道正常但无报价」才置
+dataEmpty=true（PRD §7.1「渠道正常但无报价」行）。 dataEmpty 由上层按「A 类渠道的报价条数 +
+渠道类别」决定，本包**不判定**它， 这里写明是为了避免 Step 4 聚合层写错：skipped/failed 的鉴权渠道缺席 ≠ 无数据。
+
+CONSTANTS
+
+const (
+	// ReasonNoCredential 是「压根没有凭证」的跳过原因。
+	ReasonNoCredential = "no_credential"
+	// ReasonDisabledByUser 是用户显式关闭该渠道的跳过原因。
+	ReasonDisabledByUser = "disabled_by_user"
+	// ReasonNotApplicable 是本次查询形态不适用该渠道的跳过原因。
+	ReasonNotApplicable = "not_applicable"
+	// ReasonMalformedCredential 是「凭证格式非法」的跳过原因：凭证文件在，但内容/字段
+	// 格式非法，**本地判定、不触网**（请求从未发出）。它与「压根没有凭证」同族——
+	// 都属「压根没法发起请求」，所以落 channelsSkipped、不算错误（PRD AC-5.9 不变式一：
+	// 凡在 channelsFailed 的必然在 channelsQueried）。
+	ReasonMalformedCredential = "malformed_credential"
+)
+    channelsSkipped 的 reason 取值（PRD §4.1）。
+
+
+FUNCTIONS
+
+func Validate(c Coverage) error
+    Validate 逐条检查三条不变式，任何一条被破坏都返回中文错误并指出是哪一条。
+
+    不变式一：channelsQueried == channelsSucceeded ⊎ channelsFailed，且两者互斥。
+    不变式二：channelsSkipped 与 channelsQueried 不相交。 不变式三：allChannelsUnavailable
+    与「实际尝试的渠道非空且全部失败」一致。
+
+    集合比较用**集合语义**（不看顺序、不看重复次数）。
+
+
+TYPES
+
+type Coverage struct {
+	// ChannelsQueried 是本次实际发起请求的渠道。
+	ChannelsQueried []string `json:"channelsQueried"`
+	// ChannelsSucceeded 是查询成功返回的渠道（含成功但无价）。
+	ChannelsSucceeded []string `json:"channelsSucceeded"`
+	// ChannelsSkipped 是被主动跳过的渠道。
+	ChannelsSkipped []Skipped `json:"channelsSkipped"`
+	// ChannelsFailed 是查询失败的渠道。
+	ChannelsFailed []Failed `json:"channelsFailed"`
+	// AllChannelsUnavailable 表示「实际尝试的渠道非空且全部失败」。
+	AllChannelsUnavailable bool `json:"allChannelsUnavailable"`
+}
+    Coverage 是四个渠道集合 + 整体判定。
+
+    四个集合的 JSON 字段名与 mcpserver.Coverage 对齐；AllChannelsUnavailable 是领域层判定， 由 Step
+    4 聚合层翻译成 DTO 里的 errorType="AllChannelsUnavailable"。
+
+func Build(outcomes []Outcome) (Coverage, error)
+    Build 从单渠道结果推导四个集合与整体判定。
+
+    调用方**不自己填 channelsQueried**：它由 outcomes 里「succeeded 或 failed」的渠道推导，
+    因此不变式一（queried == succeeded ⊎ failed）由构造保证，不变式二也由构造保证 （skipped 的渠道压根不进
+    queried）。
+
+    顺序稳定：各集合按 outcomes 的输入顺序排列（上层按 channelid.All() 顺序传入）。 空集合一律是**空数组**（不是
+    nil），方便直接 JSON 化成 [] 而不是 null。
+
+    非法输入一律返回错误，不返回半成品：
+      - 渠道标识为空或未登记在 channelid.All()；
+      - 同一渠道出现两次且状态不同；
+      - failed 状态但没有错误信息（errorType 无从推导）；
+      - 状态值不是 succeeded / failed / skipped；
+      - 推导结果不满足三条不变式（内部自校验兜底）。
+
+func (c Coverage) AllFailed() bool
+    AllFailed 判断「实际尝试的渠道非空且全部失败」。
+
+    被跳过的渠道不参与判定：全部 skipped 时 queried 为空，返回 false。
+
+func (c Coverage) OK() bool
+    OK 是整体 ok 判定：只有「实际尝试的渠道非空且全部失败」才是 ok=false； 部分失败、全 skipped、全无价都是 ok=true。
+
+type Failed struct {
+	// Channel 是渠道 go_id。
+	Channel string `json:"channel"`
+	// ErrorType 是 PRD §4.0 的错误类型（来自 apperr.KindCode）。
+	ErrorType string `json:"errorType"`
+	// Class 是错误分类（来自 apperr.ClassOf）。
+	Class string `json:"class,omitempty"`
+	// Message 是面向用户的中文说明（不得含任何凭证明文）。
+	Message string `json:"message"`
+	// RetryAfterSec 是建议等待秒数（来自 apperr.RetryAfterOf，零值表示不适用）。
+	RetryAfterSec int `json:"retryAfterSec,omitempty"`
+}
+    Failed 是失败的渠道条目。
+
+    JSON 字段名与 mcpserver.ChannelFailed 对齐（Step 4 聚合层直接拷进 DTO）。
+
+type Outcome struct {
+	// Channel 是渠道标识。
+	Channel channelid.ID
+	// Status 是本次结局。
+	Status Status
+	// Reason 是跳过原因（仅 skipped 用）；为空时按 ReasonNoCredential 处理。
+	Reason string
+	// Err 是失败原因（仅 failed 用）：errorType / class / retryAfterSec 从它推导。
+	// succeeded 时允许非空（例如 apperr.ErrNoData：渠道正常但确实无价），会被忽略。
+	Err error
+}
+    Outcome 是聚合层交给本包的单渠道结果。
+
+type Skipped struct {
+	// Channel 是渠道 go_id。
+	Channel string `json:"channel"`
+	// Reason 是跳过原因（见 Reason* 常量）。
+	Reason string `json:"reason"`
+	// ErrorType 是诊断用的 PRD §4.0 错误类型；**凭证类**跳过原因才填
+	// （no_credential → CredentialRequired；malformed_credential → CredentialExpired），
+	// 用户关闭 / 不适用等非凭证类跳过原因留空。
+	ErrorType string `json:"errorType,omitempty"`
+	// Message 是面向用户的中文说明（不得含任何凭证明文）；留空由上层填。
+	Message string `json:"message,omitempty"`
+}
+    Skipped 是被跳过的渠道条目。
+
+    JSON 字段名与 mcpserver.ChannelSkipped 对齐（Step 4 聚合层直接拷进 DTO）。
+
+type Status string
+    Status 是单个渠道本次的结局。
+
+const (
+	// StatusSucceeded 渠道查询成功返回（含成功但无价——无价不是错误）。
+	StatusSucceeded Status = "succeeded"
+	// StatusFailed 渠道查询失败。
+	StatusFailed Status = "failed"
+	// StatusSkipped 渠道被主动跳过（压根没发起请求）。
+	StatusSkipped Status = "skipped"
+)
+```
 
 ### `internal/credential`
 
 来源 commit（该包非测试文件的最近改动）：`345f8df`
 
-- **const**：`RequiredFileMode`、`RequiredDirMode` —— RequiredFileMode 是凭证文件必须满足的权限（0600）。
-- `type CookiePair struct {` —— Name 是 cookie 名。
-  - 字段：`Name string`、`Value string`、`Domain string`、`Path string`、`Secure bool`、`HTTPOnly bool`、`Expires int64`
-- `type Credential struct {` —— Channel 是渠道 go_id。
-  - 字段：`Channel string`、`Cookies []CookiePair`、`Fingerprint string`、`LoadedAt time.Time`、`ExpiresAt time.Time`
-- `func (c *Credential) Expired(now time.Time) bool`
-- `func (c *Credential) HasSession() bool`
-- `type Store struct {` —— Has unexported fields.
+```
+package credential // import "flight-mcp/internal/credential"
+
+Package credential 负责渠道凭证的归一化、内存态管理与本地文件只读加载。
+
+硬约束（不可放宽）：
+
+  - 凭证只在内存与仓库外的 0600 文件之间流动；不入库、不进日志、不进仓库、不进对话、不进工具返回值。
+  - 凭证文件权限宽于 0600、或所在目录权限宽于 0700 时拒绝加载，并提示 chmod。
+  - 缺 JSESSIONID 不算错误：返回 ErrNoCredential（正常状态，不是故障）。
+  - 缺失的会话标识不得覆盖已有凭证。
+
+CONSTANTS
+
+const (
+	// RequiredFileMode 是凭证文件必须满足的权限（0600）。
+	RequiredFileMode = 0o600
+	// RequiredDirMode 是凭证目录必须满足的权限（0700）。
+	RequiredDirMode = 0o700
+)
+    权限要求。
+
+const FingerprintLength = 8
+    FingerprintLength 是指纹长度：sha256 前 8 位。
+
+const SessionCookieName = "JSESSIONID"
+    SessionCookieName 是去哪儿会话 cookie 名，登录是否完成的判据。
+
+
+TYPES
+
+type CookiePair struct {
+	// Name 是 cookie 名。
+	Name string `json:"name"`
+	// Value 是 cookie 值（**不得**进日志/响应/对话）。
+	Value string `json:"value"`
+	// Domain 是所属域。
+	Domain string `json:"domain,omitempty"`
+	// Path 是路径。
+	Path string `json:"path,omitempty"`
+	// Secure 是否只走 HTTPS。
+	Secure bool `json:"secure,omitempty"`
+	// HTTPOnly 是否禁止脚本读取。
+	HTTPOnly bool `json:"httpOnly,omitempty"`
+	// Expires 是过期时间戳（秒），0 表示会话 cookie。
+	Expires int64 `json:"expires,omitempty"`
+}
+    CookiePair 是一条归一化后的 cookie。
+
+type Credential struct {
+	// Channel 是渠道 go_id。
+	Channel string `json:"channel"`
+	// Cookies 是归一化后的 cookie 列表。
+	Cookies []CookiePair `json:"cookies"`
+	// Fingerprint 是 sha256 前 8 位指纹，可进日志与响应。
+	Fingerprint string `json:"fingerprint"`
+	// LoadedAt 是加载时刻。
+	LoadedAt time.Time `json:"loadedAt"`
+	// ExpiresAt 是凭证过期时间（用户自填，服务端不探测）。
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+    Credential 是一个渠道的凭证快照。
+
+func (c *Credential) Expired(now time.Time) bool
+    Expired 判断凭证是否已过期（零值 ExpiresAt 表示不过期）。
+
+func (c *Credential) HasSession() bool
+    HasSession 判断凭证里是否含会话标识（JSESSIONID）。
+
+type Store struct {
+	// Has unexported fields.
+}
+    Store 是凭证的内存容器。
+
+```
 
 ### `internal/geo`
 
 来源 commit（该包非测试文件的最近改动）：`c0bcc93`
 
-- `func IATACodes(airports []Airport) []string`
-- `type Airport struct {` —— Code 是该渠道可用的码（去哪儿给城市聚合码或机场三字码）。
-  - 字段：`Code string`、`Name string`、`PlaceType PlaceType`、`City string`
-- `func ParseFliggyCities(data []byte) ([]Airport, error)`
-- `func ParseQunarSuggest(data []byte) ([]Airport, error)`
-- `func Primary(airports []Airport) *Airport`
-- `type Aliases struct {` —— IATA 是国际标准三字码。
-  - 字段：`IATA []string`、`Qunar []string`、`Fliggy []string`、`FliggyNote string`
-- `type PlaceType string`
-- **const**：`PlaceCity`、`PlaceAirport`、`PlaceOther` —— PlaceCity 城市聚合码（去哪儿约定等于主机场码）。
+```
+package geo // import "flight-mcp/internal/geo"
+
+Package geo 负责城市/机场码解析。
+
+跨渠道码制不一致是可比性的前提问题：去哪儿用城市聚合码与机场三字码， 飞猪用自有城市码（西安 = SIA，而 IATA 是 XIY），IATA 又是第三套。
+本包把这些差异收敛成渠道无关的模型。
+
+FUNCTIONS
+
+func IATACodes(airports []Airport) []string
+    IATACodes 返回可用于查价的地点码：去重后按字典序排列。
+
+    placeType=other 的非机场条目（码头、邮轮等）不计入——它们不是机场码， 低价库也不收录，混进去会污染 Aliases.IATA。
+
+
+TYPES
+
+type Airport struct {
+	// Code 是该渠道可用的码（去哪儿给城市聚合码或机场三字码）。
+	Code string `json:"code"`
+	// Name 是展示名。
+	Name string `json:"name"`
+	// PlaceType 是地点类型。
+	PlaceType PlaceType `json:"placeType"`
+	// City 是所属城市名。
+	City string `json:"city,omitempty"`
+}
+    Airport 是一个城市/机场的解析结果。
+
+func ParseFliggyCities(data []byte) ([]Airport, error)
+    ParseFliggyCities 解析飞猪 city_search.do 的响应，返回 result[] 里的城市码条目。
+
+    结构（reference/channel-facts.yaml）：
+
+        result[] -> {cityCode, cityName, py, hasAirport, isProvince}
+
+    飞猪的城市码不是 IATA（西安=SIA / IATA=XIY），因此这里保持渠道自有码， 全部按 PlaceCity
+    归类（该接口只给城市级码，不区分机场）。 响应是 JSONP（cb({...})）包裹，兼容纯 JSON。
+
+    解析失败（结构对不上）返回 apperr.ErrUpstreamChanged，**绝不静默返回空**。
+
+func ParseQunarSuggest(data []byte) ([]Airport, error)
+    ParseQunarSuggest 解析去哪儿 /touch/api/suggest 的响应，返回 places[] 里的城市/机场条目。
+
+    结构（reference/channel-facts.yaml）：
+
+        data.suggestData.places[] -> {code, type, typeName, cityName, airportName, suggestSearch}
+
+    type 语义：1=城市聚合码、2/7=单个机场、其它=other。 响应可能是纯 JSON，也可能是 JSONP（cb({...})），两种都兼容。
+
+    解析失败（结构对不上）返回 apperr.ErrUpstreamChanged，**绝不静默返回空**； 结构对但 places
+    为空数组属于「查不到」，返回空切片且无错误。
+
+func Primary(airports []Airport) *Airport
+    Primary 取主条目：优先城市聚合码（PlaceCity），否则取第一条。
+
+    返回的指针指向一份拷贝，调用方改它不会影响传入的切片。 入参为空时返回 nil。
+
+type Aliases struct {
+	// IATA 是国际标准三字码。
+	IATA []string `json:"iata"`
+	// Qunar 是去哪儿侧可用码。
+	Qunar []string `json:"qunar"`
+	// Fliggy 是飞猪侧自有城市码。
+	Fliggy []string `json:"fliggy"`
+	// FliggyNote 说明飞猪码与 IATA 不一致的事实。
+	FliggyNote string `json:"fliggyNote,omitempty"`
+}
+    Aliases 是同一地点在各平台的码（PRD §4.3）。
+
+type PlaceType string
+    PlaceType 是地点类型（PRD §4.3，v1.2 由 kind 改名而来， 避免与报价粒度 kind 撞名；取值集合不变）。
+
+const (
+	// PlaceCity 城市聚合码（去哪儿约定等于主机场码）。
+	PlaceCity PlaceType = "city"
+	// PlaceAirport 单个机场。
+	PlaceAirport PlaceType = "airport"
+	// PlaceOther 其他（码头、邮轮等非机场条目）。
+	PlaceOther PlaceType = "other"
+)
+```
 
 ### `internal/httpx`
 
-来源 commit（该包非测试文件的最近改动）：`c0bcc93`
+来源 commit（该包非测试文件的最近改动）：`2068d53`
 
-- **const**：`DefaultUserAgent`、`DefaultTimeout`、`DefaultTotalTimeout`、`DefaultRetries`、`DefaultMinInterval`、`DefaultMaxConcurrency` —— DefaultUserAgent 是固定 UA（Chrome/131），各渠道共用。
-- `func ParseJSONP(body []byte) ([]byte, error)`
-- `type Client struct {` —— Has unexported fields.
-- `func New(cfg Config) *Client`
-- `func NewWithOptions(cfg Config, opts Options) *Client`
-- `func (c *Client) Config() Config`
-- `func (c *Client) Do(ctx context.Context, req Request) (*Response, error)`
-- `func (c *Client) GetJSON(ctx context.Context, req Request, out any) error`
-- `func (c *Client) PostJSON(ctx context.Context, req Request, out any) error`
-- `type Config struct {` —— Timeout 是单次请求超时。
-  - 字段：`Timeout time.Duration`、`TotalTimeout time.Duration`、`Retries int`、`Backoff func`、`MinInterval time.Duration`、`MaxConcurrency int`、`UserAgent string`、`Headers map[string]string`
-- `func DefaultConfig() Config`
-- `type Options struct {` —— AllowedHosts 是出站域名白名单；为空表示不限制。
-  - 字段：`AllowedHosts []string`、`Sleep func`
-- `type Request struct {` —— Method 是 HTTP 方法，默认 GET。
-  - 字段：`Method string`、`URL string`、`Query url.Values`、`Headers map[string]string`、`Body any`、`Form url.Values`
-- `type Response struct {` —— StatusCode 是 HTTP 状态码。
-  - 字段：`StatusCode int`、`Header http.Header`、`Body []byte`、`RetryAfter time.Duration`
+```
+package httpx // import "flight-mcp/internal/httpx"
+
+Package httpx 是渠道 HTTP 访问的统一出入口。
+
+职责：单次超时与单渠道整体预算、退避重试（只对 5xx/网络错误/超时）、令牌桶节流（不 sleep）、 固定请求头、JSONP 解析（容忍
+null({...}) 前缀、修复裸数字 key）。
+
+超时口径（PRD §4.0 + 裁定）：httpx 只产出**渠道级**失败——单次请求超时、连接失败、 本渠道连同重试与退避超过自身预算，都归
+ErrChannelUnavailable（对外 ChannelUnavailable）。 对外 Timeout 是**整体超时**，由工具/聚合层在工具级
+15 秒墙钟耗尽时产出（顶层 ok=false）。
+
+解析不出结构时必须返回 apperr.ErrUpstreamChanged，**绝不静默返回空**。
+
+CONSTANTS
+
+const (
+	// DefaultUserAgent 是固定 UA（Chrome/131），各渠道共用。
+	DefaultUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+	// DefaultTimeout 是单次请求超时。
+	DefaultTimeout = 10 * time.Second
+	// DefaultTotalTimeout 是**单渠道**的兜底预算（含重试与退避）。
+	//
+	// 约束（项目经理裁定）：渠道级兜底预算**不得低于**工具级 15 秒墙钟，**相等即可**——
+	// 聚合层的 deadline 起算更早、会先到，整体 Timeout 才可达；若渠道级反而更小，
+	// 每个渠道各自先报 ChannelUnavailable，整体会退化成 AllChannelsUnavailable，
+	// Timeout 就成了永不出现的枚举值。
+	DefaultTotalTimeout = 15 * time.Second
+	// DefaultRetries 是退避重试次数，恰好 2 次。
+	DefaultRetries = 2
+	// DefaultMinInterval 是同一出口 IP 两次请求之间的最小间隔（令牌桶节流）。
+	DefaultMinInterval = 300 * time.Millisecond
+	// DefaultMaxConcurrency 是单客户端最大并发。
+	DefaultMaxConcurrency = 4
+)
+    默认值。
+
+
+FUNCTIONS
+
+func ParseJSONP(body []byte) ([]byte, error)
+    ParseJSONP 从 JSONP 包裹里取出 JSON 正文。
+
+    容忍三种形态：
+      - 裸 JSON：{"a":1}
+      - 回调包裹：cb({...})、null({...})、jQuery123_456({...});
+      - 裸数字 key：{"a":1,2:"b"}（修成 {"a":1,"2":"b"}）
+
+    解析不出合法 JSON 一律返回 apperr.ErrUpstreamChanged（绝不静默返回空）。
+
+
+TYPES
+
+type Client struct {
+	// Has unexported fields.
+}
+    Client 是渠道 HTTP 客户端。
+
+func New(cfg Config) *Client
+    New 构造客户端（不限制出站域名、不注入假时钟）。
+
+func NewWithOptions(cfg Config, opts Options) *Client
+    NewWithOptions 构造客户端并注入可选配置。
+
+func (c *Client) Config() Config
+    Config 返回客户端当前配置。
+
+func (c *Client) Do(ctx context.Context, req Request) (*Response, error)
+    Do 发起一次上游请求，含单渠道兜底预算、退避重试与令牌桶节流。
+
+    返回值约定：收到过响应就返回非 nil 的 *Response（即使伴随错误）； 网络错误与超时返回 (nil, err)。
+
+func (c *Client) GetJSON(ctx context.Context, req Request, out any) error
+    GetJSON 发起 GET 请求并把响应体解析进 out。
+
+    响应是 JSONP 包裹时自动改走 ParseJSONP；解析不出结构一律返回 apperr.ErrUpstreamChanged。
+
+func (c *Client) PostJSON(ctx context.Context, req Request, out any) error
+    PostJSON 发起 POST 请求并把响应体解析进 out。
+
+    req.Body 以 JSON 发出，req.Form 以表单发出（Body 优先）。
+
+type Config struct {
+	// Timeout 是单次请求超时。
+	Timeout time.Duration
+	// TotalTimeout 是**单渠道**的兜底预算（含重试与退避）；取值约束见 DefaultTotalTimeout。
+	TotalTimeout time.Duration
+	// Retries 是退避重试次数（只对 5xx/网络错误/超时生效）。
+	Retries int
+	// Backoff 计算第 attempt 次重试前的等待时长；nil 时用默认指数退避 + jitter。
+	Backoff func(attempt int) time.Duration
+	// MinInterval 是最小请求间隔；零值表示不限速。
+	MinInterval time.Duration
+	// MaxConcurrency 是最大并发数；零值表示不限。
+	MaxConcurrency int
+	// UserAgent 是固定 UA。
+	UserAgent string
+	// Headers 是所有请求都带的固定头。
+	Headers map[string]string
+}
+    Config 是 HTTP 客户端配置。
+
+func DefaultConfig() Config
+    DefaultConfig 返回默认配置。
+
+type Options struct {
+	// AllowedHosts 是出站域名白名单；为空表示不限制。
+	//
+	// 非空时，请求 URL 的 host 必须命中白名单（允许子域匹配），
+	// 否则直接返回 apperr.ErrInvalidInput 且**不发出请求**（PRD AC-13-9）。
+	AllowedHosts []string
+	// Sleep 是可注入的等待函数；nil 时用真实定时器。
+	//
+	// 节流等待与退避等待都走它，测试注入假时钟即可断言等待序列（不真睡）。
+	Sleep func(time.Duration)
+	// Transport 是可注入的 http.RoundTripper；留空即用默认 transport（行为与从前完全一致）。
+	//
+	// 只用于测试路径造假上游响应（造响应、造限流、造 5xx）。
+	// 它**不绕过**出站域名白名单：AllowedHosts 的校验在 resolveTarget 里、
+	// 在任何出站之前完成，校验不通过直接返回错误且不发出请求（PRD C-8 / AC-13.9）；
+	// 注入的 transport 只在白名单校验通过之后才接手本次请求。
+	Transport http.RoundTripper
+}
+    Options 是客户端的可选配置。
+
+type Request struct {
+	// Method 是 HTTP 方法，默认 GET。
+	Method string
+	// URL 是完整 URL（不含 query）。
+	URL string
+	// Query 是 query 参数。
+	Query url.Values
+	// Headers 是本次请求额外的头。
+	Headers map[string]string
+	// Body 是 JSON 请求体（与 Form 二选一）。
+	Body any
+	// Form 是表单请求体。
+	Form url.Values
+}
+    Request 是一次上游请求。
+
+type Response struct {
+	// StatusCode 是 HTTP 状态码。
+	StatusCode int
+	// Header 是响应头。
+	Header http.Header
+	// Body 是响应体字节。
+	Body []byte
+	// RetryAfter 是上游声明的 Retry-After（只识别，不据此自行重试）。
+	RetryAfter time.Duration
+}
+    Response 是一次上游响应。
+
+```
 
 ### `internal/mcpserver`
 
-来源 commit（该包非测试文件的最近改动）：`420999b`
+来源 commit（该包非测试文件的最近改动）：`2068d53`
 
-- **const**：`ServerName`、`ServerTitle`、`ServerVersion` —— ServerName 是 MCP 服务名。
-- **const**：`ToolSearchFlightsMultiSource`、`ToolSearchFlightDetails`、`ToolSearchAirports`、`ToolSearchCheapestDates`、`ToolCompareItineraryOptions`、`ToolSuggestItineraryVariants`、`ToolCheckChannelHealth`、`ToolReauthChannel` —— ToolSearchFlightsMultiSource = "search_flights_multi_source"
-- `func New(cfg config.Config) *mcp.Server`
-- `type AirportEntry struct {` —— Code      string `json:"code"`
-  - 字段：`Code string`、`Name string`、`PlaceType string`、`City string`
-- `type AirportsData struct {` —— Keyword  string         `json:"keyword"`
-  - 字段：`Keyword string`、`Primary *AirportEntry`、`Airports []AirportEntry`、`Aliases AliasesData`
-- `type AirportsInput struct {` —— Keyword string `json:"keyword" jsonschema:"城市名或三字码"`
-  - 字段：`Keyword string`
-- `type AliasesData struct {` —— IATA       []string `json:"iata"`
-  - 字段：`IATA []string`、`Qunar []string`、`Fliggy []string`、`FliggyNote string`
-- `type ChannelFailed struct {` —— Channel       string `json:"channel"`
-  - 字段：`Channel string`、`ErrorType string`、`Class string`、`Message string`、`RetryAfterSec int`
-- `type ChannelHealth struct {` —— Channel               string  `json:"channel"`
-  - 字段：`Channel string`、`Status string`、`LastCheckedAt string`、`LastError *string`、`CooldownRemainingSec int`、`ConsecutiveFailures int`、`CredentialPresent *bool`、`CredentialFingerprint *string`、`CredentialExpiresAt *string`
-- `type ChannelHealthData struct {` —— Channels          []ChannelHealth   `json:"channels"`
-  - 字段：`Channels []ChannelHealth`、`SupportedChannels []string`、`DeferredChannels []DeferredChannel`
-- `type ChannelSkipped struct {` —— Channel   string `json:"channel"`
-  - 字段：`Channel string`、`Reason string`、`ErrorType string`、`Message string`
-- `type CheapestDateResult struct {` —— Date       string `json:"date"`
-  - 字段：`Date string`、`TotalPrice *Money`、`Channel string`、`Quote *Quote`、`Status string`、`Reason string`
-- `type CheapestDatesData struct {` —— StartDate          string               `json:"startDate"`
-  - 字段：`StartDate string`、`Days int`、`Results []CheapestDateResult`、`MinPrice *Money`、`CheapestDate string`、`SecondCheapestDate string`、`DeltaVsStartDate *Money`、`CoveredCount int`、`TotalCount int`、`Coverage Coverage`
-- `type CheapestDatesInput struct {` —— Dep       string `json:"dep" jsonschema:"出发城市名或三字码"`
-  - 字段：`Dep string`、`Arr string`、`StartDate string`
-- `type CompareInput struct {` —— Options []ItineraryOption `json:"options" jsonschema:"待比价的行程方案"`
-  - 字段：`Options []ItineraryOption`
-- `type CompareOptionsData struct {` —— BaselineLabel string           `json:"baselineLabel"`
-  - 字段：`BaselineLabel string`、`Options []ComparedOption`
-- `type ComparedOption struct {` —— Label            string         `json:"label"`
-  - 字段：`Label string`、`Legs []ItineraryLeg`、`TotalPrice *Money`、`TotalDurationMin *int`、`DurationKnown bool`、`TransferCount int`、`TransferCities []string`、`Saving *Money`、`MeetsConstraints bool`、`Violations []string`、`Quotes []Quote`、`NeedsUserConfirmation bool`
-- `type Coverage struct {` —— ChannelsQueried    []string         `json:"channelsQueried"`
-  - 字段：`ChannelsQueried []string`、`ChannelsSucceeded []string`、`ChannelsSkipped []ChannelSkipped`、`ChannelsFailed []ChannelFailed`、`DepAirportsQueried []string`、`ArrAirportsQueried []string`、`Partial bool`、`Note string`
-- `type DeferredChannel struct {` —— Channel string `json:"channel"`
-  - 字段：`Channel string`、`Reason string`
-- `type Envelope[T any] struct {` —— OK 表示整体是否成功。部分渠道失败不影响整体成功。
-  - 字段：`OK bool`、`Data *T`、`Error string`、`ErrorType string`
-- `type FlightDetailsData struct {` —— Quotes   []Quote  `json:"quotes"`
-  - 字段：`Quotes []Quote`、`Count int`、`MinPrice *Money`、`MaxPrice *Money`、`Coverage Coverage`
-- `type FlightDetailsInput struct {` —— Dep  string `json:"dep" jsonschema:"出发城市名或三字码"`
-  - 字段：`Dep string`、`Arr string`、`Date string`
-- `type HealthInput struct{}`
-- `type ItineraryLeg struct {` —— Dep  string `json:"dep"`
-  - 字段：`Dep string`、`Arr string`、`Date string`
-- `type ItineraryOption struct {` —— Label string         `json:"label"`
-  - 字段：`Label string`、`Legs []ItineraryLeg`
-- `type Money float64`
-- `func (m Money) MarshalJSON() ([]byte, error)`
-- `func (m *Money) UnmarshalJSON(data []byte) error`
-- `type MultiSourceData struct {` —— Query       QueryEcho  `json:"query"`
-  - 字段：`Query QueryEcho`、`Quotes []Quote`、`Cheapest *Quote`、`CheapestAny *Quote`、`PriceRange PriceRange`、`Coverage Coverage`、`Notes []string`、`DataEmpty bool`
-- `type MultiSourceInput struct {` —— Dep  string `json:"dep" jsonschema:"出发城市名或三字码"`
-  - 字段：`Dep string`、`Arr string`、`Date string`
-- `type Passenger struct {` —— Adult  int `json:"adult"`
-  - 字段：`Adult int`、`Child int`、`Infant int`
-- `type PriceRange struct {` —— Min    Money `json:"min"`
-  - 字段：`Min Money`、`Max Money`、`Spread Money`
-- `type QueryEcho struct {` —— Dep        string    `json:"dep"`
-  - 字段：`Dep string`、`Arr string`、`Date string`、`TripType string`、`Passengers Passenger`
-- `type Quote struct {` —— Channel             string    `json:"channel"`
-  - 字段：`Channel string`、`ChannelLabel string`、`Kind string`、`DetailLevel string`、`PriceBasis string`、`Comparable bool`、`Note string`、`Route Route`、`Date string`、`TotalPrice Money`、`Price Money`、`Tax Money`、`PriceBreakdownKnown bool`、`Currency string`、`Passenger Passenger`、`Cabin *string`、`FlightNo string`、`Segments []Segment`、`Stops int`、`TotalDurationMin *int`、`TransferCities []string`、`BuildPrice *Money`、`Discount *float64`、`Bookable bool`、`Stale bool`、`ObservedAt string`、`Raw any`
-- `type ReauthData struct {` —— Channel               string `json:"channel"`
-  - 字段：`Channel string`、`CredentialPresent bool`、`CredentialFingerprint string`、`CredentialExpiresAt string`、`LoggedInAt string`
-- `type ReauthInput struct {` —— Channel string `json:"channel" jsonschema:"要刷新凭证的渠道，首批只支持 qunar_list"`
-  - 字段：`Channel string`
-- `type Route struct {` —— DepCity    string `json:"depCity"`
-  - 字段：`DepCity string`、`DepCode string`、`DepAirport string`、`ArrCity string`、`ArrCode string`、`ArrAirport string`
-- `type Segment struct {` —— FlightNo    string `json:"flightNo"`
-  - 字段：`FlightNo string`、`DepAirport string`、`DepTerminal string`、`DepTime string`、`ArrAirport string`、`ArrTerminal string`、`ArrTime string`、`DurationMin *int`、`Aircraft string`、`Stops int`
-- `type SuggestInput struct {` —— Trip TripInput `json:"trip" jsonschema:"行程骨架：城市序列与日期序列"`
-  - 字段：`Trip TripInput`
-- `type SuggestVariantsData struct {` —— Options []SuggestedVariant `json:"options"`
-  - 字段：`Options []SuggestedVariant`
-- `type SuggestedVariant struct {` —— Label            string         `json:"label"`
-  - 字段：`Label string`、`Origin string`、`ChangeSummary string`、`Legs []ItineraryLeg`、`TotalPrice *Money`、`TotalDurationMin *int`、`DurationKnown bool`、`Saving *Money`、`MeetsConstraints bool`、`Violations []string`、`NeedsUserConfirmation bool`
-- `type TripInput struct {` —— Cities      []string `json:"cities"`
-  - 字段：`Cities []string`、`Dates []string`、`AnchorLabel string`
+```
+package mcpserver // import "flight-mcp/internal/mcpserver"
+
+Package mcpserver 是 MCP 传输层：工具注册、入参解析、响应包络。
+
+本文件只做「协议 ↔ 领域模型」的搬运，不含价格口径判定（那是 internal/price 的唯一职责）。
+
+Package mcpserver 是 MCP 传输层：工具注册、入参解析、响应包络。
+
+响应包络与字段名逐字对齐 PRD v1.2：
+  - 包络：{"ok": true, "data": {...}} / {"ok": false, "error": "...", "errorType":
+    "..."}
+  - 报价数组字段名是 quotes（不是 offers），元素类型是 Quote
+  - Quote 级四个口径字段：kind / priceBasis / comparable / note
+  - coverage 四个渠道集合：channelsQueried / channelsSucceeded / channelsFailed /
+    channelsSkipped
+
+本包只做「协议 ↔ 领域模型」的搬运，不含价格口径判定（那是 internal/price 的唯一职责）。
+
+CONSTANTS
+
+const (
+	// ServerName 是 MCP 服务名。
+	ServerName = "flight-mcp"
+	// ServerTitle 是服务标题。
+	ServerTitle = "航班比价与行程建议"
+	// ServerVersion 是服务版本。
+	ServerVersion = "0.1.0"
+)
+    服务标识（PRD §4）。
+
+const (
+	ToolSearchFlightsMultiSource = "search_flights_multi_source"
+	ToolSearchFlightDetails      = "search_flight_details"
+	ToolSearchAirports           = "search_airports"
+	ToolSearchCheapestDates      = "search_cheapest_dates"
+	ToolCompareItineraryOptions  = "compare_itinerary_options"
+	ToolSuggestItineraryVariants = "suggest_itinerary_variants"
+	ToolCheckChannelHealth       = "check_channel_health"
+	ToolReauthChannel            = "reauth_channel"
+)
+    工具名（PRD §4.1–4.8）。名称逐字不得改，测试侧按快照比对。
+
+const Instructions = "多渠道机票比价与行程建议服务。报价一律按 totalPrice 升序返回；" +
+	"只有 comparable=true 的报价才能被称为「最便宜」，否则请按价格高低列出并附该报价的 note。"
+    Instructions 是给 MCP 客户端的总体说明。
+
+
+FUNCTIONS
+
+func New(cfg config.Config) *mcp.Server
+    New 构造注册好全部工具的 MCP 服务。
+
+
+TYPES
+
+type AirportEntry struct {
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	PlaceType string `json:"placeType"`
+	City      string `json:"city,omitempty"`
+}
+    AirportEntry 是一个地点的解析结果（placeType 不是 kind）。
+
+type AirportsData struct {
+	Keyword  string         `json:"keyword"`
+	Primary  *AirportEntry  `json:"primary"`
+	Airports []AirportEntry `json:"airports"`
+	Aliases  AliasesData    `json:"aliases"`
+}
+    AirportsData 是 search_airports 的数据体。
+
+type AirportsInput struct {
+	Keyword string `json:"keyword" jsonschema:"城市名或三字码"`
+}
+    AirportsInput 是 search_airports 的入参。
+
+type AliasesData struct {
+	IATA       []string `json:"iata"`
+	Qunar      []string `json:"qunar"`
+	Fliggy     []string `json:"fliggy"`
+	FliggyNote string   `json:"fliggyNote,omitempty"`
+}
+    AliasesData 是同一地点在各平台的码。
+
+type ChannelFailed struct {
+	Channel       string `json:"channel"`
+	ErrorType     string `json:"errorType"`
+	Class         string `json:"class,omitempty"`
+	Message       string `json:"message"`
+	RetryAfterSec int    `json:"retryAfterSec,omitempty"`
+}
+    ChannelFailed 是查询失败的渠道。
+
+type ChannelHealth struct {
+	Channel               string  `json:"channel"`
+	Status                string  `json:"status"`
+	LastCheckedAt         string  `json:"lastCheckedAt"`
+	LastError             *string `json:"lastError"`
+	CooldownRemainingSec  int     `json:"cooldownRemainingSec"`
+	ConsecutiveFailures   int     `json:"consecutiveFailures"`
+	CredentialPresent     *bool   `json:"credentialPresent,omitempty"`
+	CredentialFingerprint *string `json:"credentialFingerprint,omitempty"`
+	CredentialExpiresAt   *string `json:"credentialExpiresAt,omitempty"`
+}
+    ChannelHealth 是单个渠道的健康状态。
+
+type ChannelHealthData struct {
+	Channels          []ChannelHealth   `json:"channels"`
+	SupportedChannels []string          `json:"supportedChannels"`
+	DeferredChannels  []DeferredChannel `json:"deferredChannels"`
+}
+    ChannelHealthData 是 check_channel_health 的数据体。
+
+type ChannelSkipped struct {
+	Channel   string `json:"channel"`
+	Reason    string `json:"reason"`
+	ErrorType string `json:"errorType,omitempty"`
+	Message   string `json:"message,omitempty"`
+}
+    ChannelSkipped 是被主动跳过的渠道（如鉴权渠道没有凭证）。
+
+type CheapestDateResult struct {
+	Date       string `json:"date"`
+	TotalPrice *Money `json:"totalPrice"`
+	Channel    string `json:"channel"`
+	Quote      *Quote `json:"quote"`
+	Status     string `json:"status,omitempty"`
+	Reason     string `json:"reason,omitempty"`
+}
+    CheapestDateResult 是窗口里某一天的结果。
+
+type CheapestDatesData struct {
+	StartDate          string               `json:"startDate"`
+	Days               int                  `json:"days"`
+	Results            []CheapestDateResult `json:"results"`
+	MinPrice           *Money               `json:"minPrice"`
+	CheapestDate       string               `json:"cheapestDate"`
+	SecondCheapestDate string               `json:"secondCheapestDate"`
+	DeltaVsStartDate   *Money               `json:"deltaVsStartDate"`
+	CoveredCount       int                  `json:"coveredCount"`
+	TotalCount         int                  `json:"totalCount"`
+	Coverage           Coverage             `json:"coverage"`
+}
+    CheapestDatesData 是 search_cheapest_dates 的数据体。
+
+type CheapestDatesInput struct {
+	Dep       string `json:"dep" jsonschema:"出发城市名或三字码"`
+	Arr       string `json:"arr" jsonschema:"到达城市名或三字码"`
+	StartDate string `json:"startDate" jsonschema:"窗口起始日，格式 YYYY-MM-DD"`
+}
+    CheapestDatesInput 是 search_cheapest_dates 的入参。
+
+type CompareInput struct {
+	Options []ItineraryOption `json:"options" jsonschema:"待比价的行程方案"`
+}
+    CompareInput 是 compare_itinerary_options 的入参。
+
+type CompareOptionsData struct {
+	BaselineLabel string           `json:"baselineLabel"`
+	Options       []ComparedOption `json:"options"`
+}
+    CompareOptionsData 是 compare_itinerary_options 的数据体。
+
+type ComparedOption struct {
+	Label            string         `json:"label"`
+	Legs             []ItineraryLeg `json:"legs"`
+	TotalPrice       *Money         `json:"totalPrice"`
+	TotalDurationMin *int           `json:"totalDurationMin"`
+	// DurationKnown 表示是否拿到了真实起降时刻：拿不到时 TotalDurationMin 为 null。
+	// 它是档位判定的唯一依据（PRD §5.5 / AC-8.14），不查城市属国。
+	DurationKnown    bool     `json:"durationKnown"`
+	TransferCount    int      `json:"transferCount"`
+	TransferCities   []string `json:"transferCities"`
+	Saving           *Money   `json:"saving"`
+	MeetsConstraints bool     `json:"meetsConstraints"`
+	Violations       []string `json:"violations"`
+	Quotes           []Quote  `json:"quotes"`
+	// NeedsUserConfirmation 对外字段名按 PRD §5.3 / AC-8.9：needsUserConfirm。
+	// Go 字段名保留 NeedsUserConfirmation，与 internal/suggest 的既有引用保持一致。
+	NeedsUserConfirmation bool `json:"needsUserConfirm"`
+}
+    ComparedOption 是比价后的一个方案。
+
+type Coverage struct {
+	ChannelsQueried    []string         `json:"channelsQueried"`
+	ChannelsSucceeded  []string         `json:"channelsSucceeded"`
+	ChannelsSkipped    []ChannelSkipped `json:"channelsSkipped"`
+	ChannelsFailed     []ChannelFailed  `json:"channelsFailed"`
+	DepAirportsQueried []string         `json:"depAirportsQueried"`
+	ArrAirportsQueried []string         `json:"arrAirportsQueried"`
+	Partial            bool             `json:"partial"`
+	Note               string           `json:"note"`
+}
+    Coverage 是本次查询的渠道覆盖情况（PRD §4.1 的四个集合）。
+
+type DeferredChannel struct {
+	Channel string `json:"channel"`
+	Reason  string `json:"reason"`
+}
+    DeferredChannel 是暂不纳入首批的渠道及原因。
+
+type Envelope[T any] struct {
+	// OK 表示整体是否成功。部分渠道失败不影响整体成功。
+	OK bool `json:"ok"`
+	// Data 是成功时的数据体。
+	Data *T `json:"data,omitempty"`
+	// Error 是失败时的人类可读原因。
+	Error string `json:"error,omitempty"`
+	// ErrorType 是失败时的错误分类（PRD §4.0 的枚举）。
+	ErrorType string `json:"errorType,omitempty"`
+}
+    Envelope 是所有工具的统一响应包络（PRD §4.0）。
+
+type FlightDetailsData struct {
+	Quotes   []Quote  `json:"quotes"`
+	Count    int      `json:"count"`
+	MinPrice *Money   `json:"minPrice"`
+	MaxPrice *Money   `json:"maxPrice"`
+	Coverage Coverage `json:"coverage"`
+}
+    FlightDetailsData 是 search_flight_details 的数据体。
+
+type FlightDetailsInput struct {
+	Dep  string `json:"dep" jsonschema:"出发城市名或三字码"`
+	Arr  string `json:"arr" jsonschema:"到达城市名或三字码"`
+	Date string `json:"date" jsonschema:"出发日期，格式 YYYY-MM-DD"`
+}
+    FlightDetailsInput 是 search_flight_details 的入参。
+
+type HealthInput struct{}
+    HealthInput 是 check_channel_health 的入参（首批无必填项）。
+
+type ItineraryLeg struct {
+	Dep  string `json:"dep"`
+	Arr  string `json:"arr"`
+	Date string `json:"date"`
+}
+    ItineraryLeg 是行程的一段。
+
+type ItineraryOption struct {
+	Label string         `json:"label"`
+	Legs  []ItineraryLeg `json:"legs"`
+}
+    ItineraryOption 是一个待比价的行程方案。
+
+type Money float64
+    Money 是以「元」为单位的金额，序列化固定两位小数。
+
+    内部一律用整数分存储与运算，出协议时换算成元（PRD §3.2）。
+
+func (m Money) MarshalJSON() ([]byte, error)
+    MarshalJSON 输出固定两位小数的数字（不是字符串）。
+
+func (m *Money) UnmarshalJSON(data []byte) error
+    UnmarshalJSON 接受数字或数字字符串。
+
+type MultiSourceData struct {
+	Query       QueryEcho  `json:"query"`
+	Quotes      []Quote    `json:"quotes"`
+	Cheapest    *Quote     `json:"cheapest"`
+	CheapestAny *Quote     `json:"cheapestAny"`
+	PriceRange  PriceRange `json:"priceRange"`
+	Coverage    Coverage   `json:"coverage"`
+	Notes       []string   `json:"notes"`
+	DataEmpty   bool       `json:"dataEmpty"`
+}
+    MultiSourceData 是 search_flights_multi_source 的数据体。
+
+type MultiSourceInput struct {
+	Dep  string `json:"dep" jsonschema:"出发城市名或三字码"`
+	Arr  string `json:"arr" jsonschema:"到达城市名或三字码"`
+	Date string `json:"date" jsonschema:"出发日期，格式 YYYY-MM-DD"`
+}
+    MultiSourceInput 是 search_flights_multi_source 的入参。
+
+type Passenger struct {
+	Adult  int `json:"adult"`
+	Child  int `json:"child"`
+	Infant int `json:"infant"`
+}
+    Passenger 是乘客构成。
+
+type PriceRange struct {
+	Min    Money `json:"min"`
+	Max    Money `json:"max"`
+	Spread Money `json:"spread"`
+}
+    PriceRange 是本次报价的价格区间。
+
+type QueryEcho struct {
+	Dep        string    `json:"dep"`
+	Arr        string    `json:"arr"`
+	Date       string    `json:"date"`
+	TripType   string    `json:"tripType"`
+	Passengers Passenger `json:"passengers"`
+}
+    QueryEcho 是回显的查询条件。
+
+type Quote struct {
+	Channel             string    `json:"channel"`
+	ChannelLabel        string    `json:"channelLabel"`
+	Kind                string    `json:"kind"`
+	DetailLevel         string    `json:"detailLevel"`
+	PriceBasis          string    `json:"priceBasis"`
+	Comparable          bool      `json:"comparable"`
+	Note                string    `json:"note"`
+	Route               Route     `json:"route"`
+	Date                string    `json:"date"`
+	TotalPrice          Money     `json:"totalPrice"`
+	Price               Money     `json:"price"`
+	Tax                 Money     `json:"tax"`
+	PriceBreakdownKnown bool      `json:"priceBreakdownKnown"`
+	Currency            string    `json:"currency"`
+	Passenger           Passenger `json:"passenger"`
+	Cabin               *string   `json:"cabin"`
+	FlightNo            string    `json:"flightNo"`
+	Segments            []Segment `json:"segments"`
+	Stops               int       `json:"stops"`
+	TotalDurationMin    *int      `json:"totalDurationMin"`
+	TransferCities      []string  `json:"transferCities"`
+	BuildPrice          *Money    `json:"buildPrice"`
+	Discount            *float64  `json:"discount"`
+	Bookable            bool      `json:"bookable"`
+	Stale               bool      `json:"stale"`
+	ObservedAt          string    `json:"observedAt"`
+	Raw                 any       `json:"raw,omitempty"`
+}
+    Quote 是归一化后的单条报价（PRD §3.2 字段名逐字对齐）。
+
+type ReauthData struct {
+	Channel               string `json:"channel"`
+	CredentialPresent     bool   `json:"credentialPresent"`
+	CredentialFingerprint string `json:"credentialFingerprint"`
+	CredentialExpiresAt   string `json:"credentialExpiresAt"`
+	LoggedInAt            string `json:"loggedInAt"`
+}
+    ReauthData 是 reauth_channel 的数据体。
+
+    硬约束：只允许这五个字段，不得回显 cookie、cookie 片段、请求头原文或浏览器上下文内容。
+
+type ReauthInput struct {
+	Channel string `json:"channel" jsonschema:"要刷新凭证的渠道，首批只支持 qunar_list"`
+}
+    ReauthInput 是 reauth_channel 的入参。
+
+type Route struct {
+	DepCity    string `json:"depCity"`
+	DepCode    string `json:"depCode"`
+	DepAirport string `json:"depAirport"`
+	ArrCity    string `json:"arrCity"`
+	ArrCode    string `json:"arrCode"`
+	ArrAirport string `json:"arrAirport"`
+}
+    Route 是报价的航线信息。
+
+type Segment struct {
+	FlightNo    string `json:"flightNo"`
+	DepAirport  string `json:"depAirport"`
+	DepTerminal string `json:"depTerminal"`
+	DepTime     string `json:"depTime"`
+	ArrAirport  string `json:"arrAirport"`
+	ArrTerminal string `json:"arrTerminal"`
+	ArrTime     string `json:"arrTime"`
+	DurationMin *int   `json:"durationMin"`
+	Aircraft    string `json:"aircraft"`
+	Stops       int    `json:"stops"`
+}
+    Segment 是航段明细。
+
+type SuggestInput struct {
+	Trip TripInput `json:"trip" jsonschema:"行程骨架：城市序列与日期序列"`
+}
+    SuggestInput 是 suggest_itinerary_variants 的入参。
+
+type SuggestVariantsData struct {
+	Options []SuggestedVariant `json:"options"`
+}
+    SuggestVariantsData 是 suggest_itinerary_variants 的数据体。
+
+type SuggestedVariant struct {
+	Label            string         `json:"label"`
+	Origin           string         `json:"origin"`
+	ChangeSummary    string         `json:"changeSummary"`
+	Legs             []ItineraryLeg `json:"legs"`
+	TotalPrice       *Money         `json:"totalPrice"`
+	TotalDurationMin *int           `json:"totalDurationMin"`
+	// DurationKnown 表示是否拿到了真实起降时刻：拿不到时 TotalDurationMin 为 null。
+	// 它是档位判定的唯一依据（PRD §5.5 / AC-8.14），不查城市属国。
+	DurationKnown bool   `json:"durationKnown"`
+	Saving        *Money `json:"saving"`
+	// MeetsConstraints 表示是否满足全部硬约束。
+	MeetsConstraints bool     `json:"meetsConstraints"`
+	Violations       []string `json:"violations"`
+	// NeedsUserConfirmation 对外字段名按 PRD §5.3 / AC-8.9：needsUserConfirm。
+	// Go 字段名保留 NeedsUserConfirmation，与 internal/suggest 的既有引用保持一致。
+	NeedsUserConfirmation bool `json:"needsUserConfirm"`
+}
+    SuggestedVariant 是一个候选行程变体。
+
+type TripInput struct {
+	Cities      []string `json:"cities"`
+	Dates       []string `json:"dates"`
+	AnchorLabel string   `json:"anchorLabel,omitempty"`
+}
+    TripInput 是 suggest_itinerary_variants 的行程骨架。
+
+```
 
 ### `internal/price`
 
 来源 commit（该包非测试文件的最近改动）：`c0bcc93`
 
-- `func BasisComparable(id channelid.ID) bool`
-- `func CentsToYuan(cents int64) float64`
-- `func CheckTotalConsistent(fareCents, taxCents, totalCents int64) error`
-- `func CompareOffer(a, b Offer) int`
-- `func EvaluateComparable(kind Kind, priceBasis PriceBasis) bool`
-- `func FliggyPriceBasisConfirmed() bool`
-- `func ParseYuanToCents(s string) (int64, error)`
-- `func QuoteComparable(q Quote) bool`
-- `func TotalConsistent(fareCents, taxCents, totalCents int64) bool`
-- `func YuanToCents(yuan float64) (int64, error)`
-- `type Basis struct {` —— Channel 是渠道标识。
-  - 字段：`Channel channelid.ID`、`Label string`、`Kind Kind`、`PriceBasis PriceBasis`、`Note string`、`TaxConfirmed bool`、`DefaultDetailLevel DetailLevel`
-- `func AllBases() []Basis`
-- `func BasisOf(id channelid.ID) (Basis, bool)`
-- `type DetailLevel string`
-- **const**：`DetailLevelList`、`DetailLevelLowest`、`DetailLevelCalendar` —— DetailLevelList 有明细与时刻。
-- `type Kind string`
-- **const**：`KindFlightDetail`、`KindRouteMin`、`KindUnknown` —— KindFlightDetail 明细级报价：有航班号、时刻、舱位。
-- `type Offer struct {` —— Channel 是报价来源渠道；为空时回退到 Quote.Channel。
-  - 字段：`Channel channelid.ID`、`Quote Quote`
-- `func Cheapest(offers []Offer) *Offer`
-- `func CheapestAny(offers []Offer) *Offer`
-- `func SortOffers(offers []Offer) []Offer`
-- `type Passenger struct {` —— Adult  int `json:"adult"`
-  - 字段：`Adult int`、`Child int`、`Infant int`
-- `type PriceBasis string`
-- **const**：`PriceBasisTaxIncluded`、`PriceBasisTaxExcluded`、`PriceBasisTaxUnknown` —— PriceBasisTaxIncluded 渠道直接给一个已含税的价。
-- `func ExpectedFliggyDomesticPriceBasis() PriceBasis`
-- `type Quote struct {` —— Channel 是报价来源渠道。
-  - 字段：`Channel channelid.ID`、`ChannelLabel string`、`Kind Kind`、`PriceBasis PriceBasis`、`Note string`、`TotalCents int64`、`FareCents int64`、`TaxCents int64`、`PriceBreakdownKnown bool`、`Currency string`、`Passenger Passenger`、`Cabin string`、`DetailLevel DetailLevel`、`Date string`、`Stops int`、`TotalDurationMin *int`、`ObservedAt time.Time`、`Stale bool`、`Bookable bool`
-- `func NewQuote(id channelid.ID, date string, totalCents int64) (Quote, error)`
-- `func Stamp(q Quote, id channelid.ID) (Quote, error)`
+```
+package price // import "flight-mcp/internal/price"
+
+Package price 负责报价的归一化与口径语义。
+
+口径语义（PM 与 owner 2026-12-05 定稿，四个字段都在 Quote 级）：
+
+    kind        报价粒度：flight_detail（明细级）/ route_min（航线级聚合价）/ unknown（出现即 bug）
+    priceBasis  含税口径：tax_included / tax_excluded / tax_unknown，每渠道一个常量
+    comparable  恒等于 (kind == flight_detail && priceBasis == tax_included)
+    note        口径提示文案；comparable=false 或 kind=route_min 时必须非空
+
+comparable 的判定与 per-channel priceBasis 常量表只在本包实现一处（basis.go）， aggregate
+包不得重写：price 出结论，aggregate 直接用。
+
+金额一律用整数分存储与运算，对外输出（元）由传输层换算。
+
+CONSTANTS
+
+const ComparableFormula = "comparable = (kind == flight_detail && priceBasis == tax_included)"
+    ComparableFormula 是 comparable 的唯一公式字符串（PRD v1.3 定稿，PRD §3.2 / AC-2.10）。
+
+    它与 reference/channel-facts.yaml 的 meta.comparable_formula 是同一条公式： yaml
+    是事实侧的可读副本，本常量是 Go 侧的事实源，契约测试锁住两者一致。
+
+const CurrencyCNY = "CNY"
+    CurrencyCNY 是唯一支持的币种。
+
+const FliggyPriceBasisDocPath = "../../docs/fliggy-price-basis.md"
+    FliggyPriceBasisDocPath 是飞猪国内含税口径的实测结论文档路径（相对仓库根目录）。
+
+    路径相对 internal/price 目录，因此是 "../../docs/fliggy-price-basis.md"。
+
+
+FUNCTIONS
+
+func BasisComparable(id channelid.ID) bool
+    BasisComparable 按渠道常量表推导该渠道的可比性。
+
+    route_min 类渠道（qunar_lowprice、fliggy_intl_calendar）恒 false； qunar_list
+    与 fliggy_domestic 因含税口径未确证（tax_unknown）恒 false； fliggy_intl_detail 为
+    flight_detail + tax_included，按公式为 true。
+
+func CentsToYuan(cents int64) float64
+    CentsToYuan 把整数分换算回「元」。
+
+func CheckTotalConsistent(fareCents, taxCents, totalCents int64) error
+    CheckTotalConsistent 校验「票价 + 税 = 总价」的一致性（PRD §3.2：两者之和必须等于 totalPrice，误差 ≤
+    0.01 元）。
+
+    内部用分比较，容差 1 分。不一致时返回 apperr.ErrInvalidInput。
+
+func CompareOffer(a, b Offer) int
+    CompareOffer 实现 PRD §4.1 的三键排序：
+
+        totalPrice 升序 → totalDurationMin 升序（nil 排最后）→ channel 字典序
+
+    第三键保证结果稳定可测（AC-1.2）：同一份输入永远得到同一个顺序。
+
+func EvaluateComparable(kind Kind, priceBasis PriceBasis) bool
+    EvaluateComparable 按 ComparableFormula 求值。
+
+    这是全服务唯一一处口径公式实现：按渠道判定、按报价判定、cheapest 与 cheapestAny 的筛选都走它，不得各写一份。
+
+func FliggyPriceBasisConfirmed() bool
+    FliggyPriceBasisConfirmed 报告飞猪国内的含税口径是否已实测确证。
+
+    已确证（含税）时，bases 里该渠道的 priceBasis 必须是 tax_included， 且 comparable 由公式自动变为
+    true（PRD §3.2 / AC-2.13）。
+
+func ParseYuanToCents(s string) (int64, error)
+    ParseYuanToCents 解析上游给的「元」字符串并换算成整数分。
+
+    去哪儿低价库的 price 字段就是字符串（如 "329"、"329.5"），解析失败必须报错， 不允许 panic，也不允许静默当成 0。
+
+func QuoteComparable(q Quote) bool
+    QuoteComparable 判断一条具体报价能否参与跨渠道 cheapest 结论。
+
+    判定只在这里实现一次，与 BasisComparable 共用 EvaluateComparable 的公式； 附加条件按 PRD §3.2
+    的要求「只能让 comparable 更容易为 false，不得更容易为 true」：
+
+      - 币种非 CNY → false；
+      - 成人乘客数 > 1 → false（首批口径是成人 1 人单程价）。
+
+    注意：本函数**不**给 Quote 赋值 comparable，只做判定，避免出现第二处口径。
+
+func TotalConsistent(fareCents, taxCents, totalCents int64) bool
+    TotalConsistent 判断「票价 + 税 = 总价」是否成立，允许误差不超过 1 分。
+
+func YuanToCents(yuan float64) (int64, error)
+    YuanToCents 把「元」换算成整数分（四舍五入到分）。
+
+    负数、NaN、Inf、超出上限的金额一律返回 apperr.ErrInvalidInput。
+
+
+TYPES
+
+type Basis struct {
+	// Channel 是渠道标识。
+	Channel channelid.ID
+	// Label 是渠道中文标签。
+	Label string
+	// Kind 是报价粒度：flight_detail（明细级）/ route_min（航线级聚合价）。
+	Kind Kind
+	// PriceBasis 是含税口径。
+	PriceBasis PriceBasis
+	// Note 是该渠道固定的口径提示文案（逐字断言，不得改写）。
+	Note string
+	// TaxConfirmed 表示含税口径是否已实测确证；未确证时 PriceBasis 必须是 tax_unknown。
+	TaxConfirmed bool
+	// DefaultDetailLevel 是该渠道的默认信息粒度。
+	DefaultDetailLevel DetailLevel
+}
+    Basis 是单个渠道的固定口径常量（PRD §3.2「各渠道的四个固定值」）。
+
+func AllBases() []Basis
+    AllBases 返回全部渠道的固定口径常量，顺序稳定（返回副本，调用方改不动内部表）。
+
+func BasisOf(id channelid.ID) (Basis, bool)
+    BasisOf 按渠道标识取该渠道的固定口径常量。
+
+type DetailLevel string
+    DetailLevel 是信息粒度。
+
+const (
+	// DetailLevelList 有明细与时刻。
+	DetailLevelList DetailLevel = "list"
+	// DetailLevelLowest 仅价格。
+	DetailLevelLowest DetailLevel = "lowest"
+	// DetailLevelCalendar 仅日期粒度。
+	DetailLevelCalendar DetailLevel = "calendar"
+)
+type Kind string
+    Kind 是报价粒度。
+
+const (
+	// KindFlightDetail 明细级报价：有航班号、时刻、舱位。
+	KindFlightDetail Kind = "flight_detail"
+	// KindRouteMin 航线级聚合价：无航班号、无时刻。
+	KindRouteMin Kind = "route_min"
+	// KindUnknown 未归类，实现里出现即视为 bug。
+	KindUnknown Kind = "unknown"
+)
+type Offer struct {
+	// Channel 是报价来源渠道；为空时回退到 Quote.Channel。
+	Channel channelid.ID
+	// Quote 是归一化后的报价（金额为整数分）。
+	Quote Quote
+}
+    Offer 是一条带渠道标识的报价。
+
+    Step 1 在 price 包内自建这个结构，**不** import internal/channel： internal/channel 依赖
+    internal/price（渠道标签与口径取自本包的唯一常量表）， 反向 import 会形成循环依赖。
+
+func Cheapest(offers []Offer) *Offer
+    Cheapest 只在 comparable == true 的报价里选 totalPrice 最小者。
+
+    可比子集为空时返回 nil（PRD §3.2 第 2 条：不可比的报价不参与 cheapest 结论）。 由于 comparable 的公式要求
+    kind == flight_detail，可比集内部天然同 kind， 不会出现 route_min 与 flight_detail
+    混进同一个「最便宜」结论（AC-2.10）。
+
+func CheapestAny(offers []Offer) *Offer
+    CheapestAny 取列表里价格最低的一条（任何 kind 都算）。
+
+    用途是显式暴露「更低但口径/粒度不可比」的价：不可比不等于可以藏起来 （PRD §3.2 第 4 条 / AC-1.7）。最低价相同时按同样的三键定序。
+
+func SortOffers(offers []Offer) []Offer
+    SortOffers 按三键排序并返回新切片（不改动入参）。
+
+    排序是稳定的：三个键全都相同时保持原有相对顺序。
+
+type Passenger struct {
+	Adult  int `json:"adult"`
+	Child  int `json:"child"`
+	Infant int `json:"infant"`
+}
+    Passenger 是乘客构成。
+
+type PriceBasis string
+    PriceBasis 是含税口径。
+
+const (
+	// PriceBasisTaxIncluded 渠道直接给一个已含税的价。
+	PriceBasisTaxIncluded PriceBasis = "tax_included"
+	// PriceBasisTaxExcluded 票面价与税分开给，totalPrice 按 price + tax 合成。
+	PriceBasisTaxExcluded PriceBasis = "tax_excluded"
+	// PriceBasisTaxUnknown 口径未实测确证。
+	PriceBasisTaxUnknown PriceBasis = "tax_unknown"
+)
+func ExpectedFliggyDomesticPriceBasis() PriceBasis
+    ExpectedFliggyDomesticPriceBasis 推导飞猪国内渠道「应该」取哪个 priceBasis。
+
+    判定依据是仓库根目录的 docs/fliggy-price-basis.md（PRD §3.3 的回填流程 / AC-2.13）：
+
+      - 该文档不存在 → 口径未实测确证 → tax_unknown；
+      - 该文档存在且结论为「含税」 → tax_included；
+      - 该文档存在且结论为「不含税」 → tax_excluded；
+      - 该文档存在但结论写不出来（写的是「未知」/「无法确证」，或压根没有结论行）→ tax_unknown。
+
+    保守取向：判不出来就是 tax_unknown，不得默认猜 tax_excluded（PRD §3.2 priceBasis 行）。
+
+    这个函数是「回填判据」，供契约测试与 Step 3 回填流程使用； comparable 仍然由公式自动推出，本函数不参与运行时判定。
+
+type Quote struct {
+	// Channel 是报价来源渠道。
+	Channel channelid.ID
+	// ChannelLabel 是渠道中文名。
+	ChannelLabel string
+	// Kind 是报价粒度。
+	Kind Kind
+	// PriceBasis 是含税口径。
+	PriceBasis PriceBasis
+	// Note 是口径提示文案。
+	Note string
+	// TotalCents 是成人 1 人单程总价（分），排序键。
+	TotalCents int64
+	// FareCents 是票面价（分）。
+	FareCents int64
+	// TaxCents 是税费（分）。
+	TaxCents int64
+	// PriceBreakdownKnown 表示是否知道票面/税费拆分。
+	PriceBreakdownKnown bool
+	// Currency 是币种。
+	Currency string
+	// Passenger 是乘客构成。
+	Passenger Passenger
+	// Cabin 是舱位名，拿不到时为空。
+	Cabin string
+	// DetailLevel 是信息粒度。
+	DetailLevel DetailLevel
+	// Date 是出行日期 YYYY-MM-DD。
+	Date string
+	// Stops 是经停次数。
+	Stops int
+	// TotalDurationMin 是总时长（分钟），拿不到时为 nil。
+	TotalDurationMin *int
+	// ObservedAt 是观测时刻。
+	ObservedAt time.Time
+	// Stale 表示是否来自缓存。
+	Stale bool
+	// Bookable 表示是否为可出票报价（首批全部为 false）。
+	Bookable bool
+}
+    Quote 是归一化后的单条报价（内部表示，金额一律整数分）。
+
+func NewQuote(id channelid.ID, date string, totalCents int64) (Quote, error)
+    NewQuote 按「渠道 + 日期 + 总价（分）」便捷构造一条已盖章的报价。
+
+    自动填 Currency=CNY 与 Passenger{Adult: 1}（首批口径是成人 1 人单程价）； 票面与税的拆分未知时按
+    fare=total、tax=0 处理并置 PriceBreakdownKnown=false， 上游确实给得出拆分时由调用方在返回后改写
+    FareCents / TaxCents / PriceBreakdownKnown。
+
+func Stamp(q Quote, id channelid.ID) (Quote, error)
+    Stamp 给一条报价盖上渠道的固定口径：kind / priceBasis / note / 渠道标签 / 默认 detailLevel /
+    默认币种（CNY）。
+
+    comparable 不在这里赋值：它由 QuoteComparable 从盖好的 kind 与 priceBasis 推导，
+    避免出现第二处口径。未知渠道返回 apperr.ErrInvalidInput。
+
+```
 
 ### `internal/redact`
 
 来源 commit（该包非测试文件的最近改动）：`c0bcc93`
 
-- **const**：`Redacted`、`SignaturePrefixLength` —— Redacted 是整体脱敏后的占位串（Cookie / Set-Cookie / Authorization 头、URL 敏感键的值）。
-- **const**：`DefaultMaxBodyBytes`、`DefaultHTMLHeadBytes`、`FingerprintLength` —— DefaultMaxBodyBytes 是响应体默认上限：2KB。
-- `func Fingerprint(s string) string`
-- `type Options struct {` —— MaxBodyBytes 是响应体脱敏后保留的最大字节数，默认 2048。
-  - 字段：`MaxBodyBytes int`、`HTMLHeadBytes int`
-- `func DefaultOptions() Options`
-- `type Redactor struct {` —— Has unexported fields.
-- `func New(opts Options) *Redactor`
-- `func (r *Redactor) Body(body []byte) string`
-- `func (r *Redactor) CookieValue(name, value string) string`
-- `func (r *Redactor) HTML(body []byte) string`
-- `func (r *Redactor) Header(key, value string) string`
-- `func (r *Redactor) Headers(h http.Header) map[string]string`
-- `func (r *Redactor) Signature(value string) string`
-- `func (r *Redactor) URL(rawURL string) string`
+```
+package redact // import "flight-mcp/internal/redact"
+
+Package redact 负责日志、错误文案与调试输出里的敏感信息脱敏。
+
+脱敏表照抄 docs/qunar-auth-cookie-design.md 第四章： cookie 值只留名字、长度与
+sha256 前 8 位指纹；Bella / pre / piccolo / shirley 截断； URL query 里的
+token/key/sig/Bella/pre/cookie 整键替换；响应体先脱敏再截断。
+
+CONSTANTS
+
+const (
+	// Redacted 是整体脱敏后的占位串（Cookie / Set-Cookie / Authorization 头、URL 敏感键的值）。
+	Redacted = "<redacted>"
+	// SignaturePrefixLength 是签名类参数保留的前缀长度。
+	//
+	// 取 8 位与设计文档第四章的示例一致（Bella=9f2a1c88…(len=128)、pre=7d1e0a93…(len=46)）。
+	SignaturePrefixLength = 8
+)
+    常量。
+
+const (
+	// DefaultMaxBodyBytes 是响应体默认上限：2KB。
+	DefaultMaxBodyBytes = 2048
+	// DefaultHTMLHeadBytes 是 HTML 头部默认长度：200 字符。
+	DefaultHTMLHeadBytes = 200
+	// FingerprintLength 是指纹长度：sha256 前 8 位。
+	FingerprintLength = 8
+)
+    默认值。
+
+
+FUNCTIONS
+
+func Fingerprint(s string) string
+    Fingerprint 返回凭证原文的指纹：sha256 前 8 位十六进制。
+
+
+TYPES
+
+type Options struct {
+	// MaxBodyBytes 是响应体脱敏后保留的最大字节数，默认 2048。
+	MaxBodyBytes int
+	// HTMLHeadBytes 是 HTML 登录页保留的头部字符数，默认 200。
+	HTMLHeadBytes int
+}
+    Options 控制脱敏输出的长度上限。
+
+func DefaultOptions() Options
+    DefaultOptions 返回默认上限。
+
+type Redactor struct {
+	// Has unexported fields.
+}
+    Redactor 按表脱敏。
+
+func New(opts Options) *Redactor
+    New 构造脱敏器。未设置的上限回落到默认值。
+
+func (r *Redactor) Body(body []byte) string
+    Body 脱敏响应体：先脱敏再截断，默认上限 2048 字节。
+
+    被截断时在末尾追加 …(truncated, total=NNNB)，total 是上游原始长度； 追加后整体仍不超过上限。
+
+func (r *Redactor) CookieValue(name, value string) string
+    CookieValue 脱敏单个 cookie 值：只留名字、长度与指纹。
+
+    形如 JSESSIONID(len=32,fp=ab12cd34)，不含任何明文。
+
+func (r *Redactor) HTML(body []byte) string
+    HTML 脱敏 HTML 登录页：只输出长度 + 脱敏后的前若干字符（默认 200 字符）。
+
+    形如 login page html (1204B): <!DOCTYPE html>…
+
+func (r *Redactor) Header(key, value string) string
+    Header 脱敏单个请求/响应头的值。
+
+    Cookie / Set-Cookie / Authorization 整体替换成 <redacted>； Bella / pre / piccolo
+    / shirley 这类签名头只留前缀 + 长度； 其余头原样返回。
+
+func (r *Redactor) Headers(h http.Header) map[string]string
+    Headers 脱敏整组头，返回 key → 脱敏后的值。
+
+    同一个头有多个值时用 "; " 连接（Cookie / Set-Cookie / Authorization 已被整体替换，多值无意义）。
+
+func (r *Redactor) Signature(value string) string
+    Signature 脱敏签名类参数：只留前若干字符 + 长度。
+
+    形如 ab12cd34…(len=64)；原值短于保留长度时只标长度。
+
+func (r *Redactor) URL(rawURL string) string
+    URL 脱敏 URL 里的敏感 query 参数。
+
+    token / key / sig / bella / pre / cookie 整键替换成 <redacted>； piccolo / shirley
+    按签名规则截断。URL 的其余部分原样保留。
+
+    只就地改写 query 参数的值，不重新编码、不拆 fragment： 真实签名值里带 "##"（piccolo 的 envHash），按
+    fragment 切分会把它截断错。
+
+```
 
 ### `internal/suggest`
 
-来源 commit（该包非测试文件的最近改动）：`420999b`
+来源 commit（该包非测试文件的最近改动）：`7e499ef`
 
-- **const**：`DefaultMinSavingCents`、`DefaultMaxDurationDeltaMin`、`DefaultMinLayoverMin`、`DefaultMaxLayoverMin`、`DefaultMinStayHours`、`DefaultMaxDateShiftDays`、`DefaultAbsoluteMaxDateShiftDays` —— DefaultMinSavingCents 是 R-1 的省额门槛：100 元。
-- **const**：`RuleMinSaving`、`RuleMaxDurationDelta`、`RuleMinLayover`、`RuleMaxLayover`、`RuleMinStay`、`RuleNoFewerDays`、`RuleSameCountrySet`、`RuleKeepFirstLastCity`、`RuleDateShift`、`RuleNoAutoAdopt` —— RuleMinSaving         = "R-1"
-- `type Config struct {` —— MinSavingCents 是 R-1：相对基线至少省多少分。
-  - 字段：`MinSavingCents int64`、`MaxDurationDeltaMin int`、`MinLayoverMin int`、`MaxLayoverMin int`、`MinStayHours int`、`MaxDateShiftDays int`、`AbsoluteMaxDateShiftDays int`
-- `func DefaultConfig() Config`
-- `type Cost struct {` —— Kind 是代价的种类（如 order_changed / duration_added / date_shifted）。
-  - 字段：`Kind string`、`Detail string`
-- `type Engine struct {` —— Has unexported fields.
-- `type IndexEntry struct {` —— Channel 是报价来源渠道。
-  - 字段：`Channel channelid.ID`、`Kind price.Kind`、`Date string`、`TotalCents int64`、`LegIndex int`、`DurationMin int`
-- `type Leg struct {` —— Dep 是出发城市。
-  - 字段：`Dep string`、`Arr string`、`Date string`、`Countries []string`、`DurationMin int`、`TransferCities []string`、`LayoverMin int`、`StayHours float64`
-- `type PriceIndex struct {` —— Has unexported fields.
-- `type Suggestion struct {` —— Label 是候选的标签。
-  - 字段：`Label string`、`Legs []Leg`、`TotalCents int64`、`DurationMin int`、`DurationKnown bool`、`SavingCents int64`、`DurationDeltaMin int`、`MeetsConstraints bool`、`Violations []Violation`、`NeedsUserConfirmation bool`、`Costs []Cost`、`Origin string`、`ChangeSummary string`
-- `type Violation struct {` —— Rule 是规则编号（R-1..R-10）。
-  - 字段：`Rule string`、`Detail string`
+```
+package suggest // import "flight-mcp/internal/suggest"
+
+Package suggest 是行程建议的领域层。
+
+它是纯函数：不触网、不读时钟、不用随机源、不遍历 map 输出， 同一输入两次调用必须输出逐字节相同（不变式 I-3）。
+
+建议里的价格与日期必须真实命中 PriceIndex（不变式 I-1）：查不到就丢弃， 绝不自造价格——自造价格是 skill 的活，这里不做。
+
+CONSTANTS
+
+const (
+	// DefaultMinSavingCents 是 R-1 的省额门槛：100 元。
+	DefaultMinSavingCents int64 = 10000
+	// DefaultMaxDurationDeltaMin 是 R-2 的时长增量上限：180 分钟。
+	DefaultMaxDurationDeltaMin = 180
+	// DefaultMinLayoverMin 是 R-3 的中转下限：90 分钟。
+	DefaultMinLayoverMin = 90
+	// DefaultMaxLayoverMin 是 R-4 的中转上限：300 分钟。
+	DefaultMaxLayoverMin = 300
+	// DefaultMinStayHours 是 R-5 的每城停留下限：12 小时。
+	DefaultMinStayHours = 12
+	// DefaultMaxDateShiftDays 是 R-9 的日期平移范围：±3 天。
+	DefaultMaxDateShiftDays = 3
+	// DefaultAbsoluteMaxDateShiftDays 是日期平移的绝对上限：7 天。
+	DefaultAbsoluteMaxDateShiftDays = 7
+	// DefaultMaxCandidates 是候选总数上限（PRD §4.6 的 maxCandidates）。
+	DefaultMaxCandidates = 6
+)
+    默认阈值（PRD §5.2）。阈值可配置，未设置的项用这里的默认值。
+
+const (
+	RuleMinSaving         = "R-1"
+	RuleMaxDurationDelta  = "R-2"
+	RuleMinLayover        = "R-3"
+	RuleMaxLayover        = "R-4"
+	RuleMinStay           = "R-5"
+	RuleNoFewerDays       = "R-6"
+	RuleSameCountrySet    = "R-7"
+	RuleKeepFirstLastCity = "R-8"
+	RuleDateShift         = "R-9"
+	RuleNoAutoAdopt       = "R-10"
+)
+    规则编号（R-1..R-10）。
+
+const (
+	// DayStatusCovered 是「当天拿到了价格」。
+	DayStatusCovered = "covered"
+	// DayStatusNotCovered 是「当天没拿到价格」（限流 / 无数据）。
+	// 未覆盖的天必须显式出现在结果里，不得省略（否则用户会误以为那天没低价）。
+	DayStatusNotCovered = "not_covered"
+)
+    逐日状态（PRD §4.4）。
+
+const PriceModeSumOfLegLowest = "sum_of_leg_lowest"
+    PriceModeSumOfLegLowest 是取价模式：各段最低价之和（PRD §4.5）。
+
+    它是**参考价**，不是一张联程票的到手价；对外输出必须带上这个标记。
 
 
-### §1.1 补充：首版生成时漏列的 7 个符号（研发核对时补出）
+FUNCTIONS
+
+func AnchorWindow(anchor time.Time) []string
+    AnchorWindow 返回无明确日期时的试算窗口（锚点 ±3 天，共 7 天，PRD §6.1）。
+
+    锚点由调用方传入：建议层不读时钟，同一输入两次调用必须输出逐字节相同。
+
+func Judge(cfg Config, baseline, candidate Option) (Suggestion, Delta)
+    Judge 判定一个候选方案相对基准方案是否满足全部采纳规则（PRD §5.2 阈值表）。
+
+    返回值：
+      - Suggestion：判定结果（meetsConstraints / violations / savingCents /
+        durationDeltaMin / needsUserConfirm / costs / origin / changeSummary /
+        delta）。
+      - Delta：候选相对基准的变化（总天数、是否改变城市顺序、每城停留夜数、时长差）。
+
+    时长口径（PRD §5.5 / §7.6）：
+      - 候选或基准任一拿不到真实起降时刻 ⇒ 时长一律按**未知**处理： 不算时长差、不产出 duration_added 代价、R-2
+        按不通过处理（保守）；
+      - 未知不拿 0 顶替：Suggestion.DurationMin / DurationDeltaMin 出 nil，
+        Delta.DurationMin 出 nil；出参层也不许出现「差 0 分钟 / 与基准持平」 这类把未知说成已知的表述（PRD §7.6 /
+        §4.5 / AC-9.7）。
+      - **已知 0 是合法值**：时长差为 0（「调顺序不增加总时长」，PRD §4.5 示例 "delta": {"durationMin":
+        0}）必须原样保持 0，不得塌成 nil—— 判「未知」只认 durationKnown，不认「值是不是 0」（PRD §7.6）。
+      - 价格差与时长无关，照算（省了多少钱不需要知道时刻）。
+
+    阈值只从 cfg 读：cfg 的未设置项（负值）用默认阈值（见 Config 的说明）， 判定代码里不另写一份常量。规则编号用包级 Rule*
+    常量（R-1..R-10）。
+
+    本函数是纯函数：不读时钟、不遍历 map 输出，同一输入两次调用输出逐字节相同。
+
+func WindowDates(startDate string, days int) ([]string, error)
+    WindowDates 构造日期窗口：startDate 起连续 days 天（YYYY-MM-DD）。
+
+    days 的合法范围是 1..31（PRD §4.4 / §6.1），越界与日期格式非法都返回错误。
+
+
+TYPES
+
+type Config struct {
+	// MinSavingCents 是 R-1：相对基线至少省多少分。
+	MinSavingCents int64
+	// MaxDurationDeltaMin 是 R-2：总时长最多增加多少分钟。
+	MaxDurationDeltaMin int
+	// MinLayoverMin 是 R-3：中转最短多少分钟。
+	MinLayoverMin int
+	// MaxLayoverMin 是 R-4：中转最长多少分钟。
+	MaxLayoverMin int
+	// MinStayHours 是 R-5 的门槛值（小时）。本层拿不到起降时刻、判不了小时口径
+	// （PRD §7.6），R-5 实际按夜数口径判定，门槛按 MinStayHours 折算成夜数
+	// （见 Config.minStayNights）。
+	MinStayHours int
+	// MaxDateShiftDays 是 R-9：日期平移最多几天。
+	MaxDateShiftDays int
+	// AbsoluteMaxDateShiftDays 是日期平移的绝对上限。
+	AbsoluteMaxDateShiftDays int
+	// MaxCandidates 是候选总数上限（PRD §4.6 的 maxCandidates）；
+	// 负值 = 未设置（用默认 DefaultMaxCandidates），0 = 不限个数。
+	MaxCandidates int
+	// RequireSameCountrySet 是 R-7 开关（PRD §4.6 constraints）；nil = 未设置（默认开启）。
+	RequireSameCountrySet *bool
+	// KeepFirstLastCity 是 R-8 开关；nil = 未设置（默认开启）。
+	KeepFirstLastCity *bool
+	// AllowOrderChange 是否生成「调整城市顺序」候选；nil = 未设置（默认开启）。
+	AllowOrderChange *bool
+	// AllowExtraStopCity 是否生成「加中转站」候选；nil = 未设置（默认开启）。
+	AllowExtraStopCity *bool
+}
+    Config 是建议规则阈值与候选生成开关（PRD §4.6 的 constraints / §5.2 的阈值表）。
+
+    阈值的「未设置」与「显式设为 0」必须能分得开：负值表示未设置（用该项的默认阈值）， 0 表示显式设成 0——这样
+    minSavingYuan=0（接受任何降价）、maxDateShiftDays=0（禁止平移） 这类约束才配得出来（PRD §4.6
+    constraints 入参）。
+
+    整份配置请从 DefaultConfig() 起步：零值 Config{} 等于「所有阈值都显式设成 0」。
+
+func DefaultConfig() Config
+    DefaultConfig 返回默认阈值。
+
+type Cost struct {
+	// Kind 是代价的种类（如 order_changed / duration_added / date_shifted）。
+	Kind string `json:"kind"`
+	// Detail 是人类可读的说明。
+	Detail string `json:"detail"`
+}
+    Cost 是一条代价说明（如「游玩顺序改变，需调整酒店与门票预订」）。
+
+type DateWindowResult struct {
+	// Days 是窗口内的逐日结果（含未覆盖的天）。
+	Days []DayQuote
+	// CheapestDate 是最便宜的那天；全部无价时为 nil。
+	CheapestDate *string
+	// SecondCheapestDate 是次便宜的那天；不足两天有价时为 nil。
+	SecondCheapestDate *string
+	// MinCents 是窗口内的最低价（分）；全部无价时为 0。
+	MinCents int64
+	// DeltaVsStartCents 是最低价相对窗口首日价的差额（分，可为负）。
+	DeltaVsStartCents int64
+	// CoveredCount 是拿到价格的天数。
+	CoveredCount int
+	// TotalCount 是窗口内的总天数。
+	TotalCount int
+}
+    DateWindowResult 是日期窗口的比价结论（PRD §4.4 的 results 聚合）。
+
+func PickCheapestDates(days []DayQuote) DateWindowResult
+    PickCheapestDates 从逐日结果里挑出最便宜与次便宜的两天（PRD §4.4 / §6.2）。
+
+    口径：
+      - 只统计有价的天（HasPrice=true）；未覆盖的天仍然出现在 Days 里，不得省略；
+      - 最便宜 / 次便宜按价格升序取前两个，同价按窗口内先后取；
+      - DeltaVsStartCents = 最低价 − 窗口首日价；首日无价时为 0。
+
+    本函数是纯函数：不读时钟、不排序 map，同一输入两次调用结果一致。
+
+type DayQuote struct {
+	// Date 是该天的日期 YYYY-MM-DD。
+	Date string
+	// TotalCents 是该天的总价（分）；HasPrice 为 false 时无意义。
+	TotalCents int64
+	// HasPrice 表示该天是否拿到了价格。
+	HasPrice bool
+	// Status 是该天的状态：covered / not_covered。
+	Status string
+	// Reason 是未覆盖原因（如 RateLimited）；未覆盖时必须非空。
+	Reason string
+	// Channel 是当日最优报价的来源渠道。
+	Channel channelid.ID
+	// Quote 是当日最优报价明细；HasPrice 为 false 时必须是 nil。
+	Quote *price.Quote
+}
+    DayQuote 是日期窗口里某一天的结果。
+
+type Delta struct {
+	// TotalDays 是候选的总天数。
+	TotalDays int `json:"totalDays"`
+	// OrderChanged 表示城市访问顺序是否变化。
+	OrderChanged bool `json:"orderChanged"`
+	// NightsPerCity 是候选的每城停留夜数。
+	NightsPerCity map[string]int `json:"nightsPerCity"`
+	// DurationMin 是相对基线的时长差（分钟）；nil = 未知
+	// （候选或基准任一拿不到真实起降时刻，PRD §4.5 / §7.6）。
+	//
+	// **0 是合法的已知值**：「调顺序不增加总时长」时就是 0（PRD §4.5 示例
+	// "delta": {"durationMin": 0}），必须保持 0，不得塌成 nil——
+	// 判「未知」只认 DurationKnown，不认「值是不是 0」（PRD §7.6）。
+	DurationMin *int `json:"durationMin"`
+}
+    Delta 是候选相对基准方案的变化量。
+
+type Engine struct {
+	// Has unexported fields.
+}
+    Engine 是建议引擎。
+
+type IndexEntry struct {
+	// Channel 是报价来源渠道。
+	Channel channelid.ID
+	// Kind 是报价粒度。
+	Kind price.Kind
+	// Date 是价格对应的日期 YYYY-MM-DD。
+	Date string
+	// TotalCents 是总价（分）。
+	TotalCents int64
+	// LegIndex 是对应的第几段（从 0 开始）。
+	LegIndex int
+	// DurationMin 是该报价的总时长（分钟）。
+	//
+	// 0 = 该条报价没有真实时长（**不是**「0 分钟」）：取价时会把这一段的
+	// 时长置为未知（Leg.DurationMin = nil），不许把 0 原样带进出参层
+	// （PRD §7.6：拿不到时刻出 null 不是 0）。
+	// 本字段是**内部取价输入**，不对外序列化。
+	//
+	// 「有没有真实时刻」由取价结果推导（见 price.go 的 priceLegs），不看本字段
+	// 的数值是不是 0（PRD §7.6：判「未知」只认 durationKnown）。
+	DurationMin int
+	// Dep 是该条报价的出发城市（可选）。
+	//
+	// 填了 Dep/Arr 的条目按「航线」寻址（(dep, arr, date)），
+	// 没填的按「段号」寻址（(LegIndex, date)）。
+	// 加中转站候选会把一段拆成两段，拆出来的段在索引里没有自己的段号，
+	// 必须靠航线才能命中（PRD §4.6 候选生成规则 ①）。
+	Dep string
+	// Arr 是该条报价的到达城市（可选），见 Dep。
+	Arr string
+}
+    IndexEntry 是价格索引里的一条真实价格记录。
+
+type Leg struct {
+	// Dep 是出发城市。
+	Dep string `json:"dep"`
+	// Arr 是到达城市。
+	Arr string `json:"arr"`
+	// Date 是出发日期 YYYY-MM-DD。
+	Date string `json:"date"`
+	// Countries 是该段经过的国家集合（用于 R-7）。
+	Countries []string `json:"countries,omitempty"`
+	// DurationMin 是该段总时长（分钟）；nil = 拿不到真实时长
+	// （不许用 0 顶替未知：PRD §4.5 / §7.6）。
+	//
+	// 第三批出参映射（internal/mcpserver 的 ItineraryLeg 逐段 durationMin *int）：
+	// **直接照抄这个指针**，nil 就是 null；不许用 durationKnown==false 反推一个 0
+	// （PRD §7.6 / AC-9.7：判「未知」只认 durationKnown，不认「值是不是 0」）。
+	DurationMin *int `json:"durationMin"`
+	// TransferCities 是中转城市列表。
+	TransferCities []string `json:"transferCities,omitempty"`
+	// LayoverMin 是中转停留分钟数；0 表示直飞或中转时长算不出来
+	// （算不出来时该段不参与 R-3/R-4 判定，见 price.go 的 transferLayover）。
+	LayoverMin int `json:"layoverMin,omitempty"`
+}
+    Leg 是行程的一段。
+
+type LegMetrics struct {
+	// NightsPerCity 是每城停留夜数（段间日期差推出的夜数）。
+	NightsPerCity map[string]int
+	// TotalDays 是行程总天数。
+	TotalDays int
+}
+    LegMetrics 是行程的行程度量结果。
+
+func MeasureLegs(legs []Leg) LegMetrics
+    MeasureLegs 度量一段行程的每城停留夜数与总天数（PRD §5.1）。
+
+    口径：
+      - 每城停留夜数 = 抵达该城的日期 → 离开该城的日期 的天数差（段间日期差）； 同一城市被多次停留时夜数累加（该城全程共待几晚）。
+      - 总天数 = 最后一段的日期 − 第一段的日期 + 1。
+
+    日期解析不出来的段不计入夜数；首尾日期都解析不出来时总天数为 0。 本函数是纯函数：不读时钟、不遍历 map 输出，同一输入两次调用结果一致。
+
+type Option struct {
+	// Label 是候选的标签（如「方案B」）。
+	Label string
+	// Legs 是候选的航段。
+	Legs []Leg
+	// TotalCents 是候选总价（分）。
+	TotalCents int64
+	// DurationMin 是方案总时长（分钟）。
+	//
+	// 0 = 无时长信息（**不是**「0 分钟」）：取价不可核验时就是 0。
+	// 对外一律用 *int 表达未知（Suggestion.DurationMin / Delta.DurationMin 出 nil，
+	// PRD §7.6），本字段不直接对外序列化。
+	//
+	// 「有没有真实时刻」只看 DurationKnown 字段，本字段的 0 只表示「输入没给总时长」；
+	// 已知 0 的合法场景是**时长差**（见 Delta.DurationMin：调顺序不增加总时长）。
+	DurationMin int
+	// DurationKnown 表示是否拿到了真实起降时刻（PRD §5.5 档位判定的唯一依据）。
+	//
+	// 候选生成时不用它：候选的 durationKnown 由取价结果推导（见 price.go）。
+	// 这个字段只用于「基准方案」——基准是调用方给的，它拿没拿到时刻只有调用方知道。
+	DurationKnown bool
+	// Countries 是候选经过的国家集合（用于 R-7）。
+	Countries []string
+	// NeedsVisa 表示该候选需要新增签证 / 过境许可（PRD §5.3 / §5.4）。
+	NeedsVisa bool
+	// Origin 是候选由哪条规则生成：add_transfer / reorder / date_shift。
+	Origin string
+	// ChangeSummary 是人话描述（如「首尔→釜山 改为 釜山→首尔」）。
+	ChangeSummary string
+}
+    Option 是一个候选行程方案：判定（Judge）与取价（PriceOption）的输入。
+
+    它是「一个方案」而不是「一条建议」：还没有经过规则判定， 也没有被强制绑定到某条取价口径上。
+
+type OptionPrice struct {
+	// PriceMode 是取价模式；本包只产出 sum_of_leg_lowest（PRD §4.5）。
+	PriceMode string
+	// TotalCents 是取价总额（分）。
+	TotalCents int64
+	// Comparable 表示该总价能否参与跨渠道比价结论。
+	// 恒按 PRD §3.2 的公式判定：comparable = (kind == flight_detail && priceBasis == tax_included)；
+	// 某段查不到价时恒为 false。
+	Comparable bool
+}
+    OptionPrice 是一个方案的取价结论。
+
+type PriceIndex struct {
+	// Has unexported fields.
+}
+    PriceIndex 是建议层唯一的取价来源。
+
+func NewPriceIndex(entries []IndexEntry) PriceIndex
+    NewPriceIndex 用价格条目构造价格索引。
+
+    索引是建议层唯一的取价来源（不变式 I-1）：查不到就丢弃，绝不自造价格。 构造时复制一份条目，调用方后续改不动索引内部。
+
+func (p PriceIndex) Entries() []IndexEntry
+    Entries 返回索引里的全部条目（副本，顺序与构造时一致）。
+
+type PricedOption struct {
+	// Option 是被取价的原方案。
+	Option
+	// Price 是取价结论。
+	Price OptionPrice
+	// LegsWithoutPrice 是查不到价的航段下标（从 0 开始）。
+	LegsWithoutPrice []int
+}
+    PricedOption 是一个已取价的方案。
+
+func PriceOption(idx PriceIndex, opt Option) PricedOption
+    PriceOption 给一个候选方案取价。
+
+    取价模式恒为 sum_of_leg_lowest：每一段取「同一段、同一日期」在索引里 的最低价，累加得总价。某段在索引里查不到价时：
+
+      - 该段下标进 LegsWithoutPrice；
+      - Price.TotalCents 只累加查得到的段（**不是**完整总价）；
+      - Price.Comparable 为 false（调用方据此把该方案当缺价处理，不得对外宣称总价）。
+
+    取价同时回填各段时长与总时长，并推导 DurationKnown（PRD §4.5）： 时长只有在**每一段**都命中了带真实时长的索引条目时才算已知。
+
+    Comparable 恒按 PRD §3.2 的公式判定：comparable = (kind == flight_detail &&
+    priceBasis == tax_included)。 口径取自渠道常量表（internal/price），本包不另写一份。
+
+type Suggestion struct {
+	// Label 是候选的标签。
+	Label string `json:"label"`
+	// Legs 是候选的航段。
+	Legs []Leg `json:"legs"`
+	// TotalCents 是候选总价（分）。
+	TotalCents int64 `json:"totalCents"`
+	// DurationMin 是候选总时长（分钟）；拿不到真实时刻时为 nil（对外出 null，
+	// PRD §4.5 / §7.6：不许用 0 顶替未知）。
+	DurationMin *int `json:"durationMin"`
+	// DurationKnown 表示是否拿到了真实起降时刻。它是档位判定的唯一依据
+	// （PRD §5.5 / AC-8.14）：false 时 R-10 不通过、needsUserConfirm=true，
+	// 不查城市属国、不按金额另设门槛。
+	DurationKnown bool `json:"durationKnown"`
+	// SavingCents 相对基线省了多少分（正数表示更便宜）。
+	SavingCents int64 `json:"savingCents"`
+	// DurationDeltaMin 相对基线多花了多少分钟；nil = 未知
+	// （候选或基准任一拿不到真实起降时刻，PRD §4.5 / §7.6）。
+	//
+	// **0 是合法的已知值**：「调顺序不增加总时长」时就是 0（PRD §4.5 示例
+	// "delta": {"durationMin": 0}），必须保持 0，不得塌成 nil——
+	// 判「未知」只认 DurationKnown，不认「值是不是 0」（PRD §7.6）。
+	DurationDeltaMin *int `json:"durationDeltaMin"`
+	// MeetsConstraints 表示是否满足全部硬约束。
+	MeetsConstraints bool `json:"meetsConstraints"`
+	// Violations 是未满足的规则。
+	Violations []Violation `json:"violations"`
+	// NeedsUserConfirmation 表示需要用户确认才可采纳（R-10：无真实时刻 / 国际线）。
+	// 对外字段名按 PRD §5.3 / AC-8.9：needsUserConfirm。
+	// Go 字段名保留 NeedsUserConfirmation，与 internal/suggest 现有引用保持一致。
+	NeedsUserConfirmation bool `json:"needsUserConfirm"`
+	// Costs 是这条建议的代价说明（如「游玩顺序改变，需调整酒店与门票预订」）。
+	Costs []Cost `json:"costs"`
+	// Origin 是候选由哪条规则生成：add_transfer / reorder / date_shift。
+	Origin string `json:"origin"`
+	// ChangeSummary 是人话描述。
+	ChangeSummary string `json:"changeSummary"`
+	// Delta 是候选相对基准的变化量（PRD §4.5 / §4.6 的 delta 字段）：
+	// 总天数、是否改变城市顺序、每城停留夜数、时长差。
+	Delta Delta `json:"delta"`
+}
+    Suggestion 是一条候选建议。
+
+func GenerateCandidates(cfg Config, baseline Option, idx PriceIndex) []Suggestion
+    GenerateCandidates 生成候选行程并逐个判定（PRD §4.6）。
+
+    三类候选：
+
+     1. add_transfer：在相邻两段之间插入一个中转城市；
+     2. reorder：对中间城市做全排列（首末城市固定）；
+     3. date_shift：整条行程整体前后平移（每城停留夜数保持不变）。
+
+    候选的每个航段都必须能在价格索引里查到真实价格，查不到的候选直接淘汰 （PRD §5.3：调整后无可用航班 →
+    该候选直接淘汰，不作为「缺价」候选展示）。
+
+    返回的候选按 PRD §4.6 排序：meetsConstraints=true 的排在前面，组内按 saving 降序；
+    再按候选数上限（Config.MaxCandidates）截断。
+
+    候选的 durationKnown **不由候选类型决定**，而是由取价结果决定： 每一段都在价格索引里命中了带真实时长的条目才算已知（见
+    priceCandidate）。
+
+type Violation struct {
+	// Rule 是规则编号（R-1..R-10）。
+	Rule string `json:"rule"`
+	// Detail 是人类可读的说明。
+	Detail string `json:"detail"`
+}
+    Violation 是一条未满足的规则。
+
+```
+
+### §1.1 补充：首版生成时漏列的 7 个符号（**现已由 §1 原始输出自动覆盖**，留档备查）
 
 | 包 | 符号 | 语义 |
 |---|---|---|
 | `internal/price` | `ComparableFormula` | comparable 的唯一公式字符串（`comparable = (kind == flight_detail && priceBasis == tax_included)`） |
 | `internal/price` | `CurrencyCNY` | 唯一支持的币种 |
-| `internal/price` | `FliggyPriceBasisDocPath` | 飞猪国内含税口径的实测结论文档路径（Step 3 产出，文件现在还不存在） |
+| `internal/price` | `FliggyPriceBasisDocPath` | 飞猪国内含税口径的实测结论文档路径（Step 3 产出，**文件现已存在**：`docs/fliggy-price-basis.md`，结论为「未知（未实测确证）」） |
 | `internal/channelid` | `AirportSuggestSource` | 机场码解析的来源名（`qunar_airport_suggest`） |
 | `internal/redact`、`internal/credential` | `FingerprintLength` | 指纹长度（sha256 前 8 位）——**两个包各有一份同名同值的常量**（`go doc` 把 redact 的 const 块折叠成省略号，故首版未列出） |
 | `internal/credential` | `SessionCookieName` | 去哪儿会话 cookie 名（`JSESSIONID`，登录是否完成的判据） |
 | `internal/mcpserver` | `Instructions` | 服务说明（随 `tools/list` 出去的 instructions 字段） |
 
-> 这 7 个是首版脚本的抽取盲区（**不是**代码缺失），研发已核对确认存在。
+> 这 7 个是首版脚本的抽取盲区（**不是**代码缺失），研发已核对确认存在。**2026-12-06 起 §1 改用 `go doc -all` 原始输出，这 7 个已自动出现在 §1 里**；本表留档，说明它们存在过。
 
 ---
 
@@ -343,7 +2761,7 @@
 | `auth_required` | `CredentialRequired`（诊断用） | `channelsSkipped`（`reason=no_credential`） | — |
 | `credential_invalid` | `CredentialExpired` | `channelsFailed` | 不重试 |
 | `risk_control` | `ChallengeRequired` | `channelsFailed` | 不重试 |
-| `network` | `ChannelUnavailable`（整体超时→`Timeout`） | `channelsFailed` | 可退避重试 |
+| `network` | `ChannelUnavailable` | `channelsFailed` | 可退避重试 |
 | `http_status` | `ChannelUnavailable`（429→`RateLimited`） | `channelsFailed` | 429 不重试 |
 | `parse` | `ChannelUnavailable` | `channelsFailed` | 不重试（结构变更） |
 | `upstream` | `ChannelUnavailable` | `channelsFailed` | 不重试 |
@@ -352,10 +2770,13 @@
 | `not_found` | `NotFound` | 整体 `ok=false` | — |
 | `login_required` | `LoginRequired` | `channelsFailed` | 不重试 |
 | `internal` | `Internal` | 兜底 | — |
+| `timeout` | `Timeout`（**整体超时**，第 13 个内部 kind，`a2183f8`） | **四集合全空** | **不重试** |
 
 **分类优先级（风控优先，顺序不可调换）**：`risk_control`（验证页 / 403 / 滑块 / `code=7` / `bstatus.code=10004`）→ `credential_invalid`（`code=8` 或登录页 HTML）→ `upstream`（`code=-1` / `bstatus.code=1999` / `bstatus.code=-50`）→ `parse` → `http_status`（429 单独给 `RateLimited`）→ `network`。**上游同时给出风控信号与失效信号时按风控算。**
 
-**重试策略**：4xx、429、限流、人机验证**一律不重试**；只有 5xx、网络错误、超时可退避重试（恰好 2 次）。
+**重试策略**：4xx、429、限流、人机验证**一律不重试**；只有 5xx、网络错误、**渠道级**超时可退避重试（恰好 2 次）。**整体超时（`timeout`）不重试** —— 工具级 15 秒墙钟已耗尽，重试必然超预算。
+
+**整体超时的产出点只有一个：聚合层**。`httpx` 不产出 `ErrTimeout` ⇒ 判定用**聚合层自己的 ctx 状态**（工具级 15 秒墙钟），**不从渠道错误反推**；构造该错误时**必须显式带 `apperr.ClassTimeout`**（**不复用**渠道级的 `network`）。**别和渠道级超时搞混**：渠道级单次请求超时 = `network` → `ChannelUnavailable` + `channelsFailed` + `channelsQueried` + 退避重试 2 次；两者对外表现完全不同。
 
 **coverage 三条不变式**（`internal/coverage` 的包注释，PRD §4.1）：
 
@@ -391,13 +2812,21 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 
 ---
 
-## 4. `internal/suggest` 现状与缺口
+## 4. `internal/suggest` 现状（**第一批已收口**）
 
-### 4.1 已存在
+### 4.1 状态
 
-`Config` / `DefaultConfig()` / `Default*` 阈值常量 / `Rule*` 规则编号常量 / `Leg` / `IndexEntry` / `PriceIndex` / `Violation` / `Suggestion`（除 `Costs`）。
+**第一批已入库并通过验收**（实现 `7e499ef` + 守门位 `c500ec7`；PM 干净 clone 复验 `internal/suggest` **59 PASS / 0 FAIL**，全量 **264 顶层 PASS / 0 FAIL**）。§1 的 `internal/suggest` 一节就是**当前的导出符号事实** —— `Option` / `Delta` / `Cost` / `LegMetrics` / `OptionPrice` / `PricedOption` / `DayQuote` / `DateWindowResult` / `MeasureLegs` / `PriceOption` / `Judge` / `GenerateCandidates` / `NewPriceIndex` / `WindowDates` / `PickCheapestDates` / `AnchorWindow` / `PriceIndex.Entries` 等**均已导出**（旧版「仍缺 21 个符号」的清单已作废）。
 
-### 4.2 已落地的契约对齐（commit `420999b`）
+### 4.2 三个阻断项已修（`7e499ef`）
+
+| # | 阻断项 | 现在的行为 | 守门位 |
+|---|---|---|---|
+| ① | `GenerateCandidates` 产出的候选 100% `meetsConstraints=false` | `DurationKnown` 由**取价结果**推导，不沿用调用方 flag | `internal/suggest/ac8_candidates_l0_test.go`（`c500ec7`） |
+| ② | add_transfer 候选把 `DurationKnown` 硬编码 false | 中转时长从索引条目的 `DurationMin` 差值推出并回填 `DurationKnown` | 同上 |
+| ③ | `durationKnown=false` 时仍算时长差并写进 `Costs` | `durationKnown=false` 时**不产出时长代价**，`durationDeltaMin` 为 `nil`（`*int`） | 同上 |
+
+### 4.3 对外字段名已对齐（`420999b` + 后续）
 
 研发已按 PM 裁定把对外字段名与档位字段落成：
 
@@ -408,24 +2837,34 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 | `Suggestion.Costs []Cost` + `type Cost struct{ Kind, Detail string }` | **新增**代价说明列表 | SP-16、规格 §3.5 |
 | `internal/mcpserver/types.go` | 同步上面对外字段名（`durationKnown` 与 `needsUserConfirm`） | 同上 |
 
-> ⚠️ **尚未看到的是「出参侧」的完整形状**：`durationKnown` 已在 DTO 上出现，但 `totalDurationMin` 拿不到时对外要出 **`null`** 而不是 `0`（PRD §7.5）——请研发确认映射层按 `DurationKnown=false → totalDurationMin=null` 处理。
+> ✅ **「出参侧的完整形状」已由守门位钉住**（`internal/mcpserver/mcpserver_l2_durationnull_test.go`，`c500ec7`）：未知 ⇒ `segments[].durationMin` 出 `null` **不写 0**；**已知 0 保持 0**；对外 option 的 leg **不得**带 `durationMin`。
+> ⏳ **仍属第三批**：领域层 → `mcpserver` 的**逐字段映射**（PRD §4.5 / §4.6），spec 见 `docs/handoff-batch3.md`（含九条实现层硬约束）。
 
-### 4.3 仍缺（Step 2 待实现，21 个符号；归属 `internal/suggest`，一律导出）
+### 4.4 符号清单里没有、但仍待落地的东西（不在 `internal/suggest`）
 
-| 类别 | 符号 |
-|---|---|
-| 类型 | `Option`、`Delta`、`Cost`（已在途）、`LegMetrics`、`OptionPrice`、`PricedOption`、`DayQuote`、`DateWindowResult` |
-| 已有类型补字段 | `Suggestion.Costs []Cost`（已在途） |
-| 函数 | `MeasureLegs(legs []Leg) LegMetrics`、`PriceOption(idx PriceIndex, opt Option) PricedOption`、`Judge(cfg Config, baseline, candidate Option) (Suggestion, Delta)`、`GenerateCandidates(cfg Config, baseline Option, idx PriceIndex) []Suggestion`、`NewPriceIndex(entries []IndexEntry) PriceIndex`、`WindowDates(startDate string, days int) ([]string, error)`、`PickCheapestDates(days []DayQuote) DateWindowResult`、`AnchorWindow(anchor time.Time) []string` |
-| 常量 | `PriceModeSumOfLegLowest = "sum_of_leg_lowest"`、`DayStatusCovered = "covered"`、`DayStatusNotCovered = "not_covered"` |
-| 导出访问器 | `func (p PriceIndex) Entries() []IndexEntry`（`entries` 目前是未导出字段，外部测试包取不到） |
-
-> **签名以测试侧 L0 用例为准**（`internal/suggest/*_pending_l0_test.go` 里写死了调用形态），研发照此实现即可对齐。
+| 项 | 归属 | 状态 |
+|---|---|---|
+| `mcpserver` 聚合层：并发查渠道 → 汇总 → 排序 → 填 coverage → 翻译错误 | `internal/mcpserver` | ⏳ 第三批（`docs/handoff-batch3.md`） |
+| `mcpserver` 出参映射：`suggest` 领域层 → 对外 DTO | `internal/mcpserver` | ⏳ 第三批 |
+| 8 个工具壳接上真实实现（`multi_source` / `flight_details` / `airports` / `cheapest_dates` / `compare_options` / `suggest_variants` / `channel_health` / `reauth_channel`） | `internal/mcpserver` | ⏳ 第三批 |
+| 整体超时 ⇒ 对外 `Timeout` + 四集合全空 | 聚合层 | ⏳ 第三批（唯一产出点是聚合层，用自己的 ctx 状态） |
+| `fliggy_domestic` 含税口径实测确证 | 真实上游 | ⏳ **未获 owner 授权**（`docs/fliggy-price-basis.md` 结论仍是「未知」） |
 
 ---
 
 ## 5. 生成方式与复核
 
-- §1 由 `go doc -all ./internal/<包>` 机械生成（结构体字段一并展开），生成器是 PM 的临时脚本、不入库；研发可随时用 `go doc` 复核。
+- §1 由 `go doc -all ./internal/<包>` **逐包机械生成**（2026-12-06 起改为**原始输出**，任何人一条命令即可复现，不再经过二次加工）。复现方式：
+
+  ```bash
+  git archive c500ec7 | tar -x -C /tmp/fm-inv && cd /tmp/fm-inv
+  for pkg in $(find internal -type d -not -path '*/testdata*' | while read d; do
+      ls "$d"/*.go >/dev/null 2>&1 && echo "$d"; done | sort); do
+      echo "### \`$pkg\`"; echo
+      go doc -all "./$pkg"
+  done
+  ```
+
+  每包上方的「来源 commit」= 该包**非测试文件**的最近改动（`git log -1 --format=%h -- <pkg> ':!*_test.go'`）。
 - §2 / §3 的表格内容**逐字取自** `internal/apperr` 与 `internal/price` 的包注释与 `bases` 表，**不是 PM 另写的口径**。
 - **发现不一致请报 PM**，由 PM 决定改代码还是改文档——**不要在本文里改口径**。
