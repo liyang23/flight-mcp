@@ -27,11 +27,11 @@
 | 1 | `qunar_airport_suggest` | —（非比价渠道） | 城市名 → 机场码枚举 | 否 | 否 | 否 | 无实测限制 | **已验证可用** | 直接 HTTP |
 | 2 | `qunar_lowprice` | `qunar_lowprice` | 航线+日期 → 跨渠道最低价 | 否 | 否 | 否 | 分钟级 | **已验证可用** | 直接 HTTP |
 | 3 | `fliggy_domestic` | `fliggy_domestic` | 航线+日期 → 完整航班明细 | 否 | 否 | 否 | 未观察到限流 | **已验证可用** | 直接 HTTP |
-| 4 | `fliggy_intl_calendar` | `fliggy_intl_calendar` | 未来 7 天每日最低价（国际） | 否 | 否 | 否 | **约 5 分钟 1 次** | **已验证可用** | 直接 HTTP（强制串行） |
+| 4 | `fliggy_intl_calendar` | `fliggy_intl_calendar` | 未来 7 天每日最低价（国际） | 否 | 否 | 否 | **约 5 分钟 1 次** | **已验证可用（接口事实）**；**渠道延后（不在首批）** | 直接 HTTP（强制串行） |
 | 5 | `qunar_list` | `qunar_list` | 去哪儿自有完整列表 | **是** | **是**（Bella） | 滑块 + 短信 | 未验证 | **部分验证**（签名通过，缺登录态） | **需 sidecar** |
 | 6 | `fliggy_intl_poller` | **`fliggy_intl_detail`** | 国际完整航班明细 | 否 | 否 | **是**（阿里 x5） | 连续请求触发风控 | **已验证被拦**（重放路线） | **需 sidecar**，且只有限定形态可用 |
 
-**汇总**：4 条渠道可以纯 HTTP 直连（Go 直接实现）；2 条渠道需要浏览器能力（Go 侧走 sidecar）。
+**汇总**：4 条渠道可以纯 HTTP 直连（**接口层面**；Go 侧首批只直连实现 `fliggy_domestic` / `qunar_lowprice` 两个，`fliggy_intl_calendar` **延后、不在首批**）；2 条渠道需要浏览器能力（Go 侧走 sidecar）。
 其中 5 号「签名链路已逆向清楚但服务端要求登录」，6 号「页面自身请求可成功、手工重放被拦」，
 两者的可自动化形态都依赖真实浏览器 → **Go 侧不重写浏览器挑战**。
 
@@ -561,7 +561,7 @@ Go 侧渠道常量 / JSON 输出字段 / 夹具目录名一律用 **go_id `fligg
 
 ---
 
-## 4. `fliggy_intl_calendar` — 飞猪国际低价日历
+## 4. `fliggy_intl_calendar` — 飞猪国际低价日历（**延后，不在首批**）
 
 ### 请求
 
@@ -995,7 +995,7 @@ Go 侧渠道常量 / JSON 输出字段 / 夹具目录名一律用 **go_id `fligg
    收益远低于成本。
 
 **Phase 2 的现实取舍建议**：
-- **国际线以 `fliggy_intl_calendar` 为主**（可直连、强限流但稳定），
+- **国际线以 `fliggy_intl_calendar` 为主**（可直连、强限流但稳定；**该渠道自 v1.10 起延后、不在首批**），
   低价日历给出「未来 7 天每日到手价」，足够支撑「换个日期/换个中转站更便宜」的行程建议；
 - `fliggy_intl_poller` **列为暂不支持**（`channel-facts.yaml` 里 `go_port.recommendation: unsupported`），
   同时标 `experimental: true`、`go_port.automated_acceptance: excluded` ——
@@ -1012,7 +1012,7 @@ Go 侧渠道常量 / JSON 输出字段 / 夹具目录名一律用 **go_id `fligg
 |---|---|---|---|---|---|---|
 | `qunar_lowprice` | `data.asyncResultMap[fc].price`（string） | `route_min` | `tax_included` | `price` 直接当到手价 | ✅ `true` | **`false`** |
 | `fliggy_domestic` | `cabin.price` / `ticketPrice` / `buildPrice`（int/string） | `flight_detail` | `tax_unknown` | `cabin.price` 直接当到手价（**含税是假设**） | ❌ `false` | **`false`** |
-| `fliggy_intl_calendar` | `result[].price`（float） | `route_min` | `tax_included` | `price + tax` | ✅ `true` | **`false`** |
+| `fliggy_intl_calendar`（**延后，不在首批**） | `result[].price`（float） | `route_min` | `tax_included` | `price + tax` | ✅ `true` | **`false`** |
 | `qunar_list` | `data.flights[].price`（int） | `flight_detail` | `tax_unknown` | `price` 直接当到手价（**含税是假设**） | ❌ `false` | **`false`** |
 | `fliggy_intl_detail`（name: `fliggy_intl_poller`） | `adultPrice` + `adultTax`（int，单位分） | `flight_detail` | `tax_included` | `adultPrice + adultTax`（÷100 换算成元） | ✅ `true` | **`true`** ⚠️ |
 
@@ -1050,7 +1050,7 @@ Go 侧渠道常量 / JSON 输出字段 / 夹具目录名一律用 **go_id `fligg
 | `fliggy_domestic` | 「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」 | 接口展示口径为含税总价，但这一点未实测确证；把 `cabin.price` 当作到手价依赖的是「展示口径为含税总价」这一假设，Go 侧不要自行拆分税 |
 | `qunar_lowprice` | 「去哪儿为航线级聚合参考价，新机场可能偏高」 | 去哪儿低价库是航线级当日最低价（无航班号），与具体航班价不同源；且 PKX/PVG/TFU 等新机场在低价库查不到，会系统性偏高，混排会把「查不到」误读成「更贵」 |
 | `qunar_list` | 「来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低」 | 去哪儿列表渠道未端到端打通，到手价口径待实测确证，跨渠道报价不得宣称语义等价 |
-| `fliggy_intl_calendar` | 「日期粒度最低价，无起降时刻，仅供国际线日期级比价」 | 国际低价日历是日期级最低价（无航班明细、无起降时刻），与具体航班价不同源，不能进同一个严格结论 |
+| `fliggy_intl_calendar`（**延后，不在首批**） | 「日期粒度最低价，无起降时刻，仅供国际线日期级比价」 | 国际低价日历是日期级最低价（无航班明细、无起降时刻），与具体航班价不同源，不能进同一个严格结论 |
 | `fliggy_intl_detail`（name: `fliggy_intl_poller`） | 「国际线明细级报价（fixture 回放口径）」 | 国际线明细级报价：成人价与税分开给、单位分，对外输出 `totalPrice = adultPrice + adultTax` → 含税；与飞猪国内同为明细级含税总价，口径上可以比 |
 
 #### 可比性判据（机器可判定，权威定义在 `channel-facts.yaml` 的 `meta.comparable_formula`）
@@ -1126,7 +1126,7 @@ const (
 | `qunar_airport_suggest` | 未实测到 | 分钟级 + 城市码缓存 |
 | `qunar_lowprice` | 建议分钟级 | 客户端最小间隔 0.3s + 分钟级 |
 | `fliggy_domestic` | 未观察到限流 | 可较高频，仍建议分钟级 |
-| `fliggy_intl_calendar` | **令牌桶 ≈ 5 分钟 1 次** | **全局串行队列 + 300s 冷却**，连续两次失败判无数据 |
+| `fliggy_intl_calendar`（**延后，不在首批**） | **令牌桶 ≈ 5 分钟 1 次** | **全局串行队列 + 300s 冷却**，连续两次失败判无数据 |
 | `qunar_list` | 未验证 | 分钟级 |
 | `fliggy_intl_poller` | x5 风控，长冷却 | 暂不支持 |
 

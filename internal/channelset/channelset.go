@@ -48,8 +48,9 @@ var allowedHosts = []string{
 // 所有渠道在聚合层按「本次不参与」跳过。cfg.Live 为 true 时登记首批已实现的
 // 直连渠道：qunar_lowprice（去哪儿低价库）与 fliggy_domestic（飞猪国内）。
 //
-// 未登记的渠道（qunar_list 需凭证、fliggy_intl_calendar 与 fliggy_intl_detail
-// 首批没有直连实现）**不是错误**：聚合层会把它们如实放进 coverage 的
+// 未登记的渠道（qunar_list 需凭证；fliggy_intl_calendar 延后不在首批、
+// fliggy_intl_detail 属二期 C 类人机验证，二者首批都没有直连实现）
+// **不是错误**：聚合层会把它们如实放进 coverage 的
 // channelsSkipped，而不是 channelsFailed。
 func New(cfg config.Config) *channel.Registry {
 	registry := channel.NewRegistry()

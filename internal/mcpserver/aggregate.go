@@ -60,14 +60,15 @@ const (
 	qunarPartialNote = "去哪儿低价库不覆盖新机场，该渠道价格可能偏高"
 )
 
-// defaultChannels 是默认参与比价的渠道（PRD §4.1：A 类三个全开 + B 类）。
+// defaultChannels 是默认参与比价的渠道（PRD §3.1 / §4.1：首批只做国内线 ——
+// 去哪儿低价 + 去哪儿列表 + 飞猪国内）。
 //
-// fliggy_intl_detail（二期、C 类人机验证）不在默认集合里。
+// fliggy_intl_calendar（国际线，延后不在首批）与 fliggy_intl_detail
+// （二期、C 类人机验证）都不在默认集合里。
 var defaultChannels = []channelid.ID{
 	channelid.QunarLowprice,
 	channelid.QunarList,
 	channelid.FliggyDomestic,
-	channelid.FliggyIntlCalendar,
 }
 
 // aggregator 是聚合层。

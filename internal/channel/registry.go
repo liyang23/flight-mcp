@@ -56,7 +56,7 @@ const (
 	ChannelQunarList channelid.ID = channelid.QunarList
 	// ChannelFliggyDomestic 飞猪国内列表（免签名、免登录）。
 	ChannelFliggyDomestic channelid.ID = channelid.FliggyDomestic
-	// ChannelFliggyIntlCalendar 飞猪国际低价日历（免签名，强限流）。
+	// ChannelFliggyIntlCalendar 飞猪国际低价日历（延后，不在首批；免签名，强限流）。
 	ChannelFliggyIntlCalendar channelid.ID = channelid.FliggyIntlCalendar
 	// ChannelFliggyIntlDetail 飞猪国际明细 poller（二期 experimental；无常量以外的直连实现）。
 	ChannelFliggyIntlDetail channelid.ID = channelid.FliggyIntlDetail

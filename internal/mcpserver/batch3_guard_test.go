@@ -381,6 +381,11 @@ func TestB3_Guard3_DurationFieldsHaveNoOmitEmpty(t *testing.T) {
 // fliggy_domestic / fliggy_intl_calendar / qunar_lowprice ⇒ 与期望顺序不符 ⇒
 // 用例必红；把 null 当成 0（时长塌成 0 的老 bug）⇒ fliggy_intl_calendar 会排到
 // 第一 ⇒ 用例同样必红。
+//
+// **渠道显式点名**：首批默认渠道集已收敛为国内线（不含 fliggy_intl_calendar，
+// 见 TestDefaultChannelsAreDomesticOnly）。本用例验的是**排序三键**（尤其
+// null 时长排最后），不是默认渠道集 ⇒ 显式点名三个渠道，让时长 null 的桩渠道
+// 仍参与排序，断言强度不降。
 func TestB3_Guard4_SortByPriceThenDurationThenChannel(t *testing.T) {
 	const total = 50000
 
@@ -407,6 +412,11 @@ func TestB3_Guard4_SortByPriceThenDurationThenChannel(t *testing.T) {
 	for round := 1; round <= 3; round++ {
 		raw, env := guardCall(t, session, "search_flights_multi_source", map[string]any{
 			"dep": "北京", "arr": "杭州", "date": "2026-12-20",
+			"channels": []any{
+				string(channelid.QunarLowprice),
+				string(channelid.FliggyDomestic),
+				string(channelid.FliggyIntlCalendar),
+			},
 		})
 		if ok, _ := env["ok"].(bool); !ok {
 			t.Fatalf("ok 应为 true：%s", raw)

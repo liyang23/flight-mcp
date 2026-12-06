@@ -17,7 +17,11 @@ const (
 	QunarList ID = "qunar_list"
 	// FliggyDomestic 飞猪国内列表（免签名免登录）。
 	FliggyDomestic ID = "fliggy_domestic"
-	// FliggyIntlCalendar 飞猪国际低价日历（免签名，令牌桶约 5 分钟 1 次）。
+	// FliggyIntlCalendar 飞猪国际低价日历（延后，不在首批；无直连适配器）。
+	//
+	// 常量只声明渠道身份，不代表有直连实现、有没有直连适配器看注册表
+	// （同 internal/channel/registry.go 的注释口径）；首批只做国内线，
+	// 本渠道不在默认渠道集里。
 	FliggyIntlCalendar ID = "fliggy_intl_calendar"
 	// FliggyIntlDetail 飞猪国际明细 poller（x5 人机验证，二期 experimental）。
 	FliggyIntlDetail ID = "fliggy_intl_detail"

@@ -1,7 +1,7 @@
 # 细化需求说明：flight-mcp —— Go 版多渠道比价 MCP 服务 + 行程票价建议 skill
 
-- 文档版本：**v1.9**
-- 日期：2026-12-06（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 于 2026-12-05 同日增补；v1.9 于 2026-12-06）
+- 文档版本：**v1.10**
+- 日期：2026-12-06（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 于 2026-12-05 同日增补；v1.9 / v1.10 于 2026-12-06）
 - 作者：老四-产品（v1.3 的改动由 大姐夫-研发 按 李阳-项目经理 的裁定代改，老四-产品复核并补全 §11 Q10 及相关条目）
 - 需求方：李阳-项目经理（转 owner 2026-12-05 两句话需求 + 三条追加决定）
 - 实施： 大姐夫-研发　　测试： 老大-测试
@@ -21,8 +21,8 @@
 
 **v1.3 变更**（李阳-项目经理 2026-12-05 裁定）：
 
-1. **可比性口径再收紧**：`comparable` 恒等于 **`(kind == "flight_detail" && priceBasis == "tax_included")`**（上一版是 `!= "tax_unknown"`，现在 **`tax_excluded` 也不可比**）。理由两条：① **粒度不同** —— `route_min` 是「某航线当日最低含税价」（无航班号），`flight_detail` 是「某条航班价」，两边口径都确证了也不是同一个东西；② **覆盖缺口方向性** —— 新机场（PKX/PVG/TFU）在低价库里查不到、价格系统性偏高，混排会把「查不到」误读成「更贵」。因此 **`route_min` 类渠道（`qunar_lowprice`、`fliggy_intl_calendar`）恒 `false`**（与税口径是否确证无关），`qunar_list` 恒 `false`。§3.2、§3.4、§9 的 AC-2.10 同步。
-2. **`priceBasis` 的语义钉死**：描述的是**我们对外输出的那个总价的税处理**，不是上游某个原始字段的形态 —— 结构可证或实测确证 → `tax_included` / `tax_excluded`，判不出来 → `tax_unknown`，**`tax_excluded` 不能作为默认猜测**。据此，国际两渠道（`fliggy_intl_calendar` / `fliggy_intl_detail`）的 `priceBasis` 由 `tax_excluded` 改回 **`tax_included`**（票面与税分开给，但 `totalPrice = price + tax` 对外输出的总价含税）；`fliggy_intl_detail` 的 `comparable` 由公式得出 `true`。§3.2、§3.3、AC-2.9 同步。
+1. **可比性口径再收紧**：`comparable` 恒等于 **`(kind == "flight_detail" && priceBasis == "tax_included")`**（上一版是 `!= "tax_unknown"`，现在 **`tax_excluded` 也不可比**）。理由两条：① **粒度不同** —— `route_min` 是「某航线当日最低含税价」（无航班号），`flight_detail` 是「某条航班价」，两边口径都确证了也不是同一个东西；② **覆盖缺口方向性** —— 新机场（PKX/PVG/TFU）在低价库里查不到、价格系统性偏高，混排会把「查不到」误读成「更贵」。因此 **`route_min` 类渠道（`qunar_lowprice`、`fliggy_intl_calendar`）恒 `false`**（与税口径是否确证无关），`qunar_list` 恒 `false`。§3.2、§3.4、§9 的 AC-2.10 同步。（**注：该渠道自 v1.10 起延后、不在首批**；此处的 `comparable` 口径与公式一字未变。）
+2. **`priceBasis` 的语义钉死**：描述的是**我们对外输出的那个总价的税处理**，不是上游某个原始字段的形态 —— 结构可证或实测确证 → `tax_included` / `tax_excluded`，判不出来 → `tax_unknown`，**`tax_excluded` 不能作为默认猜测**。据此，国际两渠道（`fliggy_intl_calendar` / `fliggy_intl_detail`）的 `priceBasis` 由 `tax_excluded` 改回 **`tax_included`**（票面与税分开给，但 `totalPrice = price + tax` 对外输出的总价含税）；`fliggy_intl_detail` 的 `comparable` 由公式得出 `true`。§3.2、§3.3、AC-2.9 同步。（**注：国际两渠道自 v1.10 起一律延后、不在首批**；此处的 `priceBasis` 语义一字未变。）
 3. **新增 `cheapestAny`**：`cheapest` 只在 `comparable == true` 的报价里选（可比子集为空 → `null`）；**`cheapestAny` = 列表里价格最低的一条（任何 `kind` 都算），必须带 `kind` 与 `note`** —— 用途是把「更低但口径/粒度不可比」的价显式暴露出来，而不是藏起来。§4.1 出参、AC-1.7 同步。
 4. **一条实现约束**：`priceBasis` 常量、`comparable` 判定、`cheapest` / `cheapestAny` 选取必须**共用同一份数据**（同一份常量表 / 价格索引），不得各算一遍 —— Step 3 回填口径后若三处算法不一致，会出现「note 说确证了但 comparable 还是 false」这类自相矛盾。
 5. **§11 的 Q10 关闭**（不再是开放问题）：Step 3 税口径实测**由研发执行**（测试不参与实测）—— 抓一次真实响应，记录 `price` / `ticketPrice` / `buildPrice` 三者关系、是否含税、`totalPrice` 的计算方式 → 结论写 `docs/fliggy-price-basis.md` → price 包里该渠道的 `priceBasis` 常量从 `tax_unknown` 改成确证值 + **一条契约测试锁死该常量** → 同步 PRD §3.2/§3.3 与 `reference/channel-facts.yaml` 的 `price_normalization` 与 `meta.comparable_formula`；**`comparable` 由公式自动得出，不手改任何渠道的 comparable 值**。验收 = 回填后契约测试仍绿 + 该渠道固定 `note` 文案随之切换。**Step 3 期间测试不得断言含税、不得断言跨渠道语义等价。**
@@ -31,7 +31,7 @@
 **v1.4 变更**（李阳-项目经理 2026-12-05 裁定）：
 
 1. **`code=7` 的 errorType 归属纠正**：§4.0 的 `CredentialExpired` 行与 §7.1 降级矩阵对应行的触发条件**去掉 `code=7`**，改成「上游 `code=8` 或返回登录页 HTML」；§7.1 表后补一句**风控优先**：`code=7`/10004/滑块/x5 → `ChallengeRequired`，`code=8` → `CredentialExpired`。与 §3.7.2 判定表、AC-5.7 / AC-5.8 / AC-13.11 一致（这四条不改）。`CredentialRequired`（缺凭证 → `channelsSkipped`，诊断用）与 `CredentialExpired`（凭证失效 → `channelsFailed`）仍是两个不同的值。
-2. **§4.1 的 JSON 示例与表格对齐**：`channelsQueried` 的口径是「本次**实际发起**查询的渠道」，**被跳过的渠道不在其中**。示例里把 `qunar_list` 从 `channelsQueried` 去掉（它只留在 `channelsSkipped`，`reason="no_credential"`），并把 `fliggy_intl_calendar` 补进 `channelsQueried`（它在 `channelsFailed` 里）；§4.1 表格的示例值同步改。
+2. **§4.1 的 JSON 示例与表格对齐**：`channelsQueried` 的口径是「本次**实际发起**查询的渠道」，**被跳过的渠道不在其中**。示例里把 `qunar_list` 从 `channelsQueried` 去掉（它只留在 `channelsSkipped`，`reason="no_credential"`），并把 `fliggy_intl_calendar` 补进 `channelsQueried`（它在 `channelsFailed` 里）；§4.1 表格的示例值同步改。（**注：自 v1.10 起 `fliggy_intl_calendar` 延后、不在首批**，§4.1 示例已改回国内线渠道组合。）
 3. **新增 coverage 四集合的三条不变式**（§4.1 + 新增 AC-5.9，与测试侧用例集 §1.2.2 一致）：① `channelsQueried == channelsSucceeded ⊎ channelsFailed`（并集相等、互斥）；② `channelsSkipped ∩ channelsQueried == ∅`；③ `AllChannelsUnavailable` 只在实际尝试的渠道非空且全部失败时触发。**示例与表格冲突时以表格为准。**
 4. **新增 AC-5.10**：风控优先的可测断言（`code=7`/10004/滑块/x5 → `ChallengeRequired`，不得是 `CredentialExpired`）。
 
@@ -81,6 +81,17 @@
 
 **v1.9 澄清（不动版本号，2026-12-06；三处引用对齐，口径未变）**：① **§4.0 失败包络依据里引用的「整体超时」行「空（四集合全空）」是本次澄清前的旧表述** —— 按上一条澄清，该行的 coverage 是「被整体预算掐断的渠道进 `channelsFailed`、其余集合无条目时为 `[]`」（**不是**字面的四集合全空），故把 §4.0 的依据引用与失败示意的注解改成与 §7.1 一致（示意取「没有渠道被掐断」的形态；实现侧同口径：`internal/mcpserver/aggregate.go` 的 `verdict()` 在整体超时时返回的是 `coverageDTO(res)`、不是 `emptyCoverage()`）。② **§4.1 的「成功但无报价时的取值」补 `cheapest` / `cheapestAny` = `null`** —— 补齐李阳-项目经理 2026-12-06 批注里列的字段清单（`cheapest` 原本已在 §4.1 的 schema 注释里写「否则为 null」，这里只是把成功态取值写全；`cheapestAny` 与实现一致：`internal/price/sort.go` 取不到最低价时为 `null`）。**这两处都是引用/列举对齐，对外字段集与类型未变** —— 版本号不动（仍 v1.9），SKILL.md / 用例集 / 台账三处指针不牵动。
 
+**v1.10 变更**（owner 2026-12-06 拍板「首批收敛为只做国内线」；**首批支持范围收窄** ⇒ 对外承诺变化 ⇒ 版本号 +1）：
+
+1. **owner 拍板**：首批渠道范围从「去哪儿低价 + 去哪儿列表 + 飞猪国内 + 飞猪国际日历」收敛为「**去哪儿低价 + 去哪儿列表 + 飞猪国内**」——**首批只做国内线**。**国际线（含国际日历 `fliggy_intl_calendar`、国际明细 `fliggy_intl_detail`）延后**，本期不实现、**对外不再声称首批支持国际日期级比价**。
+2. **§3.1**：标题改为「首批渠道（A 类 2 个 + B 类 1 个；首批只做国内线）」；首批渠道表只留三个首批渠道，`fliggy_intl_calendar` 移到表下方「**延后（不在首批）**」一行（与 `fliggy_intl_detail` 的「❌ 二期」同列表达）；owner 拍板注改为「首批只做国内线，国际线与国际明细均延后」；A 类准入段保留「技术上 A 类·免凭证」这一**属性**描述，但注明 **A 类 ≠ 首批**、`fliggy_intl_calendar` 不在首批。
+3. **§3.2 / §3.3**：`fliggy_intl_calendar` 的 `kind` / `priceBasis` / `comparable` / `note` **取值与文案一字不改**，只在渠道名后标「延后（不在首批）」。
+4. **§4.1 / §4.6**：JSON 示例与表格里 `channelsQueried` / `channelsFailed` / `channels` 出现的 `fliggy_intl_calendar` 换成**实际会出现的国内线渠道组合**（首批三个渠道；`qunar_list` 无凭证时进 `channelsSkipped`），示例**自洽**（JSON 与表格一致）。
+5. **§1.2 G-8 / §5.5 / §5.6 / §7.5 / §7.6 / §8 决策 ⑥**：国际线的建议口径（R-10、`durationKnown` 档位、提示模板）**一律保留**，统一加限定「**本条为国际线延后时的预置口径，首批只做国内线、不触发**」——二期接通时直接沿用。
+6. **§10 非目标**：新增一条「**国际线（含 `fliggy_intl_calendar` 国际日历、`fliggy_intl_detail` 国际明细）不在首批范围**」。
+7. **对外字段集 / 类型 / 嵌套结构 / 判定语义 / 逐字话术取值一律未变**：本次只收窄**首批范围**（哪些渠道参与比价），响应结构、`comparable` 公式、`priceBasis` 常量表取值、逐字话术都不动。
+8. **三处指针牵动**：skill 规格 **v1.6 → v1.7**、SKILL.md §0 指针、用例集头部指针（**v4.23 → v4.24**，指针切 PRD v1.10 / 规格 v1.7；**用例条数、🔒数、追溯矩阵不动**）、台账基准链。
+
 ---
 
 ## 1. 背景与目标
@@ -108,7 +119,7 @@ owner 要的是两件事：
 | G-5 | A 类渠道（免凭证）可在无人值守下稳定运行 | A 类渠道全部免签名、免登录、免人机验证（见 §3.1） |
 | G-6 | 鉴权类渠道可用且不引入凭证风险 | 凭证就绪时 `qunar_list` 参与比价并给出明细级报价；无凭证/凭证失效时整体不崩、该渠道缺席且提示明确（见 §3.6、§7.1） |
 | G-7 | 凭证由 skill 引导登录获取，用户不用手贴 | `reauth_channel` 走 CDP 登录抓取；明文只落仓库外 0600 文件，不进对话/日志/响应（见 §3.7、§4.8） |
-| G-8 | 国际线首批只做日期级比价，边界说清楚 | **首批**国际线无起降时刻 → 时长类建议一律「待你确认」，不自动采纳（见 §5.2 R-10、§7.6）；拿到真实时刻后按同一条门槛判定（见 §5.5） |
+| G-8 | 国际线口径边界说清楚（**首批只做国内线，国际线延后**） | **预置口径**（首批只做国内线、**不触发**）：国际线无起降时刻 → 时长类建议一律「待你确认」，不自动采纳（见 §5.2 R-10、§7.6）；拿到真实时刻后按同一条门槛判定（见 §5.5） |
 
 ### 1.3 非目标（本次不做）
 
@@ -135,8 +146,8 @@ flight-mcp（Go 服务，stdio）
    ├─ 渠道适配器
    │    ├─ fliggy_domestic      飞猪国内列表（免签名，明细级）
    │    ├─ qunar_lowprice       去哪儿低价库（免签名，航线级聚合价）
-   │    ├─ fliggy_intl_calendar 飞猪国际低价日历（票面+税，日期粒度）
-   │    └─ qunar_list           去哪儿登录态列表（鉴权类：CDP 凭证 + sidecar 算签名，明细级）
+   │    ├─ qunar_list           去哪儿登录态列表（鉴权类：CDP 凭证 + sidecar 算签名，明细级）
+   │    └─（延后，不在首批）fliggy_intl_calendar 飞猪国际低价日历（票面+税，日期粒度）
    └─（二期）fliggy_intl_detail（x5 人机验证类，走 sidecar）
 ```
 
@@ -149,21 +160,26 @@ flight-mcp（Go 服务，stdio）
 
 ## 3. 渠道范围与价格口径
 
-### 3.1 首批渠道（A 类 3 个 + B 类 1 个）
+### 3.1 首批渠道（A 类 2 个 + B 类 1 个；**首批只做国内线**）
 
 | 渠道 ID | 来源 | 认证 | 限流 | 报价粒度（`kind`） | 首批 |
 |---|---|---|---|---|---|
 | `fliggy_domestic` | 飞猪国内列表 `sjipiao.fliggy.com/searchow/search.htm` | 免签名、免登录 | 未观察到限流 | 明细级 `flight_detail`（航班号/时刻/航站楼/机型/经停/舱位）；**含税口径待实测确证**（§3.3） | ✅ |
 | `qunar_lowprice` | 去哪儿低价 `m.flight.qunar.com/lowFlightInterface/api/getAsyncPrice` | 免签名 | 分钟级频率建议 | 航线级聚合价 `route_min`（无航班号/时刻） | ✅ |
-| `fliggy_intl_calendar` | 飞猪国际日历 `r.fliggy.com/cheapestCalendar/pc`（`bizType=1`） | 免签名、免登录 | **约 5 分钟仅放行 1 次/航线**（令牌桶，按出口 IP 计） | 航线级聚合价 `route_min`（日期粒度，有票面/税拆分，无时刻） | ✅ |
 | `fliggy_intl_detail` | 飞猪国际 poller `sijipiao.fliggy.com/ie/flight_search_result_poller.do` | 强制阿里 x5 人机验证（**与 cookie 无关**，见 §3.6.1） | 连续请求触发风控 | 明细级 `flight_detail`，含平台自己的 `transferCity` 中转城市列表 | ❌ 二期（sidecar） |
 | `qunar_list` | 去哪儿登录态列表 `m.flight.qunar.com/flight/api/touchInnerList` | **B 类·鉴权类**：凭证由 skill 驱动 **CDP 登录抓取**（§3.7），用户不手贴；Bella 签名仍需浏览器上下文（sidecar） | 未验证（疑账号级 QPS 限流） | 明细级 `flight_detail`（航班号/时刻/航站楼/机型/经停/舱位/中转城市） | ✅ 纳入范围（凭证就绪即启用，见 §3.6） |
 
-> **国际线（owner 2026-12-05 拍板）**：首批**只做日期级比价**（日期粒度、无起降时刻）。**首批**国际线的行程变体一律「待你确认」、不自动采纳（§5.2 R-10、§7.6）；**拿到真实时刻后按同一条门槛判定、可自动采纳**（owner 2026-12-05 拍板，无额外金额门槛；判定依据 `durationKnown`、**不查城市属国**）。
+**延后（不在首批）**
+
+| 渠道 ID | 首批 | 来源与现状 |
+|---|---|---|
+| `fliggy_intl_calendar` | ❌ **延后（不在首批）** | 飞猪国际日历 `r.fliggy.com/cheapestCalendar/pc`（`bizType=1`），免签名、免登录，约 5 分钟仅放行 1 次/航线（令牌桶，按出口 IP 计），航线级聚合价 `route_min`（日期粒度，有票面/税拆分，无时刻）。**owner 2026-12-06 拍板：首批只做国内线，本期不实现、不声称支持国际日期级比价**；二期接通时直接沿用 §3.2 的固定取值与文案 |
+
+> **首批只做国内线（owner 2026-12-06 拍板）**：首批 = `fliggy_domestic` + `qunar_lowprice` + `qunar_list`（B 类凭证就绪即启用）。**国际线（含国际日历 `fliggy_intl_calendar`、国际明细 `fliggy_intl_detail`）延后**，本期不实现、**对外不再声称首批支持国际日期级比价**。国际线的判定口径作为**预置口径保留**：拿到真实时刻后按同一条门槛判定（`durationKnown`、**不查城市属国**、无额外金额门槛）——**首批不触发**（§5.5、§7.6 的国际线口径是二期接通时用的）。
 
 **准入判据（2026-12-05 owner 决定后修订，由三条改三类）**
 
-- **A 类·免凭证渠道**：① 免签名或签名稳定可复现；② 不依赖人工登录态；③ 无人值守下连续调用不触发人机验证。三条全中才进 A 类——`fliggy_domestic`、`qunar_lowprice`、`fliggy_intl_calendar`。**默认全开。**
+- **A 类·免凭证渠道**：① 免签名或签名稳定可复现；② 不依赖人工登录态；③ 无人值守下连续调用不触发人机验证。三条全中才进 A 类——`fliggy_domestic`、`qunar_lowprice`、`fliggy_intl_calendar`。**A 类是「准入属性」判据，不等于「首批范围」**：`fliggy_intl_calendar` 技术上仍属 A 类·免凭证，但 **owner 2026-12-06 拍板首批只做国内线，它不在首批**（延后）。**首批默认全开的 A 类渠道是 `fliggy_domestic` 与 `qunar_lowprice` 两个。**
 - **B 类·鉴权类渠道**：需要登录态/用户凭证，但 **owner 2026-12-05 决定：最终用户可以配合提供 cookie，因此这类渠道纳入范围，不再以「需要人工登录」为由排除**。首批的 B 类只有 `qunar_list`。**凭证就绪即启用，未就绪则安静缺席（属正常状态，不是故障）。**
 - **C 类·人机验证类渠道**：x5 滑块等浏览器挑战，给 cookie 也没用。`fliggy_intl_detail` 属此类，维持二期 sidecar，**不因 owner 的凭证决定而纳入**（实测结论：该接口对未登录用户强制人机验证，与请求方式、指纹、参数完整性、Cookie 均无关）。
 
@@ -243,7 +259,7 @@ flight-mcp（Go 服务，stdio）
 | `fliggy_domestic` | `flight_detail` | **`tax_unknown`**（Step 3 实测确证前；确证后回填 `tax_included`） | `false`（由公式得出） | 「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」 |
 | `qunar_lowprice` | `route_min` | `tax_included`（已核实：广州→西安 329 与真实列表页一致） | `false`（`route_min` **恒不可比**） | 「去哪儿为航线级聚合参考价，新机场可能偏高」 |
 | `qunar_list` | `flight_detail` | `tax_unknown`（登录态列表的含税口径**未实测确证**） | `false` | 「来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低」**（PRD v1.2 新增固定文案，需测试补一条断言）** |
-| `fliggy_intl_calendar` | `route_min` | `tax_included`（票面与税分开给，`totalPrice = price + tax` → 对外输出的总价含税） | `false`（`route_min` 恒不可比） | 「日期粒度最低价，无起降时刻，仅供国际线日期级比价」 |
+| `fliggy_intl_calendar`（**延后（不在首批）**） | `route_min` | `tax_included`（票面与税分开给，`totalPrice = price + tax` → 对外输出的总价含税） | `false`（`route_min` 恒不可比） | 「日期粒度最低价，无起降时刻，仅供国际线日期级比价」 |
 | `fliggy_intl_detail`（二期） | `flight_detail` | `tax_included`（成人价与税分开给，单位分，`totalPrice = adultPrice + adultTax` → 对外输出的总价含税） | `true`（`flight_detail` 且 `tax_included`，由公式得出） | 「国际线明细级报价（fixture 回放口径）」 |
 
 > **`fliggy_intl_detail`（二期）`comparable == true` 的边界**（李阳-项目经理 2026-12-05 裁定）：它与飞猪国内同为**明细级含税总价**，口径上**可以比**；但 —— ① 它仍是 **experimental**，**不进自动化验收**；② 它是 **C 类·人机验证渠道**，实时可得性受 **x5 风控**影响（给真实 cookie 仍被拦）；③ 二期启用前它**不参与任何跨渠道 cheapest 结论**，`comparable == true` 只是它自身口径的声明，不表示它已经上线可比。
@@ -266,7 +282,7 @@ flight-mcp（Go 服务，stdio）
 | | `cabin.discount` | 折扣百分比（12 = 12% 折） | — | — | — | — |
 | `qunar_lowprice` | `data.asyncResultMap[flightCode].price` | 元（**字符串**，需转 int） | **含税**（已核实：广州→西安 329 与真实列表页一致） | 仅成人 | 拿不到 | ❌ |
 | `qunar_list` | 列表响应里的航班价字段（**字段名以 Step 3 抓真响应为准**） | 元 | **待实测确证** ② | 仅成人 | 待确证 | ✅ |
-| `fliggy_intl_calendar` | `result[].price` / `result[].tax` | 元（浮点） | **分开给**（票面不含税），总价 = `price + tax` → 对外输出的总价含税（`priceBasis = tax_included`） | 仅成人 | 拿不到 | ❌ |
+| `fliggy_intl_calendar`（**延后（不在首批）**） | `result[].price` / `result[].tax` | 元（浮点） | **分开给**（票面不含税），总价 = `price + tax` → 对外输出的总价含税（`priceBasis = tax_included`） | 仅成人 | 拿不到 | ❌ |
 | `fliggy_intl_detail`（二期） | `adultPrice`/`adultTax`/`childPrice`/`childTax` | **分**（÷100） | **分开给**（票面不含税），总价 = `adultPrice + adultTax` → 对外输出的总价含税（`priceBasis = tax_included`） | 成人 + 儿童 | ✅ | ✅ |
 
 **脚注**
@@ -302,7 +318,7 @@ flight-mcp（Go 服务，stdio）
 |---|---|---|
 | `fliggy_domestic` | 5 分钟 | 报价波动快，但同一次对话内不该反复打上游 |
 | `qunar_lowprice` | 15 分钟 | 分钟级频率是去哪儿侧的建议 |
-| `fliggy_intl_calendar` | 6 小时 | 配额极贵（5 分钟 1 次），且价格按天粒度变化慢 |
+| `fliggy_intl_calendar`（**延后（不在首批）**） | 6 小时 | 配额极贵（5 分钟 1 次），且价格按天粒度变化慢 |
 | `qunar_list` | 5 分钟 | 与飞猪国内同量级；缓存值是**报价数据**，不含凭证 |
 
 - 命中缓存必须回填 `stale=true` + `observedAt`；**不得**把缓存价当成实时价展示。
@@ -323,15 +339,15 @@ flight-mcp（Go 服务，stdio）
 |---|---|---|---|
 | `qunar_list`（去哪儿登录态列表） | **B 类·鉴权类** | 服务端在下发列表数据前要求有效会话：签名完全正确但匿名会话只返回 `code=8`；历史 `code=0` 的记录里 cookie 含 `JSESSIONID`。登录态实测有效期约数十分钟到数小时 | ✅ 纳入首批，凭证就绪即启用 |
 | `fliggy_intl_detail`（飞猪国际 poller） | C 类·人机验证类 | 实测：该接口对未登录用户强制 x5 滑块，**带真实 cookie 仍被拦**，与请求方式、指纹、参数完整性、Cookie 均无关 | ❌ 二期 sidecar（**不因凭证决定纳入**） |
-| `fliggy_domestic` / `qunar_lowprice` / `fliggy_intl_calendar` | A 类·免凭证 | 免签名免登录；国际低价日历实测免登录、免签名、免人机验证 | ✅ 首批，默认全开 |
+| `fliggy_domestic` / `qunar_lowprice` / `fliggy_intl_calendar` | A 类·免凭证 | 免签名免登录；国际低价日历实测免登录、免签名、免人机验证 | `fliggy_domestic` / `qunar_lowprice` ✅ 首批，默认全开；`fliggy_intl_calendar` ❌ **延后（不在首批）**（A 类是准入属性，首批只做国内线） |
 
 **B 类渠道还有一个前置依赖**：去哪儿列表接口的 `Bella` 签名依赖浏览器指纹（`envHash` 依赖 `enhanceBase` 自研加密 + 浏览器环境），纯 Go 复现代价高。因此 B 类渠道**仍走 Node/Playwright sidecar**（决策 ② 的结论不变），cookie 由 Go 侧注入 sidecar。**owner 的凭证决定不改变架构判断。**
 
 #### 3.6.2 与 A 类（免签名）渠道的差别
 
-| 维度 | A 类（3 个免凭证渠道） | B 类（`qunar_list`） |
+| 维度 | A 类（3 个免凭证渠道；其中 `fliggy_intl_calendar` **延后、不在首批**） | B 类（`qunar_list`） |
 |---|---|---|
-| 信息量 | 飞猪国内 = 完整明细；去哪儿低价 = **仅价格**；国际日历 = 仅日期粒度 | **完整明细**（航班号/时刻/航站楼/机型/经停/舱位/中转城市）→ 国内线第二个明细级渠道 |
+| 信息量 | 飞猪国内 = 完整明细；去哪儿低价 = **仅价格**；国际日历 = 仅日期粒度（**延后，不在首批**） | **完整明细**（航班号/时刻/航站楼/机型/经停/舱位/中转城市）→ 国内线第二个明细级渠道 |
 | 价格价值 | 低价库**不覆盖新机场**（PKX/PVG/TFU），含新机场的城市会**系统性偏高**（实测北京→杭州真实 330，低价库 380~420） | 登录态列表是否覆盖新机场**未验证**；若覆盖，可修正低价库的系统性偏高——这是纳入它的主要业务价值（**上线前必须验证，见 §3.6.6**） |
 | 可用性 | 稳定；失败模式为网络/限流/人机验证 | **随凭证状态波动**：登录态有效期约数十分钟到数小时 → 需周期性重新提供凭证 |
 | 失效可判定性 | 限流/风控有明确信号 | 服务端用 `code=-1`/`1999`「没有查询到符合条件的航班」**掩盖真实原因** → 必须按 code 逐个区分（`0/8/7/-1/-50/10004`），不能笼统说「查不到」 |
@@ -592,7 +608,7 @@ flight-mcp（Go 服务，stdio）
 | `cabin` | string | 否 | `null` | 期望舱位（如「经济舱」）；拿不到匹配舱位时**不筛掉**该报价，只在 `notes` 提示 |
 | `maxPrice` | number | 否 | `null` | 只影响返回条数，不影响渠道查询 |
 | `limit` | int | 否 | `30` | 返回条数上限 |
-| `channels` | string[] | 否 | A 类三个全开 + B 类（`qunar_list` 仅在凭证就绪时加入） | 显式指定渠道子集，便于排障 |
+| `channels` | string[] | 否 | 首批只做国内线：去哪儿低价 + 去哪儿列表 + 飞猪国内（`qunar_list` 仅在凭证就绪时加入） | 显式指定渠道子集，便于排障 |
 | `allAirports` | bool | 否 | `true` | 同城多机场是否展开所有组合（**默认必须 true**，否则会系统性偏高） |
 | `includeRaw` | bool | 否 | `false` | 是否返回渠道原始报文（排障用） |
 
@@ -609,11 +625,11 @@ flight-mcp（Go 服务，stdio）
   "cheapestAny": { /* 列表里价格最低的一条（任何 kind 都算），必须带 kind 与 note；用于显式暴露「更低但口径/粒度不可比」的价 */ },
   "priceRange": {"min": 250.0, "max": 420.0, "spread": 170.0},
   "coverage": {
-    "channelsQueried": ["fliggy_domestic", "qunar_lowprice", "fliggy_intl_calendar"],
-    "channelsSucceeded": ["fliggy_domestic", "qunar_lowprice"],
+    "channelsQueried": ["fliggy_domestic", "qunar_lowprice"],
+    "channelsSucceeded": ["qunar_lowprice"],
     "channelsSkipped": [{"channel": "qunar_list", "reason": "no_credential"}],
-    "channelsFailed": [{"channel": "fliggy_intl_calendar", "errorType": "RateLimited",
-                        "message": "...", "retryAfterSec": 300}],
+    "channelsFailed": [{"channel": "fliggy_domestic", "errorType": "ChannelUnavailable",
+                        "message": "..."}],
     "depAirportsQueried": ["PEK", "PKX"],
     "arrAirportsQueried": ["HGH"],
     "partial": true,
@@ -636,10 +652,10 @@ flight-mcp（Go 服务，stdio）
 
 | 集合 | 含义 | 典型条目 |
 |---|---|---|
-| `channelsQueried` | 本次**实际发起**查询的渠道（**被跳过的渠道不在其中**） | `["fliggy_domestic","qunar_lowprice","fliggy_intl_calendar"]` |
-| `channelsSucceeded` | 查询**成功返回**的渠道（含成功但无价） | `["fliggy_domestic","qunar_lowprice"]` |
+| `channelsQueried` | 本次**实际发起**查询的渠道（**被跳过的渠道不在其中**） | `["fliggy_domestic","qunar_lowprice"]` |
+| `channelsSucceeded` | 查询**成功返回**的渠道（含成功但无价） | `["qunar_lowprice"]` |
 | `channelsSkipped` | **主动跳过**的渠道（如鉴权渠道无凭证） | `[{"channel":"qunar_list","reason":"no_credential"}]` |
-| `channelsFailed` | **失败**的渠道（带 errorType） | `[{"channel":"fliggy_intl_calendar","errorType":"RateLimited",...}]` |
+| `channelsFailed` | **失败**的渠道（带 errorType） | `[{"channel":"fliggy_domestic","errorType":"ChannelUnavailable",...}]` |
 
 > **鉴权渠道无凭证属于 `channelsSkipped`，不属于 `channelsFailed`**——它不是故障，是「这一条没走」。`channelsSkipped` 的 `reason` 取值：`no_credential`（缺凭证）/ `disabled_by_user`（用户显式关闭该渠道）/ `not_applicable`（本次查询形态不适用）/ `malformed_credential`（**凭证格式非法**；本地判定、**不触网**，见 §4.0 `CredentialExpired` 行与 §7.1 对应行）。
 
@@ -762,7 +778,7 @@ flight-mcp（Go 服务，stdio）
   ],
   "baselineLabel": "原方案",
   "passengers": {"adult": 1, "child": 0, "infant": 0},
-  "channels": ["fliggy_domestic", "qunar_lowprice", "fliggy_intl_calendar"],
+  "channels": ["fliggy_domestic", "qunar_lowprice", "qunar_list"],
   "constraints": { ... 见 §5.2 ... }
 }
 ```
@@ -841,7 +857,7 @@ flight-mcp（Go 服务，stdio）
     "requireSameCountrySet": true,
     "keepFirstLastCity": true
   },
-  "channels": ["fliggy_domestic", "qunar_lowprice", "fliggy_intl_calendar"],
+  "channels": ["fliggy_domestic", "qunar_lowprice", "qunar_list"],
   "maxCandidates": 6
 }
 ```
@@ -863,6 +879,8 @@ flight-mcp（Go 服务，stdio）
 **用途**：降级可观测 + 验收/排障用（老大-测试会直接依赖它做矩阵测试）。
 
 **入参**：`channels`（可选，默认全部）、`probe`（bool，默认 `false`；`true` 时发真实探测请求，`false` 时只读进程内状态）。
+
+> **首批只做国内线（owner 2026-12-06 拍板）**：本工具的 `supportedChannels` 列的是**本服务已声明的渠道清单**（含延后渠道），**不等于「首批参与比价的渠道集合」** —— 首批只做国内线：`fliggy_domestic` / `qunar_lowprice` / `qunar_list`。下例里的 `fliggy_intl_calendar` **延后（不在首批）**，示例保留它只是为了说明健康检查对「已声明但首批无直连实现」的渠道如何呈现（**如实报缺席/不可用**，不进 `channelsFailed` 的对外承诺）；显式点名它仍然合法，只是**不参与首批比价**。
 
 **返回**
 
@@ -1023,6 +1041,8 @@ flight-mcp（Go 服务，stdio）
 
 #### 国际线这一档（v1.2 新增，owner 拍板）
 
+> **本条为国际线延后时的预置口径，首批只做国内线、不触发**（owner 2026-12-06 拍板「首批收敛为只做国内线」；`fliggy_intl_calendar` 国际日历与国际明细**均不在首批**）。**这一节的内容一律保留**，二期接通国际线时直接沿用，**不得因为首批不做国际线就删掉这些判定口径**。
+
 **首批国际线只有日期级能力**：无起降时刻、无航段明细，只能做**日期级比价**（哪一天更便宜）。因此：
 
 | 项 | 国内线 | 国际线（首批） |
@@ -1062,7 +1082,7 @@ flight-mcp（Go 服务，stdio）
 
 → `meetsConstraints=true`，`saving=500`，`extraDurationMin=180`。**注意：R-2 是「≤180」，+180 恰好通过；若实现写成 `<180` 就会误判——这是必须写进验收的边界值。**
 
-> **国际线例外（owner 2026-12-05 拍板）**：本例「加中转站省 500 元」在**国际线**上只给「**待你确认**」建议、**不自动采纳**——首批国际线只有日期级比价，**无起降时刻**，`durationKnown=false` → R-10 不满足（§5.5 国际线档位）。国内线按上表判定，自动采纳。**拿到真实时刻后国际线按同一条门槛判定、可自动采纳**（无额外金额门槛）。
+> **国际线例外（owner 2026-12-05 拍板）**：本例「加中转站省 500 元」在**国际线**上只给「**待你确认**」建议、**不自动采纳**——首批国际线只有日期级比价，**无起降时刻**，`durationKnown=false` → R-10 不满足（§5.5 国际线档位）。国内线按上表判定，自动采纳。**拿到真实时刻后国际线按同一条门槛判定、可自动采纳**（无额外金额门槛）。**（本条为国际线延后时的预置口径，首批只做国内线、不触发。）**
 
 **示例 ②　调整城市顺序**
 
@@ -1076,7 +1096,7 @@ flight-mcp（Go 服务，stdio）
 
 → `meetsConstraints=true`，`saving=100`，`orderChanged=true`，输出必须含「游玩顺序改变，需调整酒店与门票预订。」
 
-> **档位说明（owner 原话：示例②「在国内线上可自动采纳」）**：调顺序类建议在**能拿到时刻的线路上（国内线）**自动采纳，按上表判定。**上海-首尔-釜山-上海 本身属国际线**，按首批国际线档位（只有日期级比价、无时刻）只能给「待你确认」、不自动采纳——这与 owner「国际线首批只做日期级比价」是一条线上的两半。**owner 已拍板（2026-12-05）**：国际线**拿到真实时刻后**，调顺序类建议按门槛**自动采纳**（与国内线一致，无额外金额门槛）；首批国际线只有日期级比价、拿不到时刻，仍只给「待你确认」。判定依据是 `durationKnown`，不查城市属国。本版按「档位判定」落地。
+> **档位说明（owner 原话：示例②「在国内线上可自动采纳」）**：调顺序类建议在**能拿到时刻的线路上（国内线）**自动采纳，按上表判定。**上海-首尔-釜山-上海 本身属国际线**，按首批国际线档位（只有日期级比价、无时刻）只能给「待你确认」、不自动采纳——这与 owner「国际线首批只做日期级比价」是一条线上的两半。**owner 已拍板（2026-12-05）**：国际线**拿到真实时刻后**，调顺序类建议按门槛**自动采纳**（与国内线一致，无额外金额门槛）；首批国际线只有日期级比价、拿不到时刻，仍只给「待你确认」。判定依据是 `durationKnown`，不查城市属国。本版按「档位判定」落地。**（本条为国际线延后时的预置口径，首批只做国内线、不触发。）**
 
 ---
 
@@ -1096,7 +1116,7 @@ flight-mcp（Go 服务，stdio）
 
 ### 6.2 试算方式
 
-1. 一次 `search_cheapest_dates(dep, arr, startDate=锚点-3, days=7)` 拿整条曲线——去哪儿批量上限 25 条 flightCode，7 天一次批量够用；飞猪国际日历一次就返回未来 7 天。
+1. 一次 `search_cheapest_dates(dep, arr, startDate=锚点-3, days=7)` 拿整条曲线——去哪儿批量上限 25 条 flightCode，7 天一次批量够用；飞猪国际日历一次就返回未来 7 天（**该渠道自 v1.10 起延后、不在首批**）。
 2. 候选日期排序：按 `totalPrice` 升序，**取前 2 个**（最便宜 + 次优）。
 3. 对前 2 个候选日期，再跑一次多渠道明细查询，确认有具体航班、拿到时刻与舱位。
 4. 若该日期用户还没定行程意图（如「还没决定去几天」），再用 `suggest_itinerary_variants` 在该日期附近试算行程微调。
@@ -1181,11 +1201,13 @@ flight-mcp（Go 服务，stdio）
 - **渠道缺席 ≠ 没有低价**：本次实际参与的渠道集合必须如实出现在 `coverage` 与 skill 输出里（「本次比价基于 N 个渠道」）。
 - **登录态渠道的价格口径未验证**（登录态是否带账号级优惠、与匿名价是否一致，均未实测）→ `qunar_list` 的 `priceBasis` 取 `tax_unknown`，**口径说明写在固定 `note` 里**（「来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低」，见 §3.2 固定文案），skill 输出需带这一句；在 §3.6.6 验证通过前，不得把它当作「全网最低价」的证据。
 - **`comparable=false` 的报价不得参与 cheapest 结论**（v1.3 口径收紧）：`priceBasis != "tax_included"`（口径未确证 `tax_unknown`，或确证为不含税 `tax_excluded`）或粒度为 `route_min` 的报价照常列出并按 `totalPrice` 升序，但**不得**被表述成「最便宜」，也**不得**出现在「A 比 B 便宜 X 元」的跨渠道断言里；此时输出必须带上该报价的 `note`（§3.2 四条规则）。**`comparable == true` 的报价之间必须同 `kind`**（`route_min` 与 `flight_detail` 不得混进同一个「最便宜」结论，AC-2.10）。
-- **国际线只有日期级数据**（v1.2，**首批**）：不得输出含时长的跨方案断言；候选一律「待你确认」（§5.5 国际线档位）。**拿到真实时刻后本条不适用**，按同一条门槛判定（见 §5.5 拍板注）。
+- **国际线只有日期级数据**（v1.2，**首批**）：不得输出含时长的跨方案断言；候选一律「待你确认」（§5.5 国际线档位）。**拿到真实时刻后本条不适用**，按同一条门槛判定（见 §5.5 拍板注）。**（本条为国际线延后时的预置口径，首批只做国内线、不触发。）**
 
 ### 7.6 时长数据缺失（重要边界）
 
-**A 类三个渠道里，只有 `fliggy_domestic` 有起降时刻。** `qunar_lowprice` 只有价格；`fliggy_intl_calendar` 只有日期粒度价格。**B 类 `qunar_list` 启用后是国内线第二个明细渠道**（同样有起降时刻与经停信息），因此国内线的时长类判断在 B 类可用时多一个交叉校验来源；国际线仍无明细（`fliggy_intl_detail` 属 C 类，二期）。
+**A 类三个渠道里，只有 `fliggy_domestic` 有起降时刻。** `qunar_lowprice` 只有价格；`fliggy_intl_calendar`（**延后，不在首批**）只有日期粒度价格。**B 类 `qunar_list` 启用后是国内线第二个明细渠道**（同样有起降时刻与经停信息），因此国内线的时长类判断在 B 类可用时多一个交叉校验来源；国际线仍无明细（`fliggy_intl_detail` 属 C 类，二期）。
+
+> **本节是国际线延后时的预置口径，首批只做国内线、不触发**（owner 2026-12-06 拍板）。国际线的时长类口径**一律保留**，二期接通时直接沿用。
 
 因此：
 
@@ -1204,13 +1226,13 @@ flight-mcp（Go 服务，stdio）
 
 ### 决策 ①　多渠道首批范围（v1.1 修订）
 
-**结论（2026-12-05 修订）**：首批 = A 类三个（`fliggy_domestic` + `qunar_lowprice` + `fliggy_intl_calendar`，默认全开）**+ B 类一个**（`qunar_list`，**凭证就绪即启用**）。`fliggy_intl_detail` 仍为二期。
+**结论（2026-12-06 修订）**：首批只做国内线 = A 类两个（`fliggy_domestic` + `qunar_lowprice`，默认全开）**+ B 类一个**（`qunar_list`，**凭证就绪即启用**）。`fliggy_intl_calendar`（国际日历，owner 2026-12-06 拍板**延后，不在首批**）与 `fliggy_intl_detail`（仍为二期）**都不在首批**。
 
 **理由**
 
 1. A 类三个满足「免签名 + 无需登录态 + 无人值守可跑」三条准入线，服务端无人值守时不会卡在人工环节上。
 2. `qunar_lowprice` 与 `fliggy_domestic` 互补且互为校验：一个是跨渠道聚合最低价（含税、但无明细、机场覆盖不全），一个是单渠道完整明细（无限流）。两者能放一起排序，正好覆盖 owner 需求 ①。
-3. `fliggy_intl_calendar` 是目前唯一免人机验证的国际线数据源，能拿到票面+税拆分和日期粒度，足以支撑国际线的「换个日期更便宜」。
+3. `fliggy_intl_calendar` 是目前唯一免人机验证的国际线数据源，能拿到票面+税拆分和日期粒度，足以支撑国际线的「换个日期更便宜」（**该渠道 owner 2026-12-06 拍板延后、不在首批**；本条理由保留，二期接通时沿用）。
 4. **（v1.1 修订）owner 已决定：需要鉴权的接口纳入范围，最终用户可配合提供 cookie。** 因此 `qunar_list` 不再以「需要人工登录」为由排除——它补的是明细级数据与新机场覆盖（详见 §3.6.2），代价是凭证依赖与更高的失效概率，用「凭证就绪即启用 + 渠道级降级」消化。
 5. `fliggy_intl_detail` 需要过阿里 x5 人机验证、连续请求触发风控，「间歇性可用」等于不可用；且实测**给 cookie 也没用**（与请求方式、指纹、参数完整性、Cookie 均无关），因此它不属于鉴权类，不在本次决定范围内，仍为二期 sidecar。
 6. 反过来看，`fliggy_intl_detail` 不进首批**不影响** owner 的两个示例在**国内航线**上的验收；国际线的时长类建议本来就受 §7.6 约束。
@@ -1281,7 +1303,7 @@ flight-mcp（Go 服务，stdio）
 - 代价：用户首次使用多一步「在弹出的浏览器里登录」；凭证仍会过期（实测有效期约数十分钟到数小时）。
 - 对冲：渠道级降级 + 明确提示（§3.6.4、§7.1）；凭证失效时 skill 引导**一键重登并重试一次**（§7.2）；`check_channel_health` 暴露凭证指纹与过期时间；上线门槛 §3.6.6（V-1/V-2 未通过前只能作为试点开关）。
 
-### 决策 ⑥　国际线首批只做日期级比价（owner 2026-12-05 拍板）
+### 决策 ⑥　国际线首批只做日期级比价（owner 2026-12-05 拍板；**owner 2026-12-06 补充：首批只做国内线，国际线延后，本决策作为预置口径保留、首批不触发**）
 
 **结论**：首批国际线**只有日期级能力**（无起降时刻、无航段明细）。因此**首批**国际线的行程变体**一律「待你确认」、不自动采纳**（`durationKnown=false` → R-10 不满足）；owner 示例①「加中转站省 500 元」在首批国际线上即属此类。**owner 2026-12-05 拍板**：国际线**拿到真实时刻后按同一条门槛判定、可自动采纳**（与国内线一致、**无额外金额门槛**；判定依据 `durationKnown`、**不查城市属国**）。档位判定与提示模板见 §5.5，边界见 §7.6。
 
@@ -1313,15 +1335,15 @@ flight-mcp（Go 服务，stdio）
 ### AC-2　价格口径一致
 
 - AC-2.1　任一 Quote 满足 `abs(totalPrice - (price + tax)) <= 0.01`。
-- AC-2.2　`fliggy_intl_calendar` 的 Quote 满足 `totalPrice == price + tax` 且 `priceBreakdownKnown == true`。
+- AC-2.2　`fliggy_intl_calendar` 的 Quote 满足 `totalPrice == price + tax` 且 `priceBreakdownKnown == true`。**（该渠道自 v1.10 起延后、不在首批 —— 本条是二期接通时的验收口径；口径与取值未变。）**
 - AC-2.3　`fliggy_domestic` 的 Quote 的 `totalPrice` 等于原始 `cabin.price`（±0.01），且 `buildPrice` 作为独立字段返回、**不参与排序**（构造 `buildPrice` 更低的另一条报价，排序不变）。**本条不得断言含税**——税口径未确证（见 AC-2.9）。
 - AC-2.4　`qunar_lowprice` 的 Quote 的 `tax == 0` 且 `priceBreakdownKnown == false`。
 - AC-2.5　单位换算：`fliggy_intl_detail`（fixture 回放）的 `adultPrice=34200, adultTax=75400` 必须换算成 `totalPrice == 1096.00`（分→元），**不得**是 109600。
 - AC-2.6　⚠️ 跨渠道排序回归（**本地 golden 比对**，不依赖 CI）：固定录制的三渠道数据（`testdata/fixtures/multi_channel.json` + `testdata/golden/golden_merged_sorted.json`），重放并断言排序结果的 `(channel, totalPrice, kind)` 三元组与 golden **逐条一致**。执行方式：`go test ./internal/price/... -run Golden` 或 `scripts/verify-fixtures.sh` + golden diff，**均在本地跑**。
 - AC-2.7　`kind` 取值 ∈ {`route_min`, `flight_detail`, `unknown`}；**`unknown` 出现即失败**（实现不得产出未归类值）。
-- AC-2.8　⚠️ **渠道 → `kind` 固定映射**成立且不随报价内容变化：`qunar_lowprice`→`route_min`；`fliggy_intl_calendar`→`route_min`；`fliggy_domestic`→`flight_detail`；`qunar_list`→`flight_detail`；`fliggy_intl_detail`→`flight_detail`。
-- AC-2.9　⚠️ `priceBasis` 取值 ∈ {`tax_included`, `tax_excluded`, `tax_unknown`}，且**同一渠道的所有报价取值相同**（每渠道一个常量）；`fliggy_domestic` == `tax_unknown`（口径未实测确证）、`qunar_lowprice` == `tax_included`、`qunar_list` == `tax_unknown`、`fliggy_intl_calendar` == `tax_included`（`totalPrice = price + tax`，对外输出的总价含税）、`fliggy_intl_detail` == `tax_included`。**确证前不得断言飞猪国内含税、不得断言跨渠道语义等价。**
-- AC-2.10　⚠️ `comparable == (kind == "flight_detail" && priceBasis == "tax_included")`，逐条成立；**且 `comparable == true` 的报价必须同 `kind`**（不得把 `route_min` 与 `flight_detail` 混进同一个「最便宜」结论）。**附加条件只能让 comparable 更容易为 false**。`route_min` 类渠道（`qunar_lowprice`、`fliggy_intl_calendar`）**恒 `false`**，与税口径是否确证无关。
+- AC-2.8　⚠️ **渠道 → `kind` 固定映射**成立且不随报价内容变化：`qunar_lowprice`→`route_min`；`fliggy_intl_calendar`→`route_min`；`fliggy_domestic`→`flight_detail`；`qunar_list`→`flight_detail`；`fliggy_intl_detail`→`flight_detail`。**（`fliggy_intl_calendar` 自 v1.10 起延后、不在首批 —— 本条是二期接通时的验收口径；映射取值未变。）**
+- AC-2.9　⚠️ `priceBasis` 取值 ∈ {`tax_included`, `tax_excluded`, `tax_unknown`}，且**同一渠道的所有报价取值相同**（每渠道一个常量）；`fliggy_domestic` == `tax_unknown`（口径未实测确证）、`qunar_lowprice` == `tax_included`、`qunar_list` == `tax_unknown`、`fliggy_intl_calendar` == `tax_included`（`totalPrice = price + tax`，对外输出的总价含税）、`fliggy_intl_detail` == `tax_included`。**确证前不得断言飞猪国内含税、不得断言跨渠道语义等价。**（**`fliggy_intl_calendar` 自 v1.10 起延后、不在首批** —— 本条是二期接通时的验收口径；取值未变。）
+- AC-2.10　⚠️ `comparable == (kind == "flight_detail" && priceBasis == "tax_included")`，逐条成立；**且 `comparable == true` 的报价必须同 `kind`**（不得把 `route_min` 与 `flight_detail` 混进同一个「最便宜」结论）。**附加条件只能让 comparable 更容易为 false**。`route_min` 类渠道（`qunar_lowprice`、`fliggy_intl_calendar`）**恒 `false`**，与税口径是否确证无关。**（`fliggy_intl_calendar` 自 v1.10 起延后、不在首批；公式未变。）**
 - AC-2.11　⚠️ `note` 固定文案**逐字相等**：`qunar_lowprice` = 「去哪儿为航线级聚合参考价，新机场可能偏高」；`fliggy_domestic`（确证前）= 「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」；`qunar_list` = 「来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低」（**v1.2 新增文案，测试侧需补一条断言**）。`comparable == false` 或 `kind == route_min` 时 `note` 必须非空。
 - AC-2.12　⚠️ 响应里**不得**出现把不同口径的报价称为「同口径」「可直接比较」「等价」的字段值或文案；`fliggy_domestic` 的 `priceBasis` 不得是 `tax_included`（未确证不得断言含税）。**本条约束的是 Step 3 回填前的状态**；回填后该渠道的 `priceBasis` 按 AC-2.13 切换为 `tax_included`。
 - AC-2.13　（v1.2 新增 / v1.3 补全）**Step 3 回填流程可测**：切换到「口径已确证」夹具（`docs/fliggy-price-basis.md` 存在且结论为含税）后，`fliggy_domestic` 的 `priceBasis == "tax_included"`、`comparable == true`；回填前必须是 `tax_unknown` + `comparable == false`。**回填产物**：① `docs/fliggy-price-basis.md`（含原始响应样本与结论）；② **price 包里该渠道的 `priceBasis` 常量改为确证值，并由一条契约测试锁死该常量**（回填后契约测试仍绿）；③ **同步 `reference/channel-facts.yaml` 的 `price_normalization` 与 `meta.comparable_formula`**；④ **该渠道的固定 `note` 文案随之切换**（AC-2.11 的逐字期望值同步更新）。**`comparable` 由公式自动得出，任何渠道的 comparable 值都不得手改**（AC-2.10）。
@@ -1362,9 +1384,9 @@ flight-mcp（Go 服务，stdio）
 ### AC-6　缓存与限流
 
 - AC-6.1　同一去哪儿低价查询连续发起 2 次（间隔 0），第二次的上游实际请求数 == 0（缓存命中）。
-- AC-6.2　`fliggy_intl_calendar` 同一航线 5 分钟内发起 3 次，上游实际请求数 == 1，其余命中缓存。
+- AC-6.2　`fliggy_intl_calendar` 同一航线 5 分钟内发起 3 次，上游实际请求数 == 1，其余命中缓存。**（该渠道自 v1.10 起延后、不在首批 —— 本条是二期接通时的验收口径。）**
 - AC-6.3　缓存命中的 Quote 必须 `stale == true` 且 `observedAt` 为首次观测时间。
-- AC-6.4　`fliggy_domestic` TTL 5 分钟、`qunar_lowprice` TTL 15 分钟、`fliggy_intl_calendar` TTL 6 小时：过期后再次查询上游请求数 == 1。
+- AC-6.4　`fliggy_domestic` TTL 5 分钟、`qunar_lowprice` TTL 15 分钟、`fliggy_intl_calendar` TTL 6 小时：过期后再次查询上游请求数 == 1。**（`fliggy_intl_calendar` 自 v1.10 起延后、不在首批 —— 本条是二期接通时的验收口径。）**
 
 ### AC-7　日期区间找便宜日期
 
@@ -1476,6 +1498,7 @@ flight-mcp（Go 服务，stdio）
 11. 不建 GitHub 远端（本次，见决策 ③）；因此验收条目一律用**本地可复现命令 / 本地 golden 比对**（决策 ⑦）。
 12. **国际线首批不做航段级能力**：只有日期级比价，无起降时刻、无中转时长、无行程建议自动采纳（§5.5、决策 ⑥）。
 13. 不做凭证的审计留痕（只保留指纹与最后判活时间，不落审计日志）。
+14. **国际线不在首批范围**：国际日历（`fliggy_intl_calendar`）与国际明细（`fliggy_intl_detail`）**本期都不实现**，对外**不声称**首批支持国际日期级比价（owner 2026-12-06 拍板，§3.1、决策 ⑥）；§5.5 / §7.6 的国际线口径是**二期接通时才用的预置口径**。
 
 ---
 
@@ -1485,7 +1508,7 @@ flight-mcp（Go 服务，stdio）
 |---|---|---|---|
 | Q1 | 国际 poller 的 sidecar 实时抓取何时开？ | **已定（owner 2026-12-05）**：**二期再开**；首批先用 **fixture 回放**固化口径 | —（已关闭） |
 | Q2 | ~~去哪儿登录态能否固化到标准路径~~ | **已由 owner 2026-12-05 决定取代**：鉴权类接口纳入范围，凭证由用户提供（见 §3.6）。原问题的另一半（登录态的固化路径）不再需要单独回答 | —（已关闭） |
-| Q3 | 国际线没有真实中转时长，示例 ① 在国际线上怎么落地？ | **已由 owner 2026-12-05 决定取代**：国际线首批只做日期级比价，示例①类建议在国际线上只给「待你确认」、不自动采纳（§5.5、决策 ⑥） | —（已关闭） |
+| Q3 | 国际线没有真实中转时长，示例 ① 在国际线上怎么落地？ | **已由 owner 2026-12-05 决定取代**：国际线首批只做日期级比价，示例①类建议在国际线上只给「待你确认」、不自动采纳（§5.5、决策 ⑥）**（该口径自 v1.10 起为国际线延后时的预置口径，首批只做国内线、不触发）** | —（已关闭） |
 | Q4 | 儿童票/婴儿票要不要独立成工具？ | **已定（owner 2026-12-05）**：**首批不做独立工具**——儿童价只在国际明细渠道有，不参与跨渠道排序；若日后需要，做成 `search_flights_multi_source` 的一个额外参数（**备选路径，非当前交付**） | —（已关闭） |
 | Q5 | 缓存 TTL 是否做成配置项？ | 建议做成配置项，默认值按 §3.5 | 大姐夫-研发自行决定 |
 | Q6 | 「省 100 元」这个默认阈值是否合 owner's 意思？ | **已定（owner 2026-12-05）**：默认门槛 = 省 ≥ 100 元、多花 ≤ 180 分钟，写成**默认值 + 可覆盖**，skill 按用户偏好调整、实际使用与用户确认（§5.2） | —（已关闭） |

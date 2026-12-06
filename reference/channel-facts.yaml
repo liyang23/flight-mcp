@@ -57,8 +57,15 @@ meta:
     qunar_lowprice: qunar_lowprice
     qunar_list: qunar_list
     fliggy_domestic: fliggy_domestic
+    # fliggy_intl_calendar 的 go_id 保留（常量仍在：渠道身份 ≠ 有直连实现 ≠ 在首批）
     fliggy_intl_calendar: fliggy_intl_calendar
     fliggy_intl_poller: fliggy_intl_detail
+  # 首批渠道范围（owner 2026-12-06 拍板「首批收敛为只做国内线」）：
+  #   首批 = 去哪儿低价 + 去哪儿列表 + 飞猪国内；
+  #   国际线（国际日历 fliggy_intl_calendar、国际明细 fliggy_intl_detail）**延后、不在首批**。
+  # 常量与 go_id 全部保留 —— 渠道身份 ≠ 有直连实现 ≠ 在首批。
+  first_batch_channels: [qunar_lowprice, qunar_list, fliggy_domestic]
+  deferred_channels: [fliggy_intl_calendar, fliggy_intl_detail]
   validation_status_enum:
     verified_working: 已验证可用
     verified_blocked: 已验证被拦
@@ -453,6 +460,8 @@ channels:
         - 参照实现用 min_interval=0.3s 的客户端限速
 
   - name: fliggy_intl_calendar
+    # 延后（不在首批）：owner 2026-12-06 拍板「首批只做国内线」，本渠道不在首批默认渠道集
+    # （见 meta.first_batch_channels）；go_id 与 Go 常量仍保留，二期接通时直接沿用。
     id_aliases: [fliggy-intl-calendar]
     go_id: fliggy_intl_calendar
     experimental: false
@@ -806,11 +815,11 @@ channels:
         准确口径：**已验证被拦的是「重放 / 合成」路径**；「让真实页面自己发起请求」曾成功（见 validation_correction），
         但那只在 sidecar 的真实浏览器上下文里才可能出现 —— **Go 直连必被拦**，
         只有 sidecar 保留真实浏览器上下文时才可能通。
-        因此本渠道标 experimental，不进自动化验收；国际线以 fliggy_intl_calendar 为主。
+        因此本渠道标 experimental，不进自动化验收；国际线以 fliggy_intl_calendar 为主（**该渠道自 v1.10 起延后、不在首批**）。
       implementation_notes:
         - Go 侧的渠道常量 / JSON 输出字段 / 夹具目录名一律用 go_id fliggy_intl_detail，不要用事实标识名 fliggy_intl_poller
         - 标 experimental、不进自动化验收：不得写进 Phase 2 的必过用例，也不得参与 cheapest 结论
-        - 国际线以 go_id fliggy_intl_calendar 为主（可直连、强限流但稳定）
+        - 国际线以 go_id fliggy_intl_calendar 为主（可直连、强限流但稳定；**该渠道自 v1.10 起延后、不在首批**）
         - 低价日历给出「未来 7 天每日到手价」，足够支撑「换个日期/换个中转站更便宜」的行程建议
         - 需要国际航班明细时，退回用低价日历 + 人工核对
 
@@ -840,6 +849,7 @@ cross_channel:
     #                 （PRD 是唯一权威，TC-AC2-11 的逐字断言以 PRD 原文为准），一个字都不要改；
     #   note_detail —— 解释性补充说明（粒度差异、覆盖缺口、假设前提等），**不进 skill 输出**，
     #                 只给人读与夹具调试用；不要占用 note 的位置。
+    # ⚠️ fliggy_intl_calendar 自 v1.10 起延后（不在首批）：该渠道的四个固定值一字不改，二期接通时直接沿用。
     rules:
       - {channel: qunar_lowprice, go_id: qunar_lowprice, kind: route_min, priceBasis: tax_included, verified: true, comparable: false, to_final_price: "price 直接当作到手价（含税）", note: "去哪儿为航线级聚合参考价，新机场可能偏高", note_detail: "去哪儿低价库是航线级当日最低价（无航班号），与具体航班价不同源；且 PKX/PVG/TFU 等新机场在低价库查不到，会系统性偏高，混排会把「查不到」误读成「更贵」"}
       - {channel: fliggy_domestic, go_id: fliggy_domestic, kind: flight_detail, priceBasis: tax_unknown, verified: false, comparable: false, to_final_price: "cabin.price（或 ticketPrice）直接当作到手价；buildPrice 不作到手价（PM 裁定 2026-12-06：只作独立字段、不参与排序、不可用于跨渠道比价）", note: "飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价", note_detail: "接口展示口径为含税总价，但这一点未实测确证；把 cabin.price 当作到手价依赖的是「展示口径为含税总价」这一假设，Go 侧不要自行拆分税", until_confirmed: "确证前该渠道报价 comparable=false、不进 cheapest 结论；确证后回填 to_final_price 并删除本条注记", after_confirmation: "回填 priceBasis: tax_included 与 verified: true；此时 kind == flight_detail 且 priceBasis == tax_included，comparable 即为 true"}

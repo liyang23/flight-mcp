@@ -24,7 +24,7 @@
 | 「北京 → 杭州，12 月 21 日走」 | 多渠道查价，给出最低价与可选航班 |
 | 「我下周想去首尔，不一定哪天」 | 扫描日期窗口，列出每天的最低价 |
 | 「上海-首尔-釜山-上海 这条线路」 | 试算不同经停顺序，**「上海-釜山-首尔-上海」能省 ¥100** |
-| 「北京飞曼谷，还有别的更便宜的目的地吗」 | 周边目的地比价（`r.fliggy.com/recommend/inter/nearby`）—— ⚠️ **首批不做**（不在 PRD v1.9 验收范围，代码未实现） |
+| 「北京飞曼谷，还有别的更便宜的目的地吗」 | 周边目的地比价（`r.fliggy.com/recommend/inter/nearby`）—— ⚠️ **首批不做**（不在 PRD v1.10 验收范围，代码未实现） |
 
 ---
 
@@ -85,7 +85,7 @@ flight-mcp/
 | 1 | `qunar_airport_suggest` | 城市名 → 机场码枚举 | 否 | 否 | 否 | 未实测到 | **已验证可用** | 直接 HTTP |
 | 2 | `qunar_lowprice` | 航线+日期 → 跨渠道最低价 | 否 | 否 | 否 | 分钟级 | **已验证可用** | 直接 HTTP |
 | 3 | `fliggy_domestic` | 航线+日期 → 完整航班明细 | 否 | 否 | 否 | 未观察到限流 | **已验证可用** | 直接 HTTP |
-| 4 | `fliggy_intl_calendar` | 未来 7 天每日最低价（国际） | 否 | 否 | 否 | **≈5 分钟 1 次** | **已验证可用** | 直接 HTTP（强制串行） |
+| 4 | `fliggy_intl_calendar` | 未来 7 天每日最低价（国际） | 否 | 否 | 否 | **≈5 分钟 1 次** | **已验证可用（接口事实）**；**渠道延后（不在首批）** | 直接 HTTP（强制串行） |
 | 5 | `qunar_list` | 去哪儿自有完整列表 | **是** | **是**（Bella） | 滑块+短信 | 未验证 | **部分验证**（签名通过，缺登录态） | **需 sidecar** |
 | 6 | `fliggy_intl_poller` | 国际完整航班明细 | 否 | 否 | **是**（x5） | 连续请求即触发风控 | **重放路径已验证被拦**（页面自身发起曾成功） | **需 sidecar / 暂不支持**，标 experimental |
 
@@ -93,12 +93,16 @@ flight-mcp/
 > 但那只在 **sidecar 的真实浏览器上下文**里才可能出现，**Go 直连必被拦** ——
 > 该渠道标 **experimental，不进自动化验收**。
 
-**一句话**：4 条渠道可以纯 HTTP 直连；2 条需要浏览器能力，走 sidecar。
+**一句话**：4 条渠道可以纯 HTTP 直连（**接口层面**；Go 侧首批只直连实现 `qunar_lowprice` / `fliggy_domestic` 两个）；2 条需要浏览器能力，走 sidecar。
 **Go 侧不实现浏览器挑战、不复现 Bella 签名**——只做编排与聚合。
+
+> **首批只做国内线**（owner 2026-12-06 拍板，PRD v1.10 §3.1）：首批参与比价的渠道 =
+> `qunar_lowprice`（去哪儿低价）+ `qunar_list`（去哪儿列表，有凭证时）+ `fliggy_domestic`（飞猪国内）。
+> `fliggy_intl_calendar`（国际日历）与 `fliggy_intl_poller`→`fliggy_intl_detail`（国际明细）**延后、不在首批**。
 
 > **渠道 ID 命名**：**下划线版是 PRD 口径**，测试用例集与研发代码一律用
 > `qunar_airport_suggest` / `qunar_lowprice` / `fliggy_domestic` /
-> `fliggy_intl_calendar` / `qunar_list` / `fliggy_intl_poller`。
+> `fliggy_intl_calendar`（延后，不在首批）/ `qunar_list` / `fliggy_intl_poller`（experimental，二期）。
 > 连字符版（`qunar-lowprice` 等）只作为历史别名保留，
 > 映射表见 `reference/channel-facts.yaml` 的 `meta.channel_id_aliases`
 > 与 `reference/channel-facts.md` 第 0 节。
@@ -135,7 +139,7 @@ python3 -m venv .venv
 # 命令行直查
 .venv/bin/python scripts/qunar_fetch.py --from 北京 --to 杭州 --dates 2026-12-20,2026-12-21
 .venv/bin/python scripts/fliggy_fetch.py --from 北京 --to 杭州 --date 2026-12-21
-.venv/bin/python scripts/fliggy_intl_calendar.py --from 北京 --to 东京 --date 2026-12-15
+.venv/bin/python scripts/fliggy_intl_calendar.py --from 北京 --to 东京 --date 2026-12-15   # 国际日历（延后渠道，不在首批）
 ```
 
 测试：
@@ -186,24 +190,24 @@ python3 -m venv .venv
 | `compare_itinerary_options` | `dep`, `arr`, `date`（或日期窗口） | 行程方案对比：换日期 / 换中转站 / 经停顺序调优后的可比报价 | 聚合层 |
 | `suggest_itinerary_variants` | `dep`, `arr`, `date` | 行程变体建议（周边更便宜目的地、更优经停顺序） | 聚合层 + 周边目的地辅助接口 |
 | `search_flight_details` | `dep`, `arr`, `date`, `max_price`, `limit` | 单条航线的完整航班明细（航班号 / 时刻 / 航站楼 / 机型 / 舱位） | `fliggy_domestic` / `qunar_list` |
-| `search_cheapest_dates` | `dep`, `arr`, `start_date`, `days` | 每日最低价序列 | `fliggy_intl_calendar`（国际线走此工具，内部标 experimental） |
+| `search_cheapest_dates` | `dep`, `arr`, `start_date`, `days` | 每日最低价序列 | `fliggy_intl_calendar`（国际线走此工具，内部标 experimental；**该渠道延后、不在首批**） |
 | `check_channel_health` | — | 各渠道可用性 / 限流 / 凭证状态 | 全部 |
 | `reauth_channel` | `channel` | 引导用户浏览器登录、刷新指定渠道凭证（**不接受 cookie 参数**） | `qunar_list` |
 
 > ⚠️ **工具名以 Go 注册表 `internal/mcpserver/tools.go` 与 `internal/channel/registry.go` 为准。**
 > 早期草稿里的 `search_lowest_price` / `search_price_calendar` / `search_flights` /
 > `search_qunar_flights` / `compare_prices` **已作废**，不要实现，也不要在文档里再引用。
-> 国际日历不单设工具，走 `search_cheapest_dates` 内部标 experimental。
+> 国际日历不单设工具，走 `search_cheapest_dates` 内部标 experimental（**该渠道延后、不在首批**）。
 
 ### 关键设计约束（来自实测，务必遵守）
 
-1. **到手价统一**：`fliggy_intl_calendar`（`price + tax`）与 `fliggy_intl_detail`
+1. **到手价统一**：`fliggy_intl_calendar`（延后渠道，`price + tax`）与 `fliggy_intl_detail`
    （`adultPrice + adultTax`，`experimental`）的价格需要自己加税；其余渠道的 `price` 直接当作到手价。
 2. **可比性另算**（与「到手价怎么算」是两件事）：判据是
    `comparable = (kind == flight_detail && priceBasis == tax_included)`，
    权威定义在 `reference/channel-facts.yaml` 的 `meta.comparable_formula`。
-   按此判据，当前**进入比价的 4 条渠道全部 `comparable=false`**：
-   - `qunar_lowprice` / `fliggy_intl_calendar` 是**航线级 / 日期级最低价**（无航班明细），
+   按此判据，当前**首批进入比价的 3 条渠道全部 `comparable=false`**：
+   - `qunar_lowprice`（及延后渠道 `fliggy_intl_calendar`）是**航线级 / 日期级最低价**（无航班明细），
      与具体航班价不同源；且低价库对 `PKX` / `PVG` / `TFU` 等新机场**查不到**，会系统性偏高，
      混排会把「查不到」误读成「更贵」；
    - `fliggy_domestic` / `qunar_list` 的**含税口径尚未实测确证**（`verified: false`）。
@@ -214,11 +218,11 @@ python3 -m venv .venv
    `comparable=false` 的报价**仍出现在按价格升序的列表里**，只是**不进入 cheapest 结论** ——
    它不表示不可用、不可显示。详见 `reference/channel-facts.md` §7.1。
 3. **区分「无数据」与「失败」**：结果模型至少要能区分 `ok / no_data / blocked / error`。
-4. **国际日历强制串行**：全局令牌桶，冷却 300s；连续两次失败判定为「无数据」并缓存。
+4. **国际日历强制串行**：全局令牌桶，冷却 300s；连续两次失败判定为「无数据」并缓存（**该渠道延后、不在首批**）。
 5. **城市码三套体系**：去哪儿（IATA 机场码）、飞猪（自有城市码）、IATA —— 必须由适配层转换，
    上层行程逻辑不许直接碰各家码。
 6. **价格字段类型不统一**：`qunar_lowprice` 是 **string**，`fliggy_domestic` 是 **int 或 string**，
-   `fliggy_intl_calendar` 是 **float**，`fliggy_intl_detail` 是 **int（单位分）** ——
+   `fliggy_intl_calendar`（延后）是 **float**，`fliggy_intl_detail` 是 **int（单位分）** ——
    统一用一个 `toInt/toFloat` 辅助。
 7. **批次上限 25**：`qunar_lowprice` 批量超限会被静默丢弃。
 
@@ -236,14 +240,14 @@ python3 -m venv .venv
 用户给出行需求，skill 组合调用 MCP 工具给出推荐；
 **当用户没有固定日期时，主动微调行程找更便宜的方案**。
 
-- 落地位置：`skills/flight-price-planner/SKILL.md`（规格 v1.6 = `docs/spec/skill-flight-price-planner.md`）
+- 落地位置：`skills/flight-price-planner/SKILL.md`（规格 v1.7 = `docs/spec/skill-flight-price-planner.md`）
 - 依赖：Phase 2 的 8 个 MCP 工具（尤其 `compare_itinerary_options` 与 `search_cheapest_dates`）
   ——**工具名以 Go 注册表 `internal/mcpserver/tools.go` 与 `internal/channel/registry.go` 为准**
 - 能力点：
-  - 换日期比价（国际线靠 `fliggy_intl_calendar` 的 7 天窗口）
+  - 换日期比价（国际线靠 `fliggy_intl_calendar` 的 7 天窗口 —— **该渠道延后、不在首批**）
   - 换中转站比价（靠 `fliggy_domestic` 的经停字段 + 组合查询）
   - 经停顺序调优（`上海-首尔-釜山-上海` → `上海-釜山-首尔-上海`）
-  - 周边更便宜目的地（`r.fliggy.com/recommend/inter/nearby`）—— ⚠️ **首批不做**（不在 PRD v1.9 / 规格 v1.6 范围，代码未实现）
+  - 周边更便宜目的地（`r.fliggy.com/recommend/inter/nearby`）—— ⚠️ **首批不做**（不在 PRD v1.10 / 规格 v1.7 范围，代码未实现）
 - 已验证：`docs/skill-e2e-sample.md` —— 离线夹具回放驱动**真实 MCP 工具**跑通一次，
   三类建议各 1 条（加中转站 / 改顺序 / 日期平移）+ 十列齐全 + 7 天日期试算。
 

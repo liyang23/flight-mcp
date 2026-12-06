@@ -9,9 +9,9 @@
 2. **flight-price-planner skill**：输入行程（城市序列、可选日期），结合票价给出可执行的航班建议（加中转站、改游玩顺序、微调出发日期），并说明省钱幅度与代价；**没有明确日期时主动试算更划算的日期组合**。
 
 owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
-- 首批渠道 Tier-1 = 去哪儿低价 + 飞猪国内 + 飞猪国际日历（experimental）；去哪儿登录态为 Tier-1.5 鉴权档，**无凭证则该渠道 skipped、其余渠道照常比价**。
+- 首批渠道 Tier-1 = 去哪儿低价 + 飞猪国内 + 飞猪国际日历（experimental）；去哪儿登录态为 Tier-1.5 鉴权档，**无凭证则该渠道 skipped、其余渠道照常比价**。⚠️ **本条已被 owner 2026-12-06 的重新拍板取代**：首批只做国内线 = 去哪儿低价 + 去哪儿列表 + 飞猪国内，`fliggy_intl_calendar`（国际日历）**延后、不在首批**（见 §6.20）。
 - 凭证由 skill 驱动 CDP 登录抓取、存本地（`~/.config/flight-mcp/credentials.json`，目录 0700 / 文件 0600）；**最终用户不手贴 cookie**；凭证不入库、不进日志、不进对话。
-- **国际线首批只做日期级比价**（无起降时刻）→ 示例①那类「加中转站省 500 元」在国际线上**只给「待你确认」**，不自动采纳。
+- **国际线首批只做日期级比价**（无起降时刻）→ 示例①那类「加中转站省 500 元」在国际线上**只给「待你确认」**，不自动采纳。⚠️ **自 owner 2026-12-06 起国际线整体延后、不在首批**：该条作为**预置口径保留**（首批不触发），二期接通时按同一条门槛判定（见 §6.20）。
 - **档位只看 `durationKnown`，绝不查城市属国**；拿到真实时刻后按同一条门槛判定、可自动采纳（无额外金额门槛）。
 - 默认门槛：**省 ≥ 100 元、多花 ≤ 180 分钟**（可配置）。
 - **先不建 GitHub 远端**：全部 commit 留本地，不开 PR、不依赖 CI；跑批命令写进 `scripts/` 与 README。
@@ -31,10 +31,10 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 | Phase 1 迁移与基座 | ✅ 已完成（物料 + `channel-facts.md` / `channel-facts.yaml` 已入库，固定文案以 PRD §3.2 为唯一权威） |
 | Phase 2 Go 版 MCP 服务 | ✅ **已收口**：8 个工具全部实现（`internal/mcpserver` 聚合与出参填充 + `internal/price` + `internal/suggest`），`go build` / `go vet` 全绿 |
 | Phase 2 渠道适配器 | ✅ 已入库（去哪儿 `763cdef`、飞猪国内 `c5bbc79` + 两级回退 `7ccb3e8`/`207e60e`） |
-| Phase 2 聚合层 | ✅ **已收口**（`internal/mcpserver`）：出参 schema golden 快照 + 外部包络层守门用例（`97fe788`）在位；L4 golden 基准锁为规格 v1.6 五节 |
-| Phase 3 skill | ✅ **已 Done**（item 2）：规格 v1.6 / PRD v1.9；L4 golden 复跑一致 35 / 不一致 0（`77e34ad`）；端到端建议样例真跑通过（`7f91f4d`，`docs/skill-e2e-sample.md`） |
+| Phase 2 聚合层 | ✅ **已收口**（`internal/mcpserver`）：出参 schema golden 快照 + 外部包络层守门用例（`97fe788`）在位；L4 golden 基准锁为规格 v1.7 五节 |
+| Phase 3 skill | ✅ **已 Done**（item 2）：规格 **v1.7** / PRD **v1.10**（item 2 收口时的基准是规格 v1.6 / PRD v1.9，item 21 起指针前移到 v1.7 / v1.10）；L4 golden 复跑一致 35 / 不一致 0（`77e34ad`）；端到端建议样例真跑通过（`7f91f4d`，`docs/skill-e2e-sample.md`） |
 
-**基准链（唯一权威）**：PRD v1.6 → v1.7（`c328638`）→ v1.8（`2f23f2b`，§4.1 的 `channelsSkipped.reason` 枚举补第四个值 `malformed_credential`，**只补列举、未改口径**，除这一处外 v1.8 = v1.7）→ **v1.9（`66f61f4`，2026-12-06）**（**§4.0 失败包络带 `data.coverage` —— 对外响应字段集变更 ⇒ 版本号 +1**；§7.1 / §4.1 及其它章节一字未动）；skill 规格 v1.4 → **v1.5（`94ac67b`）**；`SKILL.md` = `1076a5b` + `b0d1df0` + `f3e4c44`（§0 指针 → PRD v1.7 / 规格 v1.5）+ PM 补的两行（§0 PRD 指针 → v1.8 → **v1.9**）。**版本号约定（新增）**：PRD 版本号**只在口径变更时 +1**；列举补齐、章节号更正、指针同步这类**不改版本号**，免得每次都牵动三处指针。
+**基准链（唯一权威）**：PRD v1.6 → v1.7（`c328638`）→ v1.8（`2f23f2b`，§4.1 的 `channelsSkipped.reason` 枚举补第四个值 `malformed_credential`，**只补列举、未改口径**，除这一处外 v1.8 = v1.7）→ **v1.9（`66f61f4`，2026-12-06）**（**§4.0 失败包络带 `data.coverage` —— 对外响应字段集变更 ⇒ 版本号 +1**；§7.1 / §4.1 及其它章节一字未动）→ **v1.10（owner 2026-12-06 拍板「首批只做国内线」—— 首批支持范围收窄 = 对外承诺变化 ⇒ 版本号 +1；对外字段集 / 类型 / 嵌套结构 / 判定语义 / 逐字话术取值一律未变）**；skill 规格 v1.4 → **v1.5（`94ac67b`）** → **v1.6（`582b5b3`）** → **v1.7（item 21：渠道范围表述同步，逐字话术与判定阈值未动）**；`SKILL.md` = `1076a5b` + `b0d1df0` + `f3e4c44`（§0 指针 → PRD v1.7 / 规格 v1.5）+ PM 补的两行（§0 PRD 指针 → v1.8 → **v1.9** → **v1.10**；§0 规格指针 → **v1.7**）。**版本号约定（新增）**：PRD 版本号**只在口径变更时 +1**；列举补齐、章节号更正、指针同步这类**不改版本号**，免得每次都牵动三处指针。
 **L4 golden 基准 = 规格 §3.1 / §3.3 / §6 / §7.1 / §8**；`SKILL.md` 是实现物、不是基准。
 
 ## 三、已裁事项（2026-12-05，全部只改措辞与补可抄的行，**无口径分叉**）
@@ -413,6 +413,15 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 2. **凭证面处置（owner 2026-12-06「按建议处理」）**：三处未跟踪文件（#23 飞猪 cookie / #25 去哪儿登录态文档 / #26 去哪儿可行性文档）**整份挪进仓库外的 `flight-mcp-archive/rs-credential-face-2026-12-06/`**，保留原路径结构；**删除前逐文件 sha256 校验与原件一致**（`29bf9a5b…` / `ed9e5fd4…` / `2920da24…`）；目录 700 / 文件 600；归档目录自带 `README.md` 写明含明文凭证、禁止入库；原三处及空目录已从 resource-share 删除 ⇒ `git status` 为空、只剩 `feat/timeshare-prototype`。**凭证原件未丢，且不在任何 git 仓库里。**
 3. **文档漂移修复（commits `97fbb69` + `0ea09c7`）**：README 此前写「不含可运行的 Go 服务，也不含 skill」「Phase 2/3 计划」「当前只有 Python 参考实现」，交付物表列的包名（`internal/aggregate/`、`internal/city/`、`internal/ratelimit/`）与实际不符（实为 `internal/mcpserver/aggregate.go`、`internal/geo/`、`internal/httpx/throttle.go`），工具表写 7 个而实际 8 个，**周边目的地比价被写成能力但代码未实现且不在 PRD v1.9 验收范围** ⇒ 已逐项对齐真实代码并标注「首批不做」。**教训（新增纪律）：文档漂移也是缺陷，交付前必须核「文档写的」vs「代码实际在的」。**
 4. **功能完成度盘点结论**：owner 原始诉求「多渠道查价 + 价格低的排前面」**已达成并跑通**。未做的部分是**二期**：① `reauth_channel` 只做入参校验（CDP 登录属 Step 7）⇒ `qunar_list` 无直连、比价时按 `no_credential` 缺席；② `fliggy_intl_detail` 走二期 sidecar；③ **`fliggy_intl_calendar` 有常量但无直连适配器 ⇒ 国际线日期级比价实际跑不出**（与 owner Tier-1 决策有缺口，待拍板是否补）；④ 周边目的地不在验收范围；⑤ 含税口径对外仍 `tax_unknown` / `comparable=false`（V2 未授权，U1/U2/U5/U9 未销账）。
+
+### 6.20 owner 拍板：首批口径收敛为「只做国内线」（item 21，2026-12-06，研发执行）
+
+1. **owner 2026-12-06 拍板**：**首批只做国内线** —— 首批渠道集合 = `qunar_lowprice`（去哪儿低价）+ `qunar_list`（去哪儿列表，无凭证时 `no_credential` 缺席）+ `fliggy_domestic`（飞猪国内）；`fliggy_intl_calendar`（国际日历）与 `fliggy_intl_detail`（国际明细）**延后、不在首批**；**对外不再声称首批支持国际日期级比价**。派工 spec = `docs/handoff-intl-calendar-scope.md`（裁定 ①②③④⑤）。
+2. **版本号**：首批支持范围收窄 = 对外承诺变化 ⇒ **PRD v1.9 → v1.10**（沿用「对外字段集 / 口径变更 ⇒ 版本号 +1」的先例）；**skill 规格 v1.6 → v1.7**；**用例集 v4.23 → v4.24**（指针切 PRD v1.10 / 规格 v1.7；**用例条数 166 / 🔒47 / 追溯 111-111 不变**）。**未变项**：对外响应字段集 / 字段类型 / 嵌套结构 / 判定语义（R-1..R-10）/ 逐字话术 / `priceBasis` 与 `comparable` 取值 / 固定文案表取值 / 十列表格 / 三段结构 —— **一律未改**。
+3. **代码面**：`defaultChannels` 移除 `fliggy_intl_calendar`；`channelid` 常量与 `channel` 注册表条目**保留**（与 `fliggy_intl_detail` 同构先例：常量只声明渠道身份，不代表有直连实现）；`price/basis.go` 该渠道的四个固定值**一字未改**（只加注释）；**未新增 `experimentalChannels` 条目**。显式点名该渠道**仍合法**（`channelid.Valid` = true），因无直连适配器按既有 `not_applicable` 分支**诚实缺席**，理由文案沿用既有那一句（未新造）。
+4. **国际线判定口径一律保留未删**（R-10 / `durationKnown` 档位 / G-8 等），只统一加限定「本条为国际线延后时的预置口径，首批只做国内线、不触发」—— 二期接通时直接可用。
+5. **历史文档不改**：`HANDOVER.md`、`reference/python/README.md`、`docs/flight-mcp-go-plan.md`、`docs/fliggy-*.md` 等是迁移期历史记录。**历史文档中的国际线表述是当时状态，现行口径见 PRD v1.10**（本条即为该声明）。
+6. **改动清单**：`docs/intl-calendar-scope-change-list.md`（逐文件 → 改了什么 → 为什么 → 引用哪条裁定）。
 
 ## 七、风险与阻塞
 

@@ -69,6 +69,9 @@ var bases = []Basis{
 		DefaultDetailLevel: DetailLevelList,
 	},
 	{
+		// fliggy_intl_calendar 是国际线渠道：延后（不在首批），无直连适配器。
+		// 常量表保留它的四个固定值（kind / priceBasis / comparable / note），
+		// **取值与文案一字不改** —— 二期接通时直接沿用。
 		Channel:            channelid.FliggyIntlCalendar,
 		Label:              "飞猪国际日历",
 		Kind:               KindRouteMin,
