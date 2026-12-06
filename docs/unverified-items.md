@@ -11,20 +11,23 @@
 >
 > **销账规则**：每条 U 标一个状态（`待验` / `已确证` / `已排除` / `不适用`），
 > 状态变了在「状态」列改一个字并在下表备注里写依据与日期。**不删行、不重编号。**
+>
+> **2026-12-06**：item 15 的真实上游冒烟（owner 授权一次）已执行，**逐条观察写在各行的备注列**。
+> 本次**无一条确证销账**（飞猪未取到可解析响应）⇒ **状态列一律未动**。
 
 ## 清单
 
 | # | 未验证项 | 为什么没验 | 验证方法 | 回填落点 | 状态 | 备注 |
 |---|---|---|---|---|---|---|
-| U1 | 飞猪国内 `price` / `ticketPrice` / `buildPrice` 是否含税 | 真实上游冒烟未授权触发（调度纪律） | `docs/fliggy-price-basis.md` 的 V1 + V2 | `docs/fliggy-price-basis.md` 的 F1/F2/F3 + 「## 结论」段结论行；连带 `internal/price/basis.go` 常量表 `bases`、`reference/channel-facts.yaml:829` 的 `priceBasis`/`verified`/`comparable` | 待验 | owner 已于 2026-12-06 授权一次真实上游冒烟（item 15）。**结论行是机器可判定的**：`internal/price/basis.go` 的 `priceBasisConclusionRe` 按「结论：X」推导，取值只有含税/不含税/未知/无法确证四种；契约测试比对「文档推导值 ↔ 常量表」，两边不一致即红 ⇒ **文档与常量表必须同一笔改**。若确证含税 ⇒ `comparable` 由 false 变 true、固定文案随之变，属 PRD §3.2/§3.3 回填 ⇒ 由 PM 另派老四处理，研发不自行动 PRD |
-| U2 | 飞猪 `cabin.discount` 的读法（PRD「12 = 12% 折」vs yaml「形如 8.5」） | 两种读法都能自圆其说，无实测不敢定性 | 同上 V3；当前实现只保留原文，不给语义 | `docs/fliggy-price-basis.md` 的 F4 行 | 待验 | 判不出来就维持「只保留原文、不给语义」，**不编语义** |
-| U3 | 去哪儿低价库的真实覆盖范围（PKX / PVG / TFU 无数据） | 未打真实上游 | 冒烟比对 PEK/SHA/CTU 与 PKX/PVG/TFU | `docs/qunar-flight-feasibility.md` / `reference/channel-facts.yaml` 去哪儿段 | 待验 | 随 item 15 的一次冒烟顺带观察 |
+| U1 | 飞猪国内 `price` / `ticketPrice` / `buildPrice` 是否含税 | 真实上游冒烟未授权触发（调度纪律） | `docs/fliggy-price-basis.md` 的 V1 + V2 | `docs/fliggy-price-basis.md` 的 F1/F2/F3 + 「## 结论」段结论行；连带 `internal/price/basis.go` 常量表 `bases`、`reference/channel-facts.yaml:829` 的 `priceBasis`/`verified`/`comparable` | 待验 | owner 已于 2026-12-06 授权一次真实上游冒烟（item 15）。**结论行是机器可判定的**：`internal/price/basis.go` 的 `priceBasisConclusionRe` 按「结论：X」推导，取值只有含税/不含税/未知/无法确证四种；契约测试比对「文档推导值 ↔ 常量表」，两边不一致即红 ⇒ **文档与常量表必须同一笔改**。若确证含税 ⇒ `comparable` 由 false 变 true、固定文案随之变，属 PRD §3.2/§3.3 回填 ⇒ 由 PM 另派老四处理，研发不自行动 PRD。**2026-12-06 实测（item 15，owner 授权一次真实上游冒烟）**：飞猪返回 `errorType=parse`，**未取到任何价格字段样本** ⇒ 本条**仍未销账**，状态仍为待验；本文件 F1/F2/F3 行、「## 结论」段结论行、`internal/price/basis.go` 常量表、`reference/channel-facts.yaml:829` **一行未改** |
+| U2 | 飞猪 `cabin.discount` 的读法（PRD「12 = 12% 折」vs yaml「形如 8.5」） | 两种读法都能自圆其说，无实测不敢定性 | 同上 V3；当前实现只保留原文，不给语义 | `docs/fliggy-price-basis.md` 的 F4 行 | 待验 | 判不出来就维持「只保留原文、不给语义」，**不编语义**。**2026-12-06 实测（item 15）**：未取到 `discount` 样本（飞猪 `errorType=parse`）⇒ 无法验证 ⇒ 维持「只保留原文」，本文件 F4 行未改，仍未销账 |
+| U3 | 去哪儿低价库的真实覆盖范围（PKX / PVG / TFU 无数据） | 未打真实上游 | 冒烟比对 PEK/SHA/CTU 与 PKX/PVG/TFU | `docs/qunar-flight-feasibility.md` / `reference/channel-facts.yaml` 去哪儿段 | 待验 | 随 item 15 的一次冒烟顺带观察。**2026-12-06 实测（item 15）**：去哪儿低价库**链路通**，取到 1 条有价记录（`PEK_URC_2026-12-20`，金额不回填）；但本次**只覆盖 PEK→URC 一条航线**，**未覆盖** PKX / PVG / TFU ⇒ 本条**仍未销账**，状态仍为待验 |
 | U4 | 去哪儿批量上限 25 的服务端真实行为（yaml 记「观察值 30、超限静默丢弃」） | 同上 | 用 >25 条 `flightCode` 冒烟，确认按 25 分批时上游不丢条 | `reference/channel-facts.yaml` 去哪儿段 | 待验 | 超出 item 15「一次请求」范围，**需另行授权** |
-| U5 | 飞猪城市码与 IATA 的完整映射差异 | 离线只有夹具里的西安一例 | 对多个城市跑 `city_search` | `reference/channel-facts.yaml` 飞猪城市码事实段 + `internal/geo/parse.go` | 待验 | 官方例子：西安飞猪码 = SIA、IATA = XIY，两套码不同源 |
+| U5 | 飞猪城市码与 IATA 的完整映射差异 | 离线只有夹具里的西安一例 | 对多个城市跑 `city_search` | `reference/channel-facts.yaml` 飞猪城市码事实段 + `internal/geo/parse.go` | 待验 | 官方例子：西安飞猪码 = SIA、IATA = XIY，两套码不同源。**2026-12-06 实测（item 15）**：飞猪城市解析未取得可用响应（`errorType=parse`；按纪律不回显响应正文，**无法区分失败发生在城市解析段还是查价段**）⇒ 映射差异本次未观察，`reference/channel-facts.yaml` 飞猪城市码事实段与 `internal/geo/parse.go` 均未改，仍未销账 |
 | U6 | x5 风控 punish 链路的**真实**响应形态 | 夹具 `x5_punish.json` 是合成件；真实链路未打 | 真被风控时看 `ErrRiskControl`（对外 `ChallengeRequired`）是否正确触发 | `internal/channel/fliggy/` 的风控分支 + `docs/fliggy-x5-experiment.md` | 待验 | 冒烟若触发风控**即为有效观察**（授权里写了：遇风控即停并回报，不绕验证码） |
 | U7 | 飞猪 `buildPrice` 的真实数值与「不含附加费」语义 | 同 U1 | V1 | `docs/fliggy-price-basis.md` 的 F3 行 | 待验 | 与 U1 同一笔实测；F3 已注明「不影响对外总价」（PM 裁定 2026-12-06：`buildPrice` 不作对外总价） |
-| U8 | 飞猪真实响应里 `depTime` / `arrTime` 的格式稳定性（现按 `YYYY-MM-DD HH:MM:SS` 与 `HH:MM` 两种解析，异常一律 `nil`） | 未打真实上游 | 冒烟里看「经停」/「时长」是否稳定有值 | `internal/channel/fliggy/search.go` 的时间解析 | 待验 | **只回填观察结论，不改解析行为**，除非实测证明要改且说明理由 |
-| U9 | 飞猪 `errorMsg` 的完整文案枚举（现只认「查不到城市信息」「没有查询到满足您筛选条件的航班」，其余归上游参数错误） | 文案集合未穷举 | 真遇到别的文案时按 `ErrUpstreamParamError` 看是否需要细分 | `internal/channel/fliggy/search.go`（已知文案在 :191-192 附近） | 待验 | **没遇到就写「未穷举」，不编枚举** |
+| U8 | 飞猪真实响应里 `depTime` / `arrTime` 的格式稳定性（现按 `YYYY-MM-DD HH:MM:SS` 与 `HH:MM` 两种解析，异常一律 `nil`） | 未打真实上游 | 冒烟里看「经停」/「时长」是否稳定有值 | `internal/channel/fliggy/search.go` 的时间解析 | 待验 | **只回填观察结论，不改解析行为**，除非实测证明要改且说明理由。**2026-12-06 实测（item 15）**：未取得可解析的飞猪响应 ⇒ 时刻格式本次未观察，解析行为未改，仍未销账 |
+| U9 | 飞猪 `errorMsg` 的完整文案枚举（现只认「查不到城市信息」「没有查询到满足您筛选条件的航班」，其余归上游参数错误） | 文案集合未穷举 | 真遇到别的文案时按 `ErrUpstreamParamError` 看是否需要细分 | `internal/channel/fliggy/search.go`（已知文案在 :191-192 附近） | 待验 | **没遇到就写「未穷举」，不编枚举**。**2026-12-06 实测（item 15）**：未取得可解析的飞猪响应 ⇒ 文案集合**仍未穷举**（已记入 `docs/fliggy-price-basis.md` 的「## 记录」段），`internal/channel/fliggy/search.go` 的已知文案枚举未改，仍未销账 |
 | U10 | 聚合层把两个渠道串起来后的端到端行为（`internal/mcpserver` 出参） | 不在本批范围 | 等聚合层接线后一起验 | `internal/mcpserver/` 出参 + L4 golden | 待验 | 第三批（`internal/mcpserver` 聚合层）收口后销账 |
 
 ## 关联
