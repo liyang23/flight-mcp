@@ -339,14 +339,10 @@ func (a *aggregator) queryChannel(ctx context.Context, id channelid.ID, r routeQ
 	// **渠道已登记直连适配器时交给适配器判定**：适配器按本地凭证的真实状态返回
 	// 「压根没有凭证」（⇒ skipped/no_credential，AC-5.6）或「凭证格式非法」
 	// （⇒ skipped/malformed_credential）；本层不再提前跳过。
-	// 没登记适配器（未开启真实触网 / 本批没有实现）⇒ 照旧安静缺席。
-	if capability.AuthClass == channel.AuthClassCredential {
-		if _, ok := a.registry.QuerierOf(id); !ok {
-			return channelResult{ID: id, Status: coverage.StatusSkipped,
-				Reason:  coverage.ReasonNoCredential,
-				Message: "鉴权渠道本次未参与：本地没有可用凭证（本批未接入凭证加载与 CDP 登录）"}
-		}
-	}
+	// 没登记适配器（未开启真实触网 / 本批没有实现）⇒ 本层**不自造话术**，
+	// 与其它渠道一样落到下面的统一分支：skipped/not_applicable。
+	// 这一档是「本进程没实现 / 没开真实触网」，**不是**「用户没登录」，
+	// 所以不套 PRD §7.1 的缺凭证逐字行（那会把用户引去登录一个根本没实现的渠道）。
 	querier, ok := a.registry.QuerierOf(id)
 	if !ok {
 		return channelResult{ID: id, Status: coverage.StatusSkipped,
