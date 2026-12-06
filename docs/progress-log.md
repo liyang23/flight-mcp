@@ -407,6 +407,13 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 6. **token 减负（本日实测 + 四刀）**：本机今天四方原始 **315M / 折算 55M**、3027 次调用，**95% 是 cache_read**；根因＝**四个长会话每次唤醒全量重放 90–115k**（重放 24–34x），不是模型问题。四刀：① **默认派 worker（每次新会话）而不是唤醒三方长会话**；② 派工 spec 写死预算（≤60 次调用 / 输出 ≤1500 字 / ctx>90k 停 / 命令收窄）；③ **三方 bot 全部 `orca bot new-chat`**（研发 `32ff577` 已落 §6.12 第 10 条、测试已切；它们 transcript 42MB/19MB ⇒ 唤醒成本从 ~110k 降到 ~5k）；④ PM 侧换会话。数据与下一刀见 `memory/token-cost.md` §六。
 7. **PM 阶段交接**：最新 = `docs/handoff-pm-phase6.md`。
 
+### 6.19 item 1 收口（Done）+ 文档漂移修复 + 凭证面归档（2026-12-06，PM 记）
+
+1. **item 1 的 done-means 三项全部达成 ⇒ item 1 已 Done**：① 物料/接口事实清单已入库（Phase 1）；② Go 版 MCP 服务能查多渠道指定航线价格、按价格升序返回，有单测与可复现触网冒烟（Phase 2，飞猪真实上游 57 条有价航班）；③ **resource-share 清理完成** —— 旧物料已删、旧分支 `feat/qunar-flight-mcp` 已 `-D`（was `5629dfd`，核过该提交已在主线、差异仅 3 个文件）、三处凭证面按 owner 裁定归档后删除。
+2. **凭证面处置（owner 2026-12-06「按建议处理」）**：三处未跟踪文件（#23 飞猪 cookie / #25 去哪儿登录态文档 / #26 去哪儿可行性文档）**整份挪进仓库外的 `flight-mcp-archive/rs-credential-face-2026-12-06/`**，保留原路径结构；**删除前逐文件 sha256 校验与原件一致**（`29bf9a5b…` / `ed9e5fd4…` / `2920da24…`）；目录 700 / 文件 600；归档目录自带 `README.md` 写明含明文凭证、禁止入库；原三处及空目录已从 resource-share 删除 ⇒ `git status` 为空、只剩 `feat/timeshare-prototype`。**凭证原件未丢，且不在任何 git 仓库里。**
+3. **文档漂移修复（commits `97fbb69` + `0ea09c7`）**：README 此前写「不含可运行的 Go 服务，也不含 skill」「Phase 2/3 计划」「当前只有 Python 参考实现」，交付物表列的包名（`internal/aggregate/`、`internal/city/`、`internal/ratelimit/`）与实际不符（实为 `internal/mcpserver/aggregate.go`、`internal/geo/`、`internal/httpx/throttle.go`），工具表写 7 个而实际 8 个，**周边目的地比价被写成能力但代码未实现且不在 PRD v1.9 验收范围** ⇒ 已逐项对齐真实代码并标注「首批不做」。**教训（新增纪律）：文档漂移也是缺陷，交付前必须核「文档写的」vs「代码实际在的」。**
+4. **功能完成度盘点结论**：owner 原始诉求「多渠道查价 + 价格低的排前面」**已达成并跑通**。未做的部分是**二期**：① `reauth_channel` 只做入参校验（CDP 登录属 Step 7）⇒ `qunar_list` 无直连、比价时按 `no_credential` 缺席；② `fliggy_intl_detail` 走二期 sidecar；③ **`fliggy_intl_calendar` 有常量但无直连适配器 ⇒ 国际线日期级比价实际跑不出**（与 owner Tier-1 决策有缺口，待拍板是否补）；④ 周边目的地不在验收范围；⑤ 含税口径对外仍 `tax_unknown` / `comparable=false`（V2 未授权，U1/U2/U5/U9 未销账）。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |

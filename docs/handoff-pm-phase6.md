@@ -27,7 +27,7 @@
 | 5 | ~~item 1 ③ 清理 resource-share 旧物料与旧分支~~ | **已完成**：删除轮次 `ctx_9b2bd647fbeb`（`d2acd75`）+ PM 复核后 `git branch -D feat/qunar-flight-mcp`（2026-12-06 22:xx） | — |
 | 6 | ~~PRD U8/U10① 回写~~ | **已完成**：`eaf5105`（版本号不动，仍 v1.9） | — |
 | 7 | V2（航司官网票面价+税费两段对照） | **owner** | owner 已明确**暂不授权**；⇒ U1/U2/U5/U9 保持未销账，**不反复问** |
-| 8 | 删凭证（#23 cookies.json / #25 qunar-login-session.md / #26 qunar-flight-feasibility.md） | **owner** | PM 无权删凭证；owner 若要删再派一轮 |
+| 8 | ~~凭证面三项（#23 cookies.json / #25 qunar-login-session.md / #26 qunar-flight-feasibility.md）~~ | **已完成**（owner 2026-12-06「按建议处理」）：整份挪进 `flight-mcp-archive/rs-credential-face-2026-12-06/`（逐文件 sha256 校验一致、目录 700 / 文件 600），原三处已从 resource-share 删除 | — |
 
 **③ 删除轮次的 PM 裁定**（worker 照做）：删 #1–#12、#18–#22；#14 先回写进 `docs/fliggy-international-feasibility.md` 再删；#15/#16/#17 复制迁入 flight-mcp 国际线二期素材目录再删；#23/#25/#26 不删；#24/#27 整目录与 #28–#36 不动；分支 #13 `feat/qunar-flight-mcp` 回写核对后才删、先试 `-d` 被拒回报；flight-mcp 根 `.gitignore` 补 `.cache/`。
 
@@ -35,7 +35,7 @@
 
 - 删除轮次回信：B 段 20 条已删；A 段 `#14` 回写与 `#15/#16/#17` 迁入由 `d2acd75` 落库（核：`docs/fliggy-international-feasibility.md` 有「增补（2026-12-05）：国际线「淘宝 cookie + 真实浏览器」双条件已跑通」；`scripts/fliggy-intl-playwright/` 下 `fliggy_intl_flights.js`、`chrome_cookie_dump.py` 在位）。
 - 分支 `#13`：核对通过后 PM 执行 `git branch -D feat/qunar-flight-mcp`（was `5629dfd`）⇒ resource-share 现只剩 `feat/timeshare-prototype` 一条分支，机票两个提交（`a7a642e`/`aa4f37a`）已随分支下线（reflog 尚可短期恢复）。
-- resource-share 工作区现只剩**三处未跟踪凭证面**：`fliggy-flight/.cache/cookies.json`（#23）、`qunar-flight/docs/qunar-login-session.md`（#25）、`qunar-flight/docs/qunar-flight-feasibility.md`（#26）—— 按裁定**不删，等 owner**（待办表第 8 条）。除这三处外，机票旧物料已清空。
+- resource-share 工作区曾只剩**三处未跟踪凭证面**：`fliggy-flight/.cache/cookies.json`（#23）、`qunar-flight/docs/qunar-login-session.md`（#25）、`qunar-flight/docs/qunar-flight-feasibility.md`（#26）。owner 2026-12-06 拍板「按建议处理」⇒ 已整份归档到 `flight-mcp-archive/rs-credential-face-2026-12-06/`（保留原路径结构，**逐文件 sha256 校验与原件一致**，目录 700 / 文件 600，归档目录自带 `README.md` 说明含明文凭证禁止入库），原三处及其空目录**已从 resource-share 删除**，`git status` 现为空、只剩 `feat/timeshare-prototype` 一条分支 ⇒ **③ 清理全部完成**。
 - flight-mcp 侧 `.gitignore` 已覆盖 `.cache/`（第 49 行），无需再补。
 
 
@@ -54,5 +54,5 @@ go test ./internal/mcpserver/... ./internal/price/... ./internal/coverage/... 2>
 - 台账 `docs/progress-log.md`：**§6.17**（PRD 复核）、**§6.18**（L4 复跑 + item 2 收口 + token 四刀）、§8（10 条纪律权威版）、§8.5（token 精细化方案）。
 - 判定纪律：`docs/fliggy-price-basis.md`（V1/V2 判据）、`docs/unverified-items.md`（U 清单）、`reference/channel-facts.yaml`。
 - 符号清单 `docs/step1-symbol-inventory.md`；用例集 **v4.23**；派工模板 `docs/handoff-template.md`；清理清单 `docs/resource-share-cleanup-list.md`。
-- item：**#15 Done**、**#2 Done**、**#20 Done**；**#1 只剩凭证面三项待 owner 拍板**（③ 清理本体已完成：旧物料已删、旧分支已 `-D`）。
+- item：**#15 Done**、**#2 Done**、**#20 Done**、**#1 Done**（③ 清理全部完成：旧物料已删、旧分支已 `-D`、三处凭证面已归档后删除 ⇒ resource-share 只剩分时共享资源）。
 - **PM 自查动作**：能自己动手的收尾**不派 worker**；worker 只派**需要独立跑验证**的活。
