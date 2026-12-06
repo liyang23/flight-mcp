@@ -17,15 +17,18 @@
 2. **PM 侧实测**：工作区在途代码 build/vet 通过，`go test ./internal/mcpserver/... -count=1` 全绿（15.9s）；研发自建 `batch3_failure_test.go` 覆盖失败体只含 coverage、成功态键齐全、部分 NotFound 保留报价、InvalidArgument 无 data。
 3. **token 精细化方案落地**：台账 §8.5（`efdf0a4`）；`memory/token_guard.py` + `UserPromptSubmit`/`SessionStart` hook 已挂（备份 `~/.claude/settings.json.bak-20261206-token-guard`）；派工/交接模板 `docs/handoff-template.md`。
 4. **owner 已授权**（2026-12-06「确认实施」）：PM 可主动 `orca bot new-chat`；三方 bot 换会话不需要 owner 授权。
+5. **item 15 真实上游冒烟已授权**（2026-12-06）：owner 授权**一次**（飞猪国内 + 去哪儿低价库各一次、免登录免签名只读）；授权已下发研发（`msg_25ac0d870044`），台账已刷（`020e05a`）。
+6. **U1–U10 未验证项清单已入库**（`d58ac91`）：新增 `docs/unverified-items.md`（10 条全文 + 每条「回填落点」列 + 状态列）。**此前该清单只在研发交付会话附件里、从未入库**，导致研发按仓库检索查不到 U1/U2/U5/U8/U9、无法回填 —— 根因已修，指路已发（`msg_169012049d73` / `msg_e05a27297b80` / 回复 `msg_859ce8bd5320`）。
+7. **第三批收尾 worker 曾被 429 打停 5 小时**（告警 `msg_rest_25e5cd78cd05aa67aa91b467`，unhandled）：PM 核对工作区确认产物都在，但 `aggregate.go` 两处待修未落（NotFound 判定 bug、`verdict` 超时判据）。已发续跑指令（`msg_f67b928ca5af`），worker 恢复 working。
 
 ## 三、未做 / 在等谁
 
 | 谁 | 等什么 | 唤醒方式 |
 |---|---|---|
-| 大姐夫-研发 | 修 NotFound 判定 bug（`aggregate.go:469`）+ **改 `verdict` 一处**（超时判据：须「无成功**且**无失败结论」才 Timeout）⇒ 交**一笔** sha + `go test ./... -count=1` 原始输出 | agent 邮件 |
-| 老四-产品 | PRD 补四条澄清（§4.0 data 适用范围 / §4.3 补列举 / §7.1 超时三条并列 / §4.1 无报价取值），**不动版本号** | agent 邮件 |
-| 老大-测试 | 守门位**后于实现**再写；等 PM 交同一 sha 做独立全量复跑 | PM 派工 |
-| **owner** | ① **item 15**：授权一次真实上游冒烟（飞猪国内 + 去哪儿低价库，免登录免签名只读）—— 唯一能把飞猪 `priceBasis` 从 `tax_unknown` 变成确证值的途径（PRD §11 Q10），回填 U1/U2/U5/U8/U9；PM 建议授权 ② PRD v1.9 审核 | item 15 / item 1 |
+| 大姐夫-研发 | ① 修 NotFound 判定 bug（`aggregate.go:469`）+ **改 `verdict` 一处**（超时判据：须「无成功**且**无失败结论」才 Timeout）⇒ 交**一笔** sha + `go test ./... -count=1` 原始输出；② **item 15 冒烟**：飞猪国内 + 去哪儿低价库各一次，回填 `docs/fliggy-price-basis.md` + `docs/unverified-items.md` 的 U 状态列（含 U1 若确证含税 ⇒ 连带 `internal/price/basis.go` 常量表 + `reference/channel-facts.yaml:829`） | agent 邮件 |
+| 老四-产品 | PRD 补四条澄清（§4.0 data 适用范围 / §4.3 补列举 / §7.1 超时三条并列 / §4.1 无报价取值），**不动版本号**；U1 若确证含税 ⇒ PRD §3.2/§3.3 回填（由 PM 派工，研发不得自改 PRD） | agent 邮件 |
+| 老大-测试 | 守门位**后于实现**再写；等 PM 交同一 sha 做独立全量复跑；U1 结论出来后再按结论改断言（PM 派工） | PM 派工 |
+| **owner** | ① **item 15 已授权**（2026-12-06，一次）—— 不再等 owner；② PRD v1.9 审核 | item 15 / item 1 |
 
 ## 四、下一步命令（可直接跑）
 
