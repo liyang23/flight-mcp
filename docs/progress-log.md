@@ -284,6 +284,16 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 4. **第四角落裁定（PM 已拍，不必占 owner 时间）**：那一批实况是「整体预算耗尽 + 一个 `NotFound` + 一个被掐断」⇒ **维持现判 `Timeout`，不出补丁**。依据两条：① §6.9 第 3 条的判据是**结论数**，被整体预算掐断的渠道属「未完成」（尝试过但没给出结论）⇒ 不计入结论数；② 那条 `NotFound` 按边界清单第 22 行是「城市/机场解析不到」⇒ 该渠道**未参与**（`internal/mcpserver/aggregate.go` 里 `NotFound` 是独立字段、不进任何集合）⇒ 也不是失败结论 ⇒ 结论数 = 0 ⇒ `Timeout` 成立。**待研发回一句确认**：那条 `NotFound` 属「渠道未参与」还是「渠道内失败结论」（后者 ⇒ 改判 `AllChannelsUnavailable` 并出补丁）。
 5. **待 owner 拍板**（item 15，三个问题）：① 飞猪诊断是否再授权一次（只回显状态码 + 顶层键名，不打上游正文）；② V2 航司官网对照是否扩授权；③ 首版飞猪报价大面积缺失怎么处置。
 
+### 6.11 研发侧补记：整体超时的 coverage 归属 —— 实现补齐到 PRD 澄清 ①（2026-12-06）
+
+1. **结论**：核出**实现侧停在澄清 ① 之前** —— 第三批（`58e38ea`）的 `internal/mcpserver/aggregate.go` `verdict` 超时分支返回 `emptyCoverage()`（四集合全空），而 PRD v1.9 澄清 ①（§7.1「整体超时」行 + 表下「超时口径」注）要求「**被整体预算掐断的渠道进 `channelsFailed`**…所以上表『整体超时』行的 coverage **不是字面的『四集合全空』**」⇒ 已改实现补齐。**不改口径**：PRD 是契约权威，澄清 ① 是 PM 今天落库（`a1b7013`）的既定裁定，§6.10 第 3 条也已写明这一条 ⇒ 这次是把实现追平到已落库的权威口径，不是新增口径。
+2. **改哪（实现，1 处）**：`verdict` 超时分支 `Coverage: emptyCoverage()` → `coverageDTO(res)`。被掐断的渠道在 `mergeOutcomes` 里**已经是** `Status=Failed`（只是不计 `Conclusions`）⇒ `coverage.Build` 把它同时放进 `channelsQueried` + `channelsFailed`（不变式①成立）；本次压根没参与的渠道在 `channelsSkipped`（不变式②成立）。`NotFound` 分支**未动**（边界清单第 22 行「不进任何渠道集合」）。
+3. **改哪（用例，2 条守门用例的断言）**：`internal/mcpserver/batch3_timeout_test.go` 的 `TestB3_Guard5_OverallTimeout` 与 `internal/mcpserver/batch3_failure_test.go` 的 `TestB3_FailOverallTimeoutThroughSession` 原先断言「整体超时时四集合全空」⇒ 改为按澄清 ① 断言。**断言是按 PRD 写的、不是按旧实现写的** ⇒ 旧实现在这两条上会红（实测：改实现后 `TestB3_Guard5_OverallTimeout` 立刻红，并打印出实际 coverage 形状：被掐断渠道在 `channelsQueried` + `channelsFailed`、默认集合里没参与的 3 个渠道在 `channelsSkipped`）。
+4. **改哪（边界清单，1 行 + 基准行 + 变更史）**：`docs/boundary-list.md` 第 26 行原写「四集合全空」，与 PRD 澄清 ① **冲突** ⇒ 已按 PRD 回写，标 **v3.1 勘误**（**其余 25 行逐字不动**）；文件里加了「v3.1 勘误」小节说明触发、依据与连带。
+5. **对外可见**：整体超时时 `data.coverage` 不再是四集合全空 ⇒ `channelsQueried` / `channelsFailed` 会列出被掐断的渠道，`channelsSkipped` 会列出本次没参与的渠道。**这正是 PRD 澄清 ① 要求的形态**；`errorType` 枚举、对外字段集与类型一律未动。
+6. **对守门第 3 步的影响（请转告老大）**：⚠️ **复跑基线 sha 要换** —— `58e38ea` → **`8620d4e`**（`a1b7013` / `5b95320` / `13c0bcc` 三笔只改文档）。原基线的实现停在旧口径，按澄清 ① 核对会判红 ⇒ 请以 `8620d4e` 为基线复跑。`go test ./... -count=1` 在该 sha 上全量绿（14 包，mcpserver 34.3s）。
+7. **未动**：PRD / 边界清单其余 25 行 / 第三批其余文件 / `docs/spec` / `reference/` 一律未动；无历史改写（追加一笔 `8620d4e`）。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
