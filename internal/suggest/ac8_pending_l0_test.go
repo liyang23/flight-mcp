@@ -1,19 +1,11 @@
-//go:build l0_pending
-
 // 本文件是 AC-8 行程建议判定的 L0 纯函数用例（第一批）。
 //
-// # 为什么带 build tag
+// # tag 已解除
 //
-// 研发的 Step 1 还没实现建议引擎：internal/suggest 目前只有类型（Config / Leg /
-// IndexEntry / PriceIndex / Violation / Suggestion / Engine），判定函数、候选生成、
-// 行程度量都不存在。本文件**不实现任何生产逻辑**（那是研发的活），只把用例写成
-// 可执行断言，等研发按下面的「期望签名」实现后解除 tag 直接跑。
-//
-// 解除方式：删掉文件头的 //go:build l0_pending，或用
-//
-//	go test -tags l0_pending ./internal/suggest/...
-//
-// 跑（研发实现前该命令会编译失败，失败信息里逐条列出还缺哪些符号）。
+// 研发的 Step 2 第一批已实现建议引擎（判定 `Judge`、候选生成 `GenerateCandidates`、
+// 行程度量 `MeasureLegs`、取价 `PriceOption` 等），本文件的用例已解除
+// `//go:build l0_pending`，随 `go test ./internal/suggest/...` 直接跑。本文件
+// **不实现任何生产逻辑**，只提供断言；期望签名见下（与实现一致）。
 //
 // # 覆盖用例
 //
@@ -36,6 +28,11 @@
 //		NeedsVisa     bool
 //		Origin        string
 //		ChangeSummary string
+//	}
+//
+//	type Leg struct {
+//		...
+//		DurationMin *int // nil = 拿不到真实时长（PRD §4.5 / §7.6）
 //	}
 //
 //	type Delta struct {
@@ -77,6 +74,18 @@
 //
 // 另外 Suggestion 需增补一个代价字段：Costs []Cost（PRD §5.5「代价说明」段的领域层表示）。
 //
+// # 2026-12-05 领域层指针化（研发 Step 2 第一批）
+//
+// 为根治「时长未知被当成 0 分钟」，研发把三个字段从 int 改成 *int（nil = 未知）：
+//
+//	Leg.DurationMin              *int
+//	Suggestion.DurationMin       *int
+//	Suggestion.DurationDeltaMin  *int
+//
+// 对外 JSON 契约**一个字没变**（对外出 null 由 DTO 层承担，见 internal/mcpserver/types.go）。
+// 本文件随之把 Leg 的时长字面量改成指针（本地辅助 l0IntPtr，不要求研发导出任何东西），
+// 断言的判定值（180 / 200 / 500 等）**一个数字都没动**。
+//
 // # 命名与包约定（与研发同目录并存，函数名互不冲突）
 //
 //   - 本文件用外部测试包 package suggest_test；研发的内包测试 package suggest 同目录并存，
@@ -102,11 +111,18 @@ const (
 	l0OriginDateShift   = "date_shift"
 )
 
+// l0IntPtr 把分钟数变成指针（Leg.DurationMin 等字段已从 int 改成 *int）。
+//
+// nil = 拿不到真实时长（PRD §4.5 / §7.6：不得用 0 顶替未知），
+// 所以「有真实时长」必须显式给指针。本辅助是**测试侧本地**的，
+// 不要求研发导出任何辅助函数（研发口径：*int 改造不导出任何辅助函数）。
+func l0IntPtr(v int) *int { return &v }
+
 // l0BaselineA 是 owner 示例①的基准方案：1800 元 / 600 分。
 func l0BaselineA() suggest.Option {
 	return suggest.Option{
 		Label:         "原方案",
-		Legs:          []suggest.Leg{{Dep: "北京", Arr: "上海", Date: "2026-12-20", DurationMin: 600}},
+		Legs:          []suggest.Leg{{Dep: "北京", Arr: "上海", Date: "2026-12-20", DurationMin: l0IntPtr(600)}},
 		TotalCents:    180000,
 		DurationMin:   600,
 		DurationKnown: true,
@@ -119,8 +135,8 @@ func l0CandidateA(layoverMin int) suggest.Option {
 	return suggest.Option{
 		Label: "加中转站",
 		Legs: []suggest.Leg{
-			{Dep: "北京", Arr: "青岛", Date: "2026-12-20", DurationMin: 400, LayoverMin: layoverMin, TransferCities: []string{"青岛"}},
-			{Dep: "青岛", Arr: "上海", Date: "2026-12-20", DurationMin: 380},
+			{Dep: "北京", Arr: "青岛", Date: "2026-12-20", DurationMin: l0IntPtr(400), LayoverMin: layoverMin, TransferCities: []string{"青岛"}},
+			{Dep: "青岛", Arr: "上海", Date: "2026-12-20", DurationMin: l0IntPtr(380)},
 		},
 		TotalCents:    130000,
 		DurationMin:   780,
@@ -134,9 +150,9 @@ func l0BaselineB() suggest.Option {
 	return suggest.Option{
 		Label: "原方案",
 		Legs: []suggest.Leg{
-			{Dep: "上海", Arr: "首尔", Date: "2026-12-20", DurationMin: 600},
-			{Dep: "首尔", Arr: "釜山", Date: "2026-12-23", DurationMin: 480},
-			{Dep: "釜山", Arr: "上海", Date: "2026-12-26", DurationMin: 360},
+			{Dep: "上海", Arr: "首尔", Date: "2026-12-20", DurationMin: l0IntPtr(600)},
+			{Dep: "首尔", Arr: "釜山", Date: "2026-12-23", DurationMin: l0IntPtr(480)},
+			{Dep: "釜山", Arr: "上海", Date: "2026-12-26", DurationMin: l0IntPtr(360)},
 		},
 		TotalCents:    420000,
 		DurationMin:   1440,
@@ -150,9 +166,9 @@ func l0CandidateB(totalCents int64) suggest.Option {
 	return suggest.Option{
 		Label: "方案B",
 		Legs: []suggest.Leg{
-			{Dep: "上海", Arr: "釜山", Date: "2026-12-20", DurationMin: 600},
-			{Dep: "釜山", Arr: "首尔", Date: "2026-12-23", DurationMin: 480},
-			{Dep: "首尔", Arr: "上海", Date: "2026-12-26", DurationMin: 360},
+			{Dep: "上海", Arr: "釜山", Date: "2026-12-20", DurationMin: l0IntPtr(600)},
+			{Dep: "釜山", Arr: "首尔", Date: "2026-12-23", DurationMin: l0IntPtr(480)},
+			{Dep: "首尔", Arr: "上海", Date: "2026-12-26", DurationMin: l0IntPtr(360)},
 		},
 		TotalCents:    totalCents,
 		DurationMin:   1440,
@@ -201,8 +217,13 @@ func TestL0_TCAC8_01_MaxExtraDurationBoundary(t *testing.T) {
 	if sugg.SavingCents != 50000 {
 		t.Errorf("saving = %d 分，期望 50000（省 500 元）", sugg.SavingCents)
 	}
-	if sugg.DurationDeltaMin != 180 {
-		t.Errorf("extraDurationMin = %d，期望 180（基准 600 → 候选 780）", sugg.DurationDeltaMin)
+	// DurationDeltaMin 现在是 *int（nil = 未知）：这里断言「已知且等于 180」，
+	// 判定值 180 一个字没动，只是把「取值」改成「解引用取值」。
+	if sugg.DurationDeltaMin == nil {
+		t.Fatalf("extraDurationMin = nil，期望 180（基准 600 → 候选 780，时长已知时不得为 nil）")
+	}
+	if *sugg.DurationDeltaMin != 180 {
+		t.Errorf("extraDurationMin = %d，期望 180（基准 600 → 候选 780）", *sugg.DurationDeltaMin)
 	}
 }
 
@@ -232,8 +253,11 @@ func TestL0_TCAC8_02_MaxExtraDurationBoundaryExceeded(t *testing.T) {
 	if !strings.Contains(detail, "180") {
 		t.Errorf("R-2 的说明 %q 必须带阈值 180", detail)
 	}
-	if sugg.DurationDeltaMin != 200 {
-		t.Errorf("extraDurationMin = %d，期望 200", sugg.DurationDeltaMin)
+	if sugg.DurationDeltaMin == nil {
+		t.Fatalf("extraDurationMin = nil，期望 200（时长已知时不得为 nil）")
+	}
+	if *sugg.DurationDeltaMin != 200 {
+		t.Errorf("extraDurationMin = %d，期望 200", *sugg.DurationDeltaMin)
 	}
 }
 
@@ -748,27 +772,35 @@ func TestL0_TCAC8_20_SecondThresholdSet(t *testing.T) {
 
 // TestTCAC8_21_ThresholdNumbersComeFromConfig 守 TC-AC8-21。
 //
-// 阈值改为 minSavingYuan=200 → 喂 TC-AC8-01 的候选（省 500、+180 分）。
+// 阈值改为 minSavingYuan=600 → 喂 TC-AC8-01 的候选（省 500、+180 分）。
 // 断言：meetsConstraints == false；violations 含 R-1；
-// violations 里给出的阈值数字来自配置（说明里必须出现 200），不是硬编码常量。
+// violations 里给出的阈值数字来自配置（说明里必须出现 600），不是硬编码常量。
+//
+// 【2026-12-05 测试侧纠正】原用例写的是「阈值 200 + 省 500 的候选 → 期望违反 R-1」，
+// 这与 R-1 的语义自相矛盾：PRD §5.2 定义 R-1 = `saving >= minSavingYuan` 即通过，
+// 500 元 ≥ 200 元 → R-1 **应当通过**，任何正确实现都不可能满足原期望
+// （研发自有的 judge_step1_test.go 也断言「省 500 + 阈值 200 → 无 R-1」）。
+// 用例集 TC-AC8-21 的**意图**（阈值数字来自配置、不是硬编码常量）不变，
+// 只把阈值抬到高于候选节省额的 600 元，使 R-1 真正被触发。
+// 另一条等价写法是「阈值 200 + 换省 100 元的候选」，但那会与 TC-AC8-20 近乎重复。
 func TestL0_TCAC8_21_ThresholdNumbersComeFromConfig(t *testing.T) {
 	cfg := suggest.DefaultConfig()
-	cfg.MinSavingCents = 200 * 100
+	cfg.MinSavingCents = 600 * 100
 
 	sugg, _ := suggest.Judge(cfg, l0BaselineA(), l0CandidateA(180))
 
 	if sugg.MeetsConstraints {
-		t.Errorf("meetsConstraints = true，期望 false（阈值被抬到 200 元）")
+		t.Errorf("meetsConstraints = true，期望 false（阈值被抬到 600 元）")
 	}
 	if !l0HasRule(sugg.Violations, suggest.RuleMinSaving) {
 		t.Fatalf("violations = %+v，期望含 R-1", sugg.Violations)
 	}
 	detail := l0ViolationDetail(sugg.Violations, suggest.RuleMinSaving)
-	if !strings.Contains(detail, "200") {
-		t.Errorf("R-1 的说明 %q 必须带来自配置的阈值 200（不得硬编码常量）", detail)
+	if !strings.Contains(detail, "600") {
+		t.Errorf("R-1 的说明 %q 必须带来自配置的阈值 600（不得硬编码常量）", detail)
 	}
-	if strings.Contains(detail, "100") && !strings.Contains(detail, "200") {
-		t.Errorf("R-1 的说明 %q 里的阈值数字不是配置里的 200", detail)
+	if strings.Contains(detail, "100") && !strings.Contains(detail, "600") {
+		t.Errorf("R-1 的说明 %q 里的阈值数字不是配置里的 600", detail)
 	}
 }
 

@@ -1,16 +1,11 @@
-//go:build l0_pending
-
 // 本文件是 AC-7 日期区间找便宜日期的 L0 纯函数用例（第一批）。
 //
-// # 为什么带 build tag
+// # tag 已解除
 //
-// 研发的 Step 1 还没实现日期窗口比价：internal/suggest 目前只有类型，没有逐日比价
-// 与窗口构造的函数。本文件**不实现任何生产逻辑**（那是研发的活），只把用例写成
-// 可执行断言，等研发按下面的「期望签名」实现后解除 tag 直接跑。
-//
-// 解除方式：删掉文件头的 //go:build l0_pending，或用
-//
-//	go test -tags l0_pending ./internal/suggest/...
+// 研发的 Step 2 第一批已实现日期窗口比价与窗口构造函数（`WindowDates` /
+// `PickCheapestDates` / `AnchorWindow`），本文件的用例已解除 `//go:build l0_pending`，
+// 随 `go test ./internal/suggest/...` 直接跑。本文件**不实现任何生产逻辑**，只提供
+// 断言；期望签名见下（与实现一致）。
 //
 // # 覆盖用例
 //
