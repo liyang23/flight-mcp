@@ -280,6 +280,10 @@ exec 3<>"$FIFO"
 FLIGHT_MCP_LIVE="$LIVE" "$BIN" <"$FIFO" 3>&- >"$OUT" 2>"$ERR" &
 SRV_PID=$!
 
+# 总超时保险（比下面的响应等待多留 10 秒）
+( sleep "$((TIMEOUT + 10))"; kill -9 "$SRV_PID" 2>/dev/null ) >/dev/null 2>&1 &
+WD_PID=$!
+
 {
   printf '%s\n' "$REQ_INIT"
   printf '%s\n' "$REQ_INITED"
@@ -287,10 +291,22 @@ SRV_PID=$!
     printf '%s\n' "$f"
   done
 } >&3
+
+# 等最后一条响应落盘之后，再关写端。
+# **注意**：go-sdk 的 stdio 传输一收到 stdin EOF 就结束会话，
+# 若写完帧就关 fd 3，还没写出的响应会被直接丢掉（实测：只看到启动日志、零响应）。
+LAST_ID=$(( 1 + ${#CALL_FRAMES[@]} ))
+DEADLINE=$(( $(date +%s) + TIMEOUT ))
+while [ "$(date +%s)" -lt "$DEADLINE" ]; do
+  if grep -q "\"id\":${LAST_ID}" "$OUT" 2>/dev/null; then
+    break
+  fi
+  sleep 0.2
+done
+
+# 关写端 → 服务端收到 EOF → 正常退出
 exec 3>&-
 
-( sleep "$TIMEOUT"; kill -9 "$SRV_PID" 2>/dev/null ) >/dev/null 2>&1 &
-WD_PID=$!
 set +e
 wait "$SRV_PID"
 SRV_RC=$?
