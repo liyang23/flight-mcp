@@ -2,9 +2,12 @@
 
 多渠道机票价格查询 MCP 服务（Go 版），并配套一个「行程规划 + 机票比价」的 skill。
 
-> **当前阶段：Phase 1 —— 素材与接口契约迁移（已完成）**
-> 本仓库目前**不含可运行的 Go 服务**，也**不含 skill**。
-> 现有内容是 Phase 2（Go MCP 服务）与 Phase 3（skill）的输入材料。
+> **当前阶段：Phase 1 / 2 / 3 全部落地 ✅**
+> - **Phase 1** 素材与接口契约迁移（`reference/channel-facts.md` / `.yaml`）
+> - **Phase 2** Go 版 MCP 服务（`cmd/` + `internal/`，8 个工具）
+> - **Phase 3** skill（`skills/flight-price-planner/SKILL.md`）
+>
+> 权威口径：PRD `docs/spec/prd-flight-mcp.md`（v1.9）→ skill 规格 `docs/spec/skill-flight-price-planner.md`（v1.6）。
 
 ---
 
@@ -30,31 +33,46 @@
 ```
 flight-mcp/
 ├── README.md                     ← 本文件
-├── HANDOVER.md                   ← 交接文档（迁移背景 / 两条探索线状态 / 已知坑 / 后续任务）
-├── .gitignore                    ← 显式排除所有凭证与会话产物
-├── docs/
-│   ├── fliggy-domestic-feasibility.md       飞猪国内线可行性结论
-│   ├── fliggy-international-feasibility.md  飞猪国际线可行性结论
-│   ├── fliggy-x5-experiment.md              飞猪国际线 x5 实验归档（失败结论 + sidecar 依据）
-│   ├── qunar-flight-feasibility.md          去哪儿接口可行性结论（含 Bella 签名逆向）
-│   ├── qunar-login-session.md               去哪儿登录态方案（C1/C2/C3 三条路线）
-│   ├── qunar-auth-cookie-design.md          鉴权渠道接入设计（cookie 注入 / 凭证生命周期）
-│   └── screenshots/                         5 张实验截图
+├── HANDOVER.md                   ← Phase 1 交接文档（迁移背景 / 两条探索线状态 / 已知坑）
+├── CHANGELOG.md                  ← 变更记录
+├── go.mod / go.sum               ← Go 模块
+├── cmd/
+│   ├── main.go                   ← MCP 服务入口（stdio transport）
+│   └── flightmcp/                ← 服务装配（工具注册、配置装载）
+├── internal/
+│   ├── apperr/                   ← 对外错误类型与包络
+│   ├── channel/                  ← 渠道适配器 + 注册表
+│   │   ├── fliggy/               ← 飞猪适配器（domestic / intl-calendar）
+│   │   ├── qunar/                ← 去哪儿适配器（lowprice）
+│   │   └── registry.go           ← ★ 渠道注册表：事实标识 name ↔ go_id ↔ 适配器
+│   ├── channelid/                ← 渠道 ID 与 go_id 定义
+│   ├── channelset/               ← 参与比价的渠道集合
+│   ├── config/                   ← 配置与环境变量（含凭证路径）
+│   ├── coverage/                 ← 渠道覆盖度（成功 / 失败 / 未覆盖）
+│   ├── credential/               ← 凭证加载（内存）与脱敏
+│   ├── geo/                      ← 城市 / 机场码制转换
+│   ├── httpx/                    ← HTTP 客户端（超时 / 重试 / JSONP / 限流）
+│   ├── mcpserver/                ← ★ 聚合层、行程工具、出参 schema
+│   ├── price/                    ← 价格模型、到手价统一、升序排序
+│   ├── redact/                   ← 日志与响应脱敏
+│   └── suggest/                  ← 行程变体建议与 R-1..R-10 判定
+├── skills/
+│   └── flight-price-planner/SKILL.md   ← ★ Phase 3 skill（已落地）
+├── scripts/
+│   ├── mcp-batch.sh              ← 跑批 / 冒烟脚本（--dry-run / --offline / --authorize-live）
+│   ├── x5/                       ← 飞猪国际线 x5 实验脚本 + 抓包证据
+│   └── fliggy-intl-playwright/   ← 国际线 Playwright 明细脚本与 cookie 导出
 ├── reference/
 │   ├── channel-facts.md           ★ Go 端口的接口契约（人读版）
-│   ├── channel-facts.yaml         ★ Go 端口的接口契约（机器可读版，同字段）
-│   └── python/                    Python 参考实现（只读参考，不参与 Phase 2 运行）
-│       ├── README.md              运行说明（绝对路径已修正）
-│       ├── qunar_flight/          四个客户端模块 + MCP 工具注册
-│       ├── scripts/               三个命令行直查脚本
-│       ├── tests/                 离线单元测试 + 实时冒烟测试 + JSON 夹具
-│       └── pyproject.toml / requirements*.txt
-├── scripts/
-│   └── x5/                        飞猪国际线 x5 实验脚本 + 抓包证据（35 个文件）
-└── skills/                        ← Phase 3 skill 落地位置（当前只有占位说明）
+│   ├── channel-facts.yaml         ★ Go 端口的接口契约（机器可读版）
+│   └── python/                    Python 参考实现（只读参考，不参与运行）
+├── testdata/
+│   ├── fixtures/                 ← 离线夹具（由 reference/python 夹具转换）
+│   └── golden/                   ← 出参 golden 快照
+└── docs/                          ← 规格、可行性结论、台账与阶段交接
 ```
 
-★ = 本阶段最重要的产物。
+★ = 本阶段最重要的产物。**当前状态**：Phase 1 迁移 ✅ / Phase 2 Go 版 MCP 服务 ✅ / Phase 3 skill ✅。
 
 ---
 
@@ -94,7 +112,17 @@ flight-mcp/
 
 ---
 
-## 四、怎么跑（当前只有 Python 参考实现）
+## 四、怎么跑
+
+**Go 版 MCP 服务（当前主线）** —— 见 [第九节](#九跑批与冒烟go-版-mcp-服务)：
+
+```bash
+cd flight-mcp
+go build ./cmd/...          # 构建 MCP 服务
+scripts/mcp-batch.sh --dry-run --route 北京:杭州:2026-12-21
+```
+
+**Python 参考实现**（只读参考，不参与运行）：
 
 ```bash
 cd reference/python
@@ -124,28 +152,32 @@ python3 -m venv .venv
 
 ---
 
-## 五、Phase 2 计划：Go 版 MCP 服务
+## 五、Phase 2 成果：Go 版 MCP 服务（✅ 已落地）
 
 **目标**：一个 Go MCP 服务，给定航线与日期，查询多渠道价格，**按最低价排序**返回。
 
-### 交付物
+### 交付物（实际落点）
 
 | 项 | 说明 |
 |---|---|
-| `cmd/` | MCP 服务入口（stdio transport） |
-| `internal/channel/qunar/` | 去哪儿适配器（suggest + lowest） |
+| `cmd/flightmcp/` + `cmd/main.go` | MCP 服务入口（stdio transport）与装配 |
+| `internal/channel/qunar/` | 去哪儿适配器（lowprice） |
 | `internal/channel/fliggy/` | 飞猪适配器（domestic + intl-calendar） |
 | `internal/channel/registry.go` | **渠道注册表**：事实标识 name ↔ `go_id` ↔ 适配器映射。**MCP 工具名以此为准** |
-| `internal/channel/sidecar/` | sidecar 客户端（去哪儿列表 / 国际 poller） |
-| `internal/aggregate/` | 多渠道聚合、去重、**到手价统一**、排序 |
-| `internal/city/` | 渠道无关的城市/机场模型 + 码制转换 + 缓存 |
+| `internal/mcpserver/aggregate.go` | 多渠道聚合、去重、**到手价统一**、排序 |
+| `internal/mcpserver/itinerary.go` | 行程对比与变体建议的工具层 |
+| `internal/price/` | 价格模型、到手价口径（`basis.go`）、**升序排序**（`sort.go`） |
+| `internal/suggest/` | 行程变体候选与 R-1..R-10 判定 |
+| `internal/geo/` | 渠道无关的城市/机场模型 + 码制转换 + 缓存 |
 | `internal/credential/` | 凭证加载（内存）/ 脱敏器（见 `docs/qunar-auth-cookie-design.md`） |
-| `internal/ratelimit/` | 每渠道限流器（国际日历的 300s 令牌桶是硬要求） |
-| `testdata/` | 由 `reference/python/tests/fixtures/*.json` 转换而来的 Go 夹具 |
+| `internal/httpx/` | HTTP 客户端层：超时 / 重试 / JSONP / 限流（国际日历 300s 令牌桶） |
+| `internal/coverage/` | 渠道覆盖度模型（成功 / 失败 / 未覆盖） |
+| `internal/channelid/` `internal/channelset/` | 渠道 ID 与渠道集合定义 |
+| `internal/apperr/` `internal/redact/` `internal/config/` | 错误类型、脱敏、配置 |
+| `testdata/fixtures/` | 由 `reference/python/tests/fixtures/*.json` 转换而来的 Go 夹具 |
+| `testdata/golden/` | 出参 golden 快照 |
 
-### MCP 工具（规划）
-
-**最终 7 个工具**：
+### MCP 工具（已实现 8 个）
 
 | 工具 | 入参 | 返回 | 主要渠道（go_id） |
 |---|---|---|---|
@@ -156,8 +188,9 @@ python3 -m venv .venv
 | `search_flight_details` | `dep`, `arr`, `date`, `max_price`, `limit` | 单条航线的完整航班明细（航班号 / 时刻 / 航站楼 / 机型 / 舱位） | `fliggy_domestic` / `qunar_list` |
 | `search_cheapest_dates` | `dep`, `arr`, `start_date`, `days` | 每日最低价序列 | `fliggy_intl_calendar`（国际线走此工具，内部标 experimental） |
 | `check_channel_health` | — | 各渠道可用性 / 限流 / 凭证状态 | 全部 |
+| `reauth_channel` | `channel` | 引导用户浏览器登录、刷新指定渠道凭证（**不接受 cookie 参数**） | `qunar_list` |
 
-> ⚠️ **工具名以 Go 注册表 `internal/channel/registry.go` 与 `docs/spec` 的规格为准。**
+> ⚠️ **工具名以 Go 注册表 `internal/mcpserver/tools.go` 与 `internal/channel/registry.go` 为准。**
 > 早期草稿里的 `search_lowest_price` / `search_price_calendar` / `search_flights` /
 > `search_qunar_flights` / `compare_prices` **已作废**，不要实现，也不要在文档里再引用。
 > 国际日历不单设工具，走 `search_cheapest_dates` 内部标 experimental。
@@ -197,20 +230,22 @@ python3 -m venv .venv
 
 ---
 
-## 六、Phase 3 计划：skill
+## 六、Phase 3 成果：skill（✅ 已落地）
 
 **目标**：一个把「行程规划」与「机票价格」结合起来的 skill。
 用户给出行需求，skill 组合调用 MCP 工具给出推荐；
 **当用户没有固定日期时，主动微调行程找更便宜的方案**。
 
-- 落地位置：`skills/flight-price-planner/`（当前 `skills/README.md` 只是占位说明）
-- 依赖：Phase 2 的 MCP 工具（尤其 `compare_itinerary_options` 与 `search_cheapest_dates`）
-  ——**工具名以 Go 注册表 `internal/channel/registry.go` 与 `docs/spec` 的规格为准**
+- 落地位置：`skills/flight-price-planner/SKILL.md`（规格 v1.6 = `docs/spec/skill-flight-price-planner.md`）
+- 依赖：Phase 2 的 8 个 MCP 工具（尤其 `compare_itinerary_options` 与 `search_cheapest_dates`）
+  ——**工具名以 Go 注册表 `internal/mcpserver/tools.go` 与 `internal/channel/registry.go` 为准**
 - 能力点：
   - 换日期比价（国际线靠 `fliggy_intl_calendar` 的 7 天窗口）
   - 换中转站比价（靠 `fliggy_domestic` 的经停字段 + 组合查询）
   - 经停顺序调优（`上海-首尔-釜山-上海` → `上海-釜山-首尔-上海`）
   - 周边更便宜目的地（`r.fliggy.com/recommend/inter/nearby`）
+- 已验证：`docs/skill-e2e-sample.md` —— 离线夹具回放驱动**真实 MCP 工具**跑通一次，
+  三类建议各 1 条（加中转站 / 改顺序 / 日期平移）+ 十列齐全 + 7 天日期试算。
 
 ---
 

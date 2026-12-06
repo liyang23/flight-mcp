@@ -29,10 +29,10 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 | 阶段 | 状态 |
 |---|---|
 | Phase 1 迁移与基座 | ✅ 已完成（物料 + `channel-facts.md` / `channel-facts.yaml` 已入库，固定文案以 PRD §3.2 为唯一权威） |
-| Phase 2 Go 版 MCP 服务 | ✅ **第一批（`internal/suggest`）已收口**：实现 `7e499ef` + 守门位 `c500ec7`，干净 clone `internal/suggest` 59 PASS / 0 FAIL，全量 264 顶层 PASS / 0 FAIL |
-| Phase 2 渠道适配器 | ✅ 第二批已入库（去哪儿 `763cdef`、飞猪国内 `c5bbc79` + 两级回退 `7ccb3e8`/`207e60e`） |
-| Phase 2 聚合层 | 🔄 **第三批进行中**（`internal/mcpserver` 聚合与出参填充，**L4 golden 的前置**）—— spec `docs/handoff-batch3.md` 已交研发，研发在途（工作树已见 `internal/suggest/ac8_batch3_l0_test.go`）；等研发交 sha → PM 干净 clone 复验 → 测试侧在同 sha 全量复跑 |
-| Phase 3 skill | 规格 v1.5 / PRD **v1.8** 已定稿；**SKILL.md 已定稿**；待第三批聚合层落地后做 **L4 golden 比对** |
+| Phase 2 Go 版 MCP 服务 | ✅ **已收口**：8 个工具全部实现（`internal/mcpserver` 聚合与出参填充 + `internal/price` + `internal/suggest`），`go build` / `go vet` 全绿 |
+| Phase 2 渠道适配器 | ✅ 已入库（去哪儿 `763cdef`、飞猪国内 `c5bbc79` + 两级回退 `7ccb3e8`/`207e60e`） |
+| Phase 2 聚合层 | ✅ **已收口**（`internal/mcpserver`）：出参 schema golden 快照 + 外部包络层守门用例（`97fe788`）在位；L4 golden 基准锁为规格 v1.6 五节 |
+| Phase 3 skill | ✅ **已 Done**（item 2）：规格 v1.6 / PRD v1.9；L4 golden 复跑一致 35 / 不一致 0（`77e34ad`）；端到端建议样例真跑通过（`7f91f4d`，`docs/skill-e2e-sample.md`） |
 
 **基准链（唯一权威）**：PRD v1.6 → v1.7（`c328638`）→ v1.8（`2f23f2b`，§4.1 的 `channelsSkipped.reason` 枚举补第四个值 `malformed_credential`，**只补列举、未改口径**，除这一处外 v1.8 = v1.7）→ **v1.9（`66f61f4`，2026-12-06）**（**§4.0 失败包络带 `data.coverage` —— 对外响应字段集变更 ⇒ 版本号 +1**；§7.1 / §4.1 及其它章节一字未动）；skill 规格 v1.4 → **v1.5（`94ac67b`）**；`SKILL.md` = `1076a5b` + `b0d1df0` + `f3e4c44`（§0 指针 → PRD v1.7 / 规格 v1.5）+ PM 补的两行（§0 PRD 指针 → v1.8 → **v1.9**）。**版本号约定（新增）**：PRD 版本号**只在口径变更时 +1**；列举补齐、章节号更正、指针同步这类**不改版本号**，免得每次都牵动三处指针。
 **L4 golden 基准 = 规格 §3.1 / §3.3 / §6 / §7.1 / §8**；`SKILL.md` 是实现物、不是基准。
