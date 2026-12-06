@@ -45,6 +45,8 @@ profiles/
 out/
 captures/
 *.har
+# 本地缓存目录（规则自 resource-share fliggy-flight/.gitignore 迁入）
+.cache/
 # Python / Node 依赖与构建产物
 node_modules/
 .venv/

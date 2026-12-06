@@ -1,0 +1,9 @@
+{
+  "name": "fliggy-flight",
+  "version": "1.0.0",
+  "private": true,
+  "description": "飞猪机票价格查询",
+  "dependencies": {
+    "playwright": "^1.49.0"
+  }
+}
