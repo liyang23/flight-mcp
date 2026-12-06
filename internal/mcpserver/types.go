@@ -131,9 +131,13 @@ type ChannelSkipped struct {
 
 // ChannelFailed 是查询失败的渠道。
 type ChannelFailed struct {
-	Channel       string `json:"channel"`
-	ErrorType     string `json:"errorType"`
-	Class         string `json:"class,omitempty"`
+	Channel   string `json:"channel"`
+	ErrorType string `json:"errorType"`
+	Class     string `json:"class,omitempty"`
+	// Reason 是失败原因（PRD §3.7.3 末段：失败原因写在该条目的 reason 字段）。
+	//
+	// 只在有明确失败原因时给（reauth_channel 的四类失败）；其余场景留空（不出现该键）。
+	Reason        string `json:"reason,omitempty"`
 	Message       string `json:"message"`
 	RetryAfterSec int    `json:"retryAfterSec,omitempty"`
 }
@@ -548,4 +552,28 @@ type ReauthData struct {
 	CredentialFingerprint string `json:"credentialFingerprint"`
 	CredentialExpiresAt   string `json:"credentialExpiresAt"`
 	LoggedInAt            string `json:"loggedInAt"`
+
+	// failedCoverage 是**整体级失败**时失败体里要输出的覆盖集合（PM 裁定 ①）。
+	//
+	// **未导出**（不进 JSON、不进出参 schema）：成功态 data 是 PRD §4.8 的五个字段，
+	// 失败态由 MarshalJSON 单独输出 {"coverage": {...}}。
+	failedCoverage *Coverage
+
+	// failedOnly 是失败态标记（未导出 ⇒ 不进 JSON）。
+	failedOnly bool
+}
+
+// MarshalJSON 自定义序列化：失败态只输出 coverage 一个键（PM 裁定 ①）。
+func (d ReauthData) MarshalJSON() ([]byte, error) {
+	type alias ReauthData
+	if d.failedOnly {
+		cov := emptyCoverage()
+		if d.failedCoverage != nil {
+			cov = *d.failedCoverage
+		}
+		return json.Marshal(struct {
+			Coverage Coverage `json:"coverage"`
+		}{Coverage: cov})
+	}
+	return json.Marshal(alias(d))
 }

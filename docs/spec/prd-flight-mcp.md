@@ -93,6 +93,12 @@
 8. **三处指针牵动**：skill 规格 **v1.6 → v1.7**、SKILL.md §0 指针、用例集头部指针（**v4.23 → v4.24**，指针切 PRD v1.10 / 规格 v1.7；**用例条数、🔒数、追溯矩阵不动**）、台账基准链。
 9. **§4.7 渠道健康工具同步（补齐 v1.10 裁定）**：`check_channel_health` 的 `supportedChannels` **只列首批三个国内线渠道**（`qunar_lowprice` / `qunar_list` / `fliggy_domestic`）；延后渠道一律进 `deferredChannels` —— `fliggy_intl_detail`（需人机验证（x5），与 cookie 无关，走 sidecar，二期）与 **`fliggy_intl_calendar`（国际线，owner 2026-12-06 拍板首批只做国内线，本期不实现）**。**`supportedChannels` / `deferredChannels` 两个字段本身、类型与结构未变**，只是取值随首批范围收窄而同步 —— 避免把「没有直连适配器、首批明确不实现」的渠道列进受支持清单，**对外不再声称首批支持国际日期级比价**。显式点名 `fliggy_intl_calendar` 仍然合法：`channels` 里如实报它的健康状态，但它**不进 `supportedChannels`**、仍在 `deferredChannels` 里（同一工具不出现两套标准）。
 
+**v1.10 澄清**（不动版本号，2026-12-06；PM 裁定 ① —— 工具级失败体口径）：**只把已裁定的口径写明确**，**对外字段集 / 类型 / 固定文案 / 判定值一律未变**，**版本号不动（仍 v1.10）**：
+
+1. **§4.0 失败包络条**：上一条把 `reauth_channel`（§4.8）与 `search_airports`（§4.3）/ `check_channel_health`（§4.7）并列为「失败体**不带 `data`**、不产出 coverage」，其中 **`reauth_channel` 一项以本条澄清为准** —— 它的四类失败是**工具级**失败（`ok=false`），失败体**带 `data` 且只装 `coverage`**（`data.coverage.channelsFailed[]` 记失败渠道与原因，原因写在该条目的 `reason` 字段）；`InvalidArgument` 仍不带 `data`。**`search_airports` / `check_channel_health` 两项不变**。
+2. **§4.8 调用约定第 1 条**：那句「这四类失败**全部是渠道级失败**……（`ok=true`）」说的是**比价场景**（同一批失败进比价结果的 `coverage.channelsFailed[]`、其余渠道照常返回）—— 与第 1 条**不冲突**：`reauth_channel` **工具自身**按工具级失败，比价结果里的同一批失败仍按渠道级失败。**两条不要混。**
+3. **SKILL.md §6.4 的两行话术**与 §3.7.3 对齐（`browser_unavailable` / `login_state_missing`），来源标注改为指向 §3.7.3；§6.4 其余各行与 §7.1 不动。**§3.7.3 的四类文案本身一字未改。**
+
 ---
 
 ## 1. 背景与目标
@@ -524,7 +530,7 @@ flight-mcp（Go 服务，stdio）
 | `login_state_missing` | 登录页走完了，但拿不到含 `JSESSIONID` 的 cookie | 不写凭证文件 | 「去哪儿登录看起来成功了，但没拿到登录态（缺 JSESSIONID），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。」 |
 | `credential_store_unwritable` | 凭证目录/文件创建或写入失败（权限、磁盘、路径被占用） | 不写、**不得**降级为明文环境变量 | 「登录成功了，但凭证没能保存到本地（无法写入 ~/.config/flight-mcp/credentials.json）。本次去哪儿渠道未启用，请检查该目录权限。」 |
 
-**共同要求**：这四类**全部是渠道级失败**，**不得**让整次比价失败；其他渠道的报价必须完整返回；`ok` 仍为 `true`，失败渠道进 `coverage.channelsFailed[]`，错误原因进 `coverage.notes[]`。**任何失败分支都不得清空或覆盖已有的凭证**（C-12）。
+**共同要求**：这四类**全部是渠道级失败**，**不得**让整次比价失败；其他渠道的报价必须完整返回；`ok` 仍为 `true`，失败渠道进 `coverage.channelsFailed[]`，原因写在该条目的 `reason` 字段。**任何失败分支都不得清空或覆盖已有的凭证**（C-12）。
 
 #### 3.7.4 本节新增的两条硬约束
 
@@ -561,6 +567,8 @@ flight-mcp（Go 服务，stdio）
 部分渠道失败**不导致整体失败**：`ok=true`，并在 `data.coverage.channelsFailed[]` 里逐条列出失败渠道与原因。
 
 **失败包络带 `data`（v1.9 新增）**：**走聚合层、真的发过渠道比价的五个工具**（§4.1 `search_flights_multi_source` / §4.2 `search_flight_details` / §4.4 `search_cheapest_dates` / §4.5 `compare_itinerary_options` / §4.6 `suggest_itinerary_variants`）在**整体级失败（`ok=false`）**时，响应体**带 `data`，其中只装 `coverage`**（即 `data.coverage`）。**`search_airports`（§4.3）、`reauth_channel`（§4.8）、`check_channel_health`（§4.7）的失败体不带 `data`**（与 `InvalidArgument` 同形）—— 这三个工具不产出 coverage。依据两条：① **§7.1 的两行要求 coverage 在响应体里可观察** ——「整体超时」行写明各集合的归属（被整体预算掐断的渠道进 `channelsFailed`、其余集合无条目时为 `[]`）、「全部渠道失败」行写 coverage 集合「全部」；② **coverage 的家在 §4.1 的响应结构里就是 `data.coverage`** —— §4.0 原先的失败示意（无 `data`）与 §7.1 不自洽。
+
+> **v1.10 澄清（不动版本号，2026-12-06；PM 裁定 ① —— 工具级失败体口径）**：上一段把 `reauth_channel`（§4.8）与 `search_airports`（§4.3）/ `check_channel_health`（§4.7）并列为「失败体**不带 `data`**、不产出 coverage」，其中 **`reauth_channel` 一项以本条澄清为准**：它的四类失败是**工具级**失败（`ok=false`），失败体**带 `data` 且只装 `coverage`**（`data.coverage.channelsFailed[]` 记失败渠道与原因，原因写在该条目的 `reason` 字段）；`InvalidArgument` 仍不带 `data`。**`search_airports` / `check_channel_health` 两项不变**（失败体不带 `data`、不产出 coverage）。**比价场景里同一批失败仍是渠道级失败**（`ok=true`、进 `coverage.channelsFailed[]`）—— 两条不要混。
 
 - **数据字段整体缺席**：`quotes` / `cheapest` / `cheapestAny` / `priceRange` / `options` / `dates` / `aliases` / `count` / `minPrice` / `maxPrice` / `notes` / `dataEmpty` 等**一律不出现**——不是空数组、不是 `null`、不是空对象占位。
 - **`coverage` 的四个渠道集合必须存在、且都是数组**：`channelsQueried` / `channelsSucceeded` / `channelsSkipped` / `channelsFailed` **没有条目时是空数组 `[]`**；**不许 `null`、不许字段缺失**。各失败情形的集合内容按 §7.1 对应行填（上面的示例取「整体超时」行的一种形态：**没有渠道被整体预算掐断时**四集合全空；**只要有渠道被掐断**（尝试过、未给出结论），那些渠道就进 `channelsFailed`。「全部渠道失败」行则实际尝试的渠道进 `channelsQueried` 与 `channelsFailed`）。
@@ -952,6 +960,8 @@ flight-mcp（Go 服务，stdio）
 2. 成功后，skill 对该渠道**重试一次**；重试成功则该渠道自动参与本次与后续比价。
 3. 本工具**不接受** cookie / token 等凭证参数（与 §4.1 一致）。
 
+> **第 1 条的 v1.10 澄清（不动版本号，2026-12-06；PM 裁定 ①）**：第 1 条那句「这四类失败**全部是渠道级失败**……（`ok=true`）」说的是**比价场景** —— 同一批失败在比价结果里是**渠道级**失败（`ok=true`、失败渠道进 `coverage.channelsFailed[]`、其余渠道报价照常返回）。但 **`reauth_channel` 这一个工具的调用本身**按 PM 裁定 ① 走**工具级**失败：`ok=false`、失败体**带 `data` 且只装 `coverage`**（`data.coverage.channelsFailed[]` 记失败渠道与原因，原因写在该条目的 `reason` 字段）；`InvalidArgument` 仍不带 `data`。**比价场景的口径不变**（`ok=true`、渠道级失败）—— 两条不要混。
+
 ---
 
 ## 5. 行程建议口径：「更划算」怎么定义
@@ -1151,10 +1161,10 @@ flight-mcp（Go 服务，stdio）
 | 鉴权渠道**缺凭证**（`qunar_list` 尚未登录过） | 同上（`true`） | `CredentialRequired`（诊断用） | **进 `channelsSkipped`**（`reason="no_credential"`），**不进 channelsFailed** | 该渠道缺席，**不算错误**；其余渠道照常比价排序 | 「本次比价未包含去哪儿列表渠道——登录一次就能补上完整航班明细。」 |
 | 鉴权渠道**凭证失效**（上游 `code=8` 或返回登录页 HTML） | 同上 | `CredentialExpired` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿列表渠道的登录态已失效，重新登录一次就能恢复；本次比价仍基于其他渠道完成。」 |
 | 鉴权渠道**凭证格式非法**（本地判定，不触网） | 同上（`true`） | `CredentialExpired`（诊断用） | **进 `channelsSkipped`**（`reason="malformed_credential"`），**不进 channelsFailed** | 该渠道缺席，**不算错误**；其余渠道照常比价排序 | 「去哪儿列表渠道的凭证格式异常，重新登录一次就能恢复；本次比价仍基于其他渠道完成。」 |
-| **CDP 登录：浏览器起不来** | 同上 | `browser_unavailable` | 进 `channelsFailed` | 该渠道缺席 | 「没能拉起本地浏览器，无法完成去哪儿登录。请检查 Chrome 是否可用，或先看其他渠道的结果。」 |
+| **CDP 登录：浏览器起不来** | 同上 | `browser_unavailable` | 进 `channelsFailed` | 该渠道缺席 | 「没能拉起本地浏览器，无法完成去哪儿登录。请手动安装/允许 Chrome 后重试，或先看其他渠道的结果。」 |
 | **CDP 登录：用户中途放弃/超时** | 同上 | `login_abandoned` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿登录没有完成，本次比价未包含去哪儿列表渠道。其他渠道的结果不受影响。」 |
-| **CDP 登录：登录后仍无登录态**（缺 JSESSIONID） | 同上 | `login_state_missing` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿登录看起来成功了，但没拿到登录态（缺 JSESSIONID），本次去哪儿渠道未启用。可以再试一次。」 |
-| **CDP 登录：凭证目录不可写** | 同上 | `credential_store_unwritable` | 进 `channelsFailed` | 该渠道缺席 | 「登录成功了，但凭证没能保存到本地（无法写入 ~/.config/flight-mcp/credentials.json），本次去哪儿渠道未启用，请检查该目录权限。」 |
+| **CDP 登录：登录后仍无登录态**（缺 JSESSIONID） | 同上 | `login_state_missing` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿登录看起来成功了，但没拿到登录态（缺 JSESSIONID），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。」 |
+| **CDP 登录：凭证目录不可写** | 同上 | `credential_store_unwritable` | 进 `channelsFailed` | 该渠道缺席 | 「登录成功了，但凭证没能保存到本地（无法写入 ~/.config/flight-mcp/credentials.json）。本次去哪儿渠道未启用，请检查该目录权限。」 |
 | 鉴权渠道**签名校验失败**（上游 `code=-1`/`1999`） | 同上 | `ChannelUnavailable`（细分 `signature_failed`） | 进 `channelsFailed` | 该渠道缺席，**不得**记为无数据 | 「去哪儿列表渠道返回异常（签名校验未通过），这不是『查不到价』」 |
 | 鉴权渠道**侧车不可用**（未就绪 / 启动失败 / 超时） | 同上 | `ChannelUnavailable` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿列表渠道暂时不可用（浏览器侧车未就绪）」 |
 | **国际线只有日期级数据**（首批；**该渠道自 v1.10 起延后、不在首批，本条为国际线延后时的预置口径、首批只做国内线、不触发**） | `true` | 无 | 无 | `totalDurationMin=null`、`durationKnown=false` | 「国际线目前是日期级比价：能看到哪天更便宜，看不到具体航班与时刻。」 |

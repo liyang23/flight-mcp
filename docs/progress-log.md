@@ -424,6 +424,12 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 6. **改动清单**：`docs/intl-calendar-scope-change-list.md`（逐文件 → 改了什么 → 为什么 → 引用哪条裁定）。
 7. **PM 复核补改（2026-12-06，同一 item）**：PM 指出 §4.7 的 `check_channel_health` 是本轮 spec 的**漏项** —— `supportedChannels` 是**对外响应字段**，把「没有直连适配器、首批明确不实现」的 `fliggy_intl_calendar` 列在里面 = 对外声称它受支持，与 owner「对外不再声称首批支持国际日期比价」的决策直接冲突；且同一工具里 `fliggy_intl_detail` 已在 `deferredChannels` 里带原因，不该两套标准。⇒ **`fliggy_intl_calendar` 从 `supportedChannels` 移到 `deferredChannels`**：代码 `internal/mcpserver/tools.go`（`supported` 去掉该渠道 + `deferred` 加一条）+ PRD §4.7 说明注与 JSON 示例同步 + 变更记录加第 9 条 + 新增回归用例 2 条（`internal/mcpserver/channel_health_scope_test.go`：默认 `supportedChannels` 只含 `qunar_lowprice` / `qunar_list` / `fliggy_domestic`、`deferredChannels` 含两个国际线渠道且各有原因、显式点名延后渠道仍不进 `supportedChannels`）。**PRD 版本号仍 v1.10**（本次是把 §4.7 补齐到 v1.10 已记录的裁定，未新增口径、未再 +1）；AC-5.5 未触碰（仍成立），AC 子项数仍 111。
 
+### 6.21 item 22 第 1 期独立复核（需打回）+ 三处打回修（2026-12-06，PM 裁定 + 研发执行）
+
+1. **独立复核结论 = 需打回**：第 1 期实施（`ac6038b`，凭证层 + `reauth_channel`）在**干净检出**（`git archive ac6038b`）里只读复核 —— build / vet / gofmt 零输出、全量测试 0 FAIL；五项验收 **①②③④ 过、⑤ 不过**：`SKILL.md` §6.4 的 `browser_unavailable` / `login_state_missing` 两行仍是旧文案，而本轮只改了 PRD §7.1 ⇒ **单侧未跟**（三方逐字话术破）。另记两条非阻塞项：PRD §4.0 v1.9④ 与 §4.8 调用约定第 1 条仍写 reauth 失败体「不带 data」（与裁定①相反）；`check_channel_health` 的 `lastError` 回带本机凭证路径。**复核方调用数（§8.8 第五刀第 3 条回填用）：模型 27 次 / 工具 49 次（Bash 45 / Read 4）。**
+2. **PM 裁定（三处打回修，照此执行）**：① **授权动 `SKILL.md`，但只改那两行** —— 文案对齐 PRD §3.7.3、来源标注由「PRD §7.1 逐字」改为「PRD §3.7.3 逐字」；**§7.2 / SP-15 流程与其余各行一律不动**。② **PRD 两处按「追加式澄清」回写、版本号不动（仍 v1.10）**；不改任何判定值 / 固定文案 / 字段名 / AC 子项数 / §3.7.3 四类文案。③ **`lastError` 不回带凭证文件路径**，只留错误类别与处置动作（`chmod` 提示保留），errorType 分类不变。**不改**：对外字段集、固定文案表、`priceBasis`、`comparable`、8 个工具名；**`golden_tool_schemas.json` 不动**（`lastError` 只改值不改类型 ⇒ 出参 schema 不变）。
+3. **落地（分支 `fix/p1-skill-drift`，基于 `ac6038b`）**：`SKILL.md` 两行 + PRD 两处澄清（§4.0 失败包络条后、§4.8 调用约定后，变更记录加一条 v1.10 澄清）+ `internal/mcpserver/tools.go` 的 `fillCredentialState` 改走新的 `credentialErrorClass`（按错误类别出文案、路径不外带）+ 新增回归用例 `TestChannelHealthLastErrorHasNoLocalPath`。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
