@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"flight-mcp/internal/channelset"
 	"flight-mcp/internal/config"
 	"flight-mcp/internal/mcpserver"
 
@@ -28,7 +29,9 @@ func run() error {
 	defer stop()
 
 	cfg := config.Load()
-	server := mcpserver.New(cfg)
+	// 渠道装配：internal/channelset 负责把具体适配器登记进注册表；
+	// cfg.Live 为 false（默认）时注册表为空 ⇒ 本进程不发起任何上游请求。
+	server := mcpserver.NewWithRegistry(cfg, channelset.New(cfg))
 
 	// 不启用 mcp.LoggingTransport：它会把完整协议帧写进日志，
 	// 而协议帧里可能带调用参数。凭证类参数虽被硬性禁止传入，

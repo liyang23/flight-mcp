@@ -8,8 +8,9 @@
 #   2. internal/channel/{qunar,fliggy}/testdata/ 下的拆分夹具与源文件里对应命名用例内容一致
 #      （用 python3 读 JSON 比对语义相等，不依赖 jq）。
 #   3. 所有合成夹具都带 "synthetic": true 标记（纯文本夹具除外）。
-#   4. root testdata/fixtures/multi_channel.json、testdata/golden/golden_merged_sorted.json 与
-#      internal/price/testdata/ 下同名文件的 sha256 一致；文件尚不存在时打印提示并跳过。
+#   4. root testdata/fixtures/multi_channel.json、testdata/golden/golden_merged_sorted.json、
+#      testdata/golden/golden_tool_schemas.json 与 internal/price/testdata/、
+#      internal/mcpserver/testdata/ 下同名文件的 sha256 一致；文件尚不存在时打印提示并跳过。
 #
 # 退出码：有失败项则 1，否则 0。
 set -euo pipefail
@@ -191,6 +192,7 @@ compare_sha_pair() {
 
 compare_sha_pair testdata/fixtures/multi_channel.json internal/price/testdata/multi_channel.json multi_channel.json
 compare_sha_pair testdata/golden/golden_merged_sorted.json internal/price/testdata/golden_merged_sorted.json golden_merged_sorted.json
+compare_sha_pair testdata/golden/golden_tool_schemas.json internal/mcpserver/testdata/golden_tool_schemas.json golden_tool_schemas.json
 
 # —— 汇总 —— #
 printf '\n汇总：通过 %d 项 / 跳过 %d 项 / 失败 %d 项\n' "$PASSED" "$SKIPPED" "$FAILED"

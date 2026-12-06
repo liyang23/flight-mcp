@@ -117,7 +117,30 @@ func (f Flight) Quote(date string, observedAt time.Time) (price.Quote, error) {
 		Date:                date,
 		Stops:               f.Stops,
 		TotalDurationMin:    f.DurationMin,
-		ObservedAt:          observedAt,
+		FlightNo:            f.FlightNo,
+		// 明细级报价：航段明细非空（PRD §3.2：仅 detailLevel=list 时非空）。
+		// 航段时长拿不到真实起降时刻时是 nil，**不写 0**（PRD §7.6）。
+		Segments: []price.Segment{{
+			FlightNo:    f.FlightNo,
+			DepAirport:  f.DepAirport,
+			DepTerminal: f.DepTerminal,
+			DepTime:     f.DepTime,
+			ArrAirport:  f.ArrAirport,
+			ArrTerminal: f.ArrTerminal,
+			ArrTime:     f.ArrTime,
+			DurationMin: f.DurationMin,
+			Aircraft:    f.FlightType,
+			Stops:       f.Stops,
+		}},
+		Route: price.Route{
+			DepAirport: f.DepAirport,
+			ArrAirport: f.ArrAirport,
+		},
+		// buildPrice 是**独立字段**：不作对外总价、不参与排序（AC-2.3）。
+		BuildPriceCents: f.BuildPriceCents,
+		HasBuildPrice:   f.HasBuildPrice,
+		Discount:        f.Discount,
+		ObservedAt:      observedAt,
 		// 首批全部 bookable=false（PRD §3.2）。
 		Bookable: false,
 	}
@@ -148,6 +171,12 @@ func (r SearchResult) Quotes(observedAt time.Time) ([]price.Quote, error) {
 		if err != nil {
 			return nil, err
 		}
+		// 航线信息里的城市名与**飞猪城市码**由本次解析结果回填
+		//（飞猪城市码 ≠ IATA：西安 = SIA / IATA = XIY，PRD §4.3 的硬要求）。
+		q.Route.DepCity = r.DepCity.Name
+		q.Route.DepCode = r.DepCity.Code
+		q.Route.ArrCity = r.ArrCity.Name
+		q.Route.ArrCode = r.ArrCity.Code
 		out = append(out, q)
 	}
 	return out, nil

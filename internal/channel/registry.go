@@ -37,10 +37,12 @@
 package channel
 
 import (
+	"context"
 	"sync"
 
 	"flight-mcp/internal/apperr"
 	"flight-mcp/internal/channelid"
+	"flight-mcp/internal/geo"
 	"flight-mcp/internal/price"
 )
 
@@ -164,22 +166,61 @@ type Adapter interface {
 	ID() channelid.ID
 }
 
+// Querier 是渠道的**报价查询**能力（聚合层通过注册表拿它，不认识任何具体渠道）。
+//
+// 它**单独于 Adapter 定义**：Adapter 只承诺渠道身份（最小契约，已入库的注册表
+// 用例只实现了 ID()），Querier 由具备直连实现的渠道适配器**结构化**满足——
+// 聚合层因此只认「能不能查价」这件事，不需要知道那个渠道是飞猪还是去哪儿、
+// 也不需要 import 任何具体渠道子包。
+//
+// 实现方是 internal/channel/fliggy 与 internal/channel/qunar；装配（谁被登记）
+// 由装配层负责，见 internal/channelset。
+type Querier interface {
+	// Query 查一次报价。入参出参契约见 internal/price 的 QueryRequest / QueryResult。
+	//
+	// 返回值语义：
+	//   - Quotes 非空：该渠道查到了有价的报价；
+	//   - Quotes 为空且 err 为 nil：渠道正常但这次没价（不是错误）；
+	//   - err 非 nil：渠道级失败，分类一律走 internal/apperr。
+	Query(ctx context.Context, req price.QueryRequest) (price.QueryResult, error)
+}
+
+// PlaceQuerier 是渠道的**地点（城市 / 机场码）解析**能力。
+//
+// 它服务 search_airports（PRD §4.3）：那里要给 IATA 码与各平台自有码，
+// 不是比价渠道，因此不进 coverage 四集合。
+type PlaceQuerier interface {
+	// Places 解析城市名或三字码，返回该地点的码条目列表。
+	// 查不到时返回空列表且没有错误（那是「查不到」不是「失败」）。
+	Places(ctx context.Context, keyword string) ([]geo.Airport, error)
+}
+
 // Registry 是渠道注册表：登记适配器并按渠道标识查询。
 //
 // 零值不可用，请用 NewRegistry 创建。
 type Registry struct {
 	mu       sync.RWMutex
 	adapters map[channelid.ID]Adapter
+	queriers map[channelid.ID]Querier
+	placers  map[channelid.ID]PlaceQuerier
 }
 
 // NewRegistry 返回一个空注册表。
 func NewRegistry() *Registry {
-	return &Registry{adapters: make(map[channelid.ID]Adapter)}
+	return &Registry{
+		adapters: make(map[channelid.ID]Adapter),
+		queriers: make(map[channelid.ID]Querier),
+		placers:  make(map[channelid.ID]PlaceQuerier),
+	}
 }
 
 // Register 登记一个适配器。
 //
 // 渠道标识未知、适配器为空、同一渠道重复登记都返回 apperr.ErrInvalidInput。
+//
+// 适配器**若**实现了 Querier / PlaceQuerier，登记时一并登记对应能力
+// （结构化满足：不需要在 Adapter 接口上声明这两个方法，已入库的注册表用例
+// 只实现 ID() 也照样能登记）。
 func (r *Registry) Register(a Adapter) error {
 	if a == nil {
 		return apperr.New(apperr.ErrInvalidInput, apperr.ClassInvalidInput, "", "channel.Register", "适配器为空")
@@ -194,7 +235,29 @@ func (r *Registry) Register(a Adapter) error {
 		return apperr.New(apperr.ErrInvalidInput, apperr.ClassInvalidInput, string(id), "channel.Register", "渠道已登记："+string(id))
 	}
 	r.adapters[id] = a
+	if q, ok := a.(Querier); ok {
+		r.queriers[id] = q
+	}
+	if p, ok := a.(PlaceQuerier); ok {
+		r.placers[id] = p
+	}
 	return nil
+}
+
+// QuerierOf 按渠道标识取报价查询能力；该渠道没有直连实现时返回 false。
+func (r *Registry) QuerierOf(id channelid.ID) (Querier, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	q, ok := r.queriers[id]
+	return q, ok
+}
+
+// PlaceQuerierOf 按渠道标识取地点解析能力；该渠道没有直连实现时返回 false。
+func (r *Registry) PlaceQuerierOf(id channelid.ID) (PlaceQuerier, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	p, ok := r.placers[id]
+	return p, ok
 }
 
 // Lookup 按渠道标识查适配器；没有登记直连适配器时返回 false。

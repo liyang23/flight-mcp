@@ -4,6 +4,7 @@
 package mcpserver
 
 import (
+	"flight-mcp/internal/channel"
 	"flight-mcp/internal/config"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -23,8 +24,22 @@ const (
 const Instructions = "多渠道机票比价与行程建议服务。报价一律按 totalPrice 升序返回；" +
 	"只有 comparable=true 的报价才能被称为「最便宜」，否则请按价格高低列出并附该报价的 note。"
 
-// New 构造注册好全部工具的 MCP 服务。
+// New 构造注册好全部工具的 MCP 服务（**不带渠道**）。
+//
+// 注册表为空 ⇒ 聚合层把所有渠道当「本次不参与」跳过 ⇒ 本进程不发起任何上游请求。
+// 真实触网请用 NewWithRegistry。
 func New(cfg config.Config) *mcp.Server {
+	return NewWithRegistry(cfg, channel.NewRegistry())
+}
+
+// NewWithRegistry 构造注册好全部工具的 MCP 服务，并接入给定的渠道注册表。
+//
+// 装配渠道用 internal/channelset（internal/channel 不能 import 自己的子包，
+// 详见该包的说明）。
+func NewWithRegistry(cfg config.Config, reg *channel.Registry) *mcp.Server {
+	if reg == nil {
+		reg = channel.NewRegistry()
+	}
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    ServerName,
 		Title:   ServerTitle,
@@ -32,6 +47,6 @@ func New(cfg config.Config) *mcp.Server {
 	}, &mcp.ServerOptions{
 		Instructions: Instructions,
 	})
-	registerTools(server, cfg)
+	registerTools(server, cfg, reg)
 	return server
 }

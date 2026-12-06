@@ -10,6 +10,7 @@
 package mcpserver
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 )
@@ -168,6 +169,28 @@ type MultiSourceData struct {
 	Coverage    Coverage   `json:"coverage"`
 	Notes       []string   `json:"notes"`
 	DataEmpty   bool       `json:"dataEmpty"`
+
+	// failedOnly 是**失败态标记**（未导出 ⇒ 不进 JSON，对外契约零新增）。
+	//
+	// 整体级失败（超时 / 解析不到 / 全部渠道失败）时，失败体里**只装 coverage**：
+	// 报价等数据字段整体缺席（不是空数组、不是 null 占位）—— PRD v1.9 §4.0。
+	failedOnly bool
+}
+
+// MarshalJSON 自定义序列化：失败态只输出 coverage 一个键。
+//
+// 解法 A（PM 裁定 2026-12-06）：成功态的字段类型与输出**一个都不改**
+// （null 出现为 null、空数组出现为 []、0 出现为 0）；失败态靠这里裁掉非 coverage 字段。
+//
+// 类型别名避免递归调用（别的方法不会继承到 alias 上）。
+func (d MultiSourceData) MarshalJSON() ([]byte, error) {
+	type alias MultiSourceData
+	if d.failedOnly {
+		return json.Marshal(struct {
+			Coverage Coverage `json:"coverage"`
+		}{Coverage: d.Coverage})
+	}
+	return json.Marshal(alias(d))
 }
 
 // FlightDetailsData 是 search_flight_details 的数据体。
@@ -177,6 +200,20 @@ type FlightDetailsData struct {
 	MinPrice *Money   `json:"minPrice"`
 	MaxPrice *Money   `json:"maxPrice"`
 	Coverage Coverage `json:"coverage"`
+
+	// failedOnly 是失败态标记（未导出 ⇒ 不进 JSON）。
+	failedOnly bool
+}
+
+// MarshalJSON 自定义序列化：失败态只输出 coverage 一个键（PRD v1.9 §4.0）。
+func (d FlightDetailsData) MarshalJSON() ([]byte, error) {
+	type alias FlightDetailsData
+	if d.failedOnly {
+		return json.Marshal(struct {
+			Coverage Coverage `json:"coverage"`
+		}{Coverage: d.Coverage})
+	}
+	return json.Marshal(alias(d))
 }
 
 // AirportEntry 是一个地点的解析结果（placeType 不是 kind）。
@@ -225,13 +262,39 @@ type CheapestDatesData struct {
 	CoveredCount       int                  `json:"coveredCount"`
 	TotalCount         int                  `json:"totalCount"`
 	Coverage           Coverage             `json:"coverage"`
+	// DataEmpty 表示窗口内一天价都没拿到（无数据不是错误，ok 仍为 true）。
+	DataEmpty bool `json:"dataEmpty"`
+
+	// failedOnly 是失败态标记（未导出 ⇒ 不进 JSON）。
+	failedOnly bool
+}
+
+// MarshalJSON 自定义序列化：失败态只输出 coverage 一个键（PRD v1.9 §4.0）。
+func (d CheapestDatesData) MarshalJSON() ([]byte, error) {
+	type alias CheapestDatesData
+	if d.failedOnly {
+		return json.Marshal(struct {
+			Coverage Coverage `json:"coverage"`
+		}{Coverage: d.Coverage})
+	}
+	return json.Marshal(alias(d))
 }
 
 // ItineraryLeg 是行程的一段。
+//
+// 硬约束（PRD §7.6 / AC-9.7）：逐段**不得**出现 durationMin —— 逐航段时长已由
+// 报价的 segments[].durationMin 表达；方案级只用 totalDurationMin /
+// transferDurationMin / durationKnown。守门位见 mcpserver_l2_durationnull_test.go。
 type ItineraryLeg struct {
 	Dep  string `json:"dep"`
 	Arr  string `json:"arr"`
 	Date string `json:"date"`
+	// TotalPrice 是该段的最低价（元）；该段查不到价时为 null（不许塌成 0）。
+	TotalPrice *Money `json:"totalPrice"`
+	// Priced 表示该段是否查到了价。
+	Priced bool `json:"priced"`
+	// Quote 是该段命中的报价明细；该段查不到价时为 null。
+	Quote *Quote `json:"quote"`
 }
 
 // ItineraryOption 是一个待比价的行程方案。
@@ -240,21 +303,82 @@ type ItineraryOption struct {
 	Legs  []ItineraryLeg `json:"legs"`
 }
 
+// OptionCoverage 是单个方案的渠道覆盖与缺价段（PRD §4.5）。
+type OptionCoverage struct {
+	// ChannelsSucceeded 是本方案查成功的渠道。
+	ChannelsSucceeded []string `json:"channelsSucceeded"`
+	// ChannelsFailed 是本方案查失败的渠道。
+	ChannelsFailed []string `json:"channelsFailed"`
+	// LegsWithoutPrice 是查不到价的段下标（从 0 开始）。
+	LegsWithoutPrice []int `json:"legsWithoutPrice"`
+}
+
+// OptionDelta 是候选方案相对基准的变化量（PRD §4.5 / §4.6）。
+type OptionDelta struct {
+	// Price 是总价差（元）：候选 − 基准（负数 = 更便宜）。
+	Price *Money `json:"price"`
+	// DurationMin 是时长差（分钟）：**已知的 0 必须保持 0**（「调顺序不增加总时长」
+	// 就是 0），未知时才是 null（PRD §7.6 / AC-9.7）。
+	DurationMin *int `json:"durationMin"`
+	// NightsPerCity 是候选的每城停留夜数。
+	NightsPerCity map[string]int `json:"nightsPerCity"`
+	// TotalDays 是候选的总天数。
+	TotalDays int `json:"totalDays"`
+	// OrderChanged 表示城市访问顺序是否变化。
+	OrderChanged bool `json:"orderChanged"`
+}
+
+// Recommendation 是推荐结论（PRD §4.5）。
+type Recommendation struct {
+	// Label 是被推荐的方案标签。
+	Label string `json:"label"`
+	// Saving 是相对基准省了多少（元）。
+	Saving *Money `json:"saving"`
+	// CostSummary 是代价说明（如「游玩顺序改变，需调整酒店与门票预订」）。
+	CostSummary string `json:"costSummary"`
+}
+
 // ComparedOption 是比价后的一个方案。
 type ComparedOption struct {
-	Label            string         `json:"label"`
-	Legs             []ItineraryLeg `json:"legs"`
-	TotalPrice       *Money         `json:"totalPrice"`
-	TotalDurationMin *int           `json:"totalDurationMin"`
+	Label string         `json:"label"`
+	Legs  []ItineraryLeg `json:"legs"`
+	// TotalPrice 是各段最低价之和（元）；有段查不到价时为 null。
+	TotalPrice *Money `json:"totalPrice"`
+	// PriceMode 是取价模式；首批恒为 sum_of_leg_lowest（各段最低价之和，
+	// 是**参考价**，不是一张联程票的到手价）。
+	PriceMode string `json:"priceMode"`
+	// PriceStrict 是同一渠道覆盖全部段时的总价；没有单一渠道覆盖全部段时为 null。
+	PriceStrict *Money `json:"priceStrict"`
+	// TotalDurationMin 是门到门总时长（分钟）；拿不到真实时刻时为 null。
+	TotalDurationMin *int `json:"totalDurationMin"`
 	// DurationKnown 表示是否拿到了真实起降时刻：拿不到时 TotalDurationMin 为 null。
 	// 它是档位判定的唯一依据（PRD §5.5 / AC-8.14），不查城市属国。
-	DurationKnown    bool     `json:"durationKnown"`
-	TransferCount    int      `json:"transferCount"`
-	TransferCities   []string `json:"transferCities"`
-	Saving           *Money   `json:"saving"`
-	MeetsConstraints bool     `json:"meetsConstraints"`
-	Violations       []string `json:"violations"`
-	Quotes           []Quote  `json:"quotes"`
+	DurationKnown bool `json:"durationKnown"`
+	// TransferDurationMin 是中转时长（上一段落地 → 下一段起飞，分钟）；
+	// 算不出来时为 null（不许塌成 0）。
+	TransferDurationMin *int `json:"transferDurationMin"`
+	// StopCount 是中转次数（段数 − 1）。
+	StopCount int `json:"stopCount"`
+	// TransferCities 是中转城市。
+	TransferCities []string `json:"transferCities"`
+	// NightsPerCity 是每城停留夜数（由段间日期差推出）。
+	NightsPerCity map[string]int `json:"nightsPerCity"`
+	// TotalDays 是行程总天数。
+	TotalDays int `json:"totalDays"`
+	// Coverage 是本方案的渠道覆盖与缺价段。
+	Coverage OptionCoverage `json:"coverage"`
+	// Comparable 表示该方案的总价能否参与跨渠道比价结论（PRD §3.2 的公式）。
+	Comparable bool `json:"comparable"`
+	// Saving 是相对基准省了多少（元）；基准自身为 null。
+	Saving *Money `json:"saving"`
+	// Delta 是相对基准的变化量；基准自身没有 delta（不出现该字段）。
+	Delta *OptionDelta `json:"delta,omitempty"`
+	// MeetsConstraints 表示是否满足全部硬约束。
+	MeetsConstraints bool `json:"meetsConstraints"`
+	// Violations 是未满足的规则（如 "R-2: extraDurationMin=240 > 180"）。
+	Violations []string `json:"violations"`
+	// Quotes 是本方案各段命中的报价明细。
+	Quotes []Quote `json:"quotes"`
 	// NeedsUserConfirmation 对外字段名按 PRD §5.3 / AC-8.9：needsUserConfirm。
 	// Go 字段名保留 NeedsUserConfirmation，与 internal/suggest 的既有引用保持一致。
 	NeedsUserConfirmation bool `json:"needsUserConfirm"`
@@ -264,30 +388,91 @@ type ComparedOption struct {
 type CompareOptionsData struct {
 	BaselineLabel string           `json:"baselineLabel"`
 	Options       []ComparedOption `json:"options"`
+	// Recommendation 是推荐结论；没有满足硬约束的方案时为 null。
+	Recommendation *Recommendation `json:"recommendation"`
+	// Notes 是本次比价的诚实性说明（PRD §7.5：所有响应固定带说明）。
+	Notes []string `json:"notes"`
+
+	// failedCoverage 是**整体级失败**时失败体里要输出的覆盖集合（PRD v1.9 §4.0）。
+	//
+	// **未导出**（不进 JSON、不进出参 schema）：PRD §4.5 的顶层返回字段里没有
+	// coverage（成功时每个方案自带 coverage，见 OptionCoverage）⇒ 成功态 data
+	// 的顶层键是 baselineLabel / options / recommendation / notes；整体失败时
+	// 由 MarshalJSON 单独输出 {"coverage": {...}}。
+	failedCoverage *Coverage
+
+	// failedOnly 是失败态标记（未导出 ⇒ 不进 JSON）。
+	failedOnly bool
+}
+
+// MarshalJSON 自定义序列化：失败态只输出 coverage 一个键（PRD v1.9 §4.0）。
+func (d CompareOptionsData) MarshalJSON() ([]byte, error) {
+	type alias CompareOptionsData
+	if d.failedOnly {
+		cov := emptyCoverage()
+		if d.failedCoverage != nil {
+			cov = *d.failedCoverage
+		}
+		return json.Marshal(struct {
+			Coverage Coverage `json:"coverage"`
+		}{Coverage: cov})
+	}
+	return json.Marshal(alias(d))
 }
 
 // TripInput 是 suggest_itinerary_variants 的行程骨架。
+//
+// 入参字段一律带 omitempty：入参的**必填性由工具层校验**（缺字段 / 数量不匹配
+// ⇒ InvalidArgument），不由 schema 拦（schema 拦会变成协议级工具错误，
+// 而不是 PRD §4.6 要求的 errorType=InvalidArgument）。
 type TripInput struct {
-	Cities      []string `json:"cities"`
-	Dates       []string `json:"dates"`
+	Cities      []string `json:"cities,omitempty"`
+	Dates       []string `json:"dates,omitempty"`
 	AnchorLabel string   `json:"anchorLabel,omitempty"`
 }
 
 // SuggestedVariant 是一个候选行程变体。
+//
+// 字段口径与 ComparedOption 一致（PRD §4.6：结构同 §4.5 的 options[]），
+// 额外给 origin（候选由哪条规则生成）与 changeSummary（人话描述）。
 type SuggestedVariant struct {
-	Label            string         `json:"label"`
-	Origin           string         `json:"origin"`
-	ChangeSummary    string         `json:"changeSummary"`
-	Legs             []ItineraryLeg `json:"legs"`
-	TotalPrice       *Money         `json:"totalPrice"`
-	TotalDurationMin *int           `json:"totalDurationMin"`
+	Label         string         `json:"label"`
+	Origin        string         `json:"origin"`
+	ChangeSummary string         `json:"changeSummary"`
+	Legs          []ItineraryLeg `json:"legs"`
+	// TotalPrice 是各段最低价之和（元）；有段查不到价时为 null。
+	TotalPrice *Money `json:"totalPrice"`
+	// PriceMode 是取价模式；首批恒为 sum_of_leg_lowest。
+	PriceMode string `json:"priceMode"`
+	// PriceStrict 是同一渠道覆盖全部段时的总价；没有单一渠道覆盖全部段时为 null。
+	PriceStrict *Money `json:"priceStrict"`
+	// TotalDurationMin 是门到门总时长（分钟）；拿不到真实时刻时为 null。
+	TotalDurationMin *int `json:"totalDurationMin"`
 	// DurationKnown 表示是否拿到了真实起降时刻：拿不到时 TotalDurationMin 为 null。
 	// 它是档位判定的唯一依据（PRD §5.5 / AC-8.14），不查城市属国。
-	DurationKnown bool   `json:"durationKnown"`
-	Saving        *Money `json:"saving"`
+	DurationKnown bool `json:"durationKnown"`
+	// TransferDurationMin 是中转时长（分钟）；算不出来时为 null。
+	TransferDurationMin *int `json:"transferDurationMin"`
+	// StopCount 是中转次数（段数 − 1）。
+	StopCount int `json:"stopCount"`
+	// TransferCities 是中转城市。
+	TransferCities []string `json:"transferCities"`
+	// NightsPerCity 是每城停留夜数。
+	NightsPerCity map[string]int `json:"nightsPerCity"`
+	// TotalDays 是行程总天数。
+	TotalDays int `json:"totalDays"`
+	// Coverage 是本候选的渠道覆盖与缺价段。
+	Coverage OptionCoverage `json:"coverage"`
+	// Comparable 表示该候选的总价能否参与跨渠道比价结论。
+	Comparable bool `json:"comparable"`
+	// Saving 是相对基准省了多少（元）。
+	Saving *Money `json:"saving"`
+	// Delta 是相对基准的变化量。
+	Delta *OptionDelta `json:"delta,omitempty"`
 	// MeetsConstraints 表示是否满足全部硬约束。
-	MeetsConstraints bool     `json:"meetsConstraints"`
-	Violations       []string `json:"violations"`
+	MeetsConstraints bool `json:"meetsConstraints"`
+	// Violations 是未满足的规则。
+	Violations []string `json:"violations"`
 	// NeedsUserConfirmation 对外字段名按 PRD §5.3 / AC-8.9：needsUserConfirm。
 	// Go 字段名保留 NeedsUserConfirmation，与 internal/suggest 的既有引用保持一致。
 	NeedsUserConfirmation bool `json:"needsUserConfirm"`
@@ -296,6 +481,36 @@ type SuggestedVariant struct {
 // SuggestVariantsData 是 suggest_itinerary_variants 的数据体。
 type SuggestVariantsData struct {
 	Options []SuggestedVariant `json:"options"`
+	// Recommendation 是推荐结论；没有满足硬约束的候选时为 null。
+	Recommendation *Recommendation `json:"recommendation"`
+	// Notes 是本次建议的诚实性说明（PRD §7.5：所有响应固定带说明）。
+	Notes []string `json:"notes"`
+
+	// failedCoverage 是**整体级失败**时失败体里要输出的覆盖集合（PRD v1.9 §4.0）。
+	//
+	// **未导出**（不进 JSON、不进出参 schema）：PRD §4.6 的顶层返回字段里没有
+	// coverage（成功时每个候选自带 coverage，见 OptionCoverage）⇒ 成功态 data
+	// 的顶层键是 options / recommendation / notes；整体失败时由 MarshalJSON
+	// 单独输出 {"coverage": {...}}。
+	failedCoverage *Coverage
+
+	// failedOnly 是失败态标记（未导出 ⇒ 不进 JSON）。
+	failedOnly bool
+}
+
+// MarshalJSON 自定义序列化：失败态只输出 coverage 一个键（PRD v1.9 §4.0）。
+func (d SuggestVariantsData) MarshalJSON() ([]byte, error) {
+	type alias SuggestVariantsData
+	if d.failedOnly {
+		cov := emptyCoverage()
+		if d.failedCoverage != nil {
+			cov = *d.failedCoverage
+		}
+		return json.Marshal(struct {
+			Coverage Coverage `json:"coverage"`
+		}{Coverage: cov})
+	}
+	return json.Marshal(alias(d))
 }
 
 // ChannelHealth 是单个渠道的健康状态。

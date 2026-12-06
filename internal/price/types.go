@@ -99,6 +99,25 @@ type Quote struct {
 	Stops int
 	// TotalDurationMin 是总时长（分钟），拿不到时为 nil。
 	TotalDurationMin *int
+	// Segments 是航段明细；仅明细级报价（detailLevel=list）非空。
+	Segments []Segment
+	// Route 是航线信息（城市名 / 该渠道城市码 / 机场三字码）。
+	Route Route
+	// FlightNo 是航班号；仅明细级报价非空。
+	FlightNo string
+	// BuildPriceCents 是航司舱位基准价（分）。
+	//
+	// **不作对外 totalPrice、不参与排序**（AC-2.3 / PRD §3.3）：
+	// 它是不含附加费的舱位基准价，当到手价会让用户看到的价低于真实到手价。
+	// HasBuildPrice 为 false 时本字段无意义。
+	BuildPriceCents int64
+	// HasBuildPrice 表示 BuildPriceCents 是否有意义。
+	HasBuildPrice bool
+	// Discount 是上游给的折扣原文（如 "8.5"）。
+	//
+	// **只保留原样**：上游文案与 PRD §3.3 的读法不一致（12 = 12% 折 / 8.5 = 折后系数），
+	// 判不准就不给语义；出参层能转成数字就转，转不了就不给该字段。
+	Discount string
 	// ObservedAt 是观测时刻。
 	ObservedAt time.Time
 	// Stale 表示是否来自缓存。

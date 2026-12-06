@@ -1,0 +1,630 @@
+package mcpserver
+
+// 本文件是**聚合层**：多渠道并发查询 → 汇总报价 → 排序 → 填覆盖集合 → 翻译错误。
+//
+// 口径纪律：
+//
+//   - 价格口径（kind / priceBasis / comparable / note）一律取 internal/price 的
+//     唯一常量表，本层不重写（PRD §3.2）；
+//   - 渠道集合与「是否全部失败」一律走 internal/coverage，本层不自己拼集合
+//     （PRD §4.1 的三条不变式由 coverage.Validate 保证）；
+//   - 错误分类一律走 internal/apperr（KindCode 决定对外 errorType，
+//     ClassOf 只进诊断字段 class）。
+//
+// 整体超时（工具级 15 秒墙钟耗尽）是**聚合层唯一的产出点**
+// （边界清单第 26 行 + 实现约束 3）：判定只看聚合层自己的 ctx 状态
+// （context.DeadlineExceeded），**不从渠道错误反推**；构造时必须显式带
+// apperr.ClassTimeout（误写成 ClassNetwork 会让内部 kind 与渠道级同值）。
+//
+// 超时判据（PRD §7.1 矩阵行 + 李阳 2026-12-06 裁定，见台账 §6.8 第 5 条）：
+//
+//	① Timeout 只在「15 秒墙钟耗尽 **且未取得任何渠道结论**」时出现
+//	   （既无成功、也无失败结论）⇒ ok=false、四集合全空；
+//	② 已取得渠道结论但没有成功渠道 ⇒ AllChannelsUnavailable（**不是** Timeout）；
+//	③ 已有成功渠道 ⇒ ok=true 返回部分结果，**不得**用 Timeout 覆盖已有结果。
+//
+// 「渠道结论」= 渠道**完成**了并给出了结果（成功，或失败但不是被整体预算掐断）。
+// 被整体预算掐断的渠道是「**未完成**」：它没给出结论（不算成功也不算失败结论），
+// 但仍按渠道级失败进 coverage.channelsFailed（边界清单第 26 行注：
+// 「未完成渠道按渠道级失败进 channelsFailed，cause=整体预算耗尽」）。
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"flight-mcp/internal/apperr"
+	"flight-mcp/internal/channel"
+	"flight-mcp/internal/channelid"
+	"flight-mcp/internal/coverage"
+	"flight-mcp/internal/price"
+)
+
+const (
+	// toolBudget 是工具级墙钟预算（PRD §7.2：任一工具的整体墙钟不超过 15 秒）。
+	toolBudget = 15 * time.Second
+
+	// maxParallelRoutes 是同时在查的航线条数上限。
+	//
+	// 航线之间并发、渠道之间并发；同一渠道内部的请求仍由 httpx 的并发闸门限流
+	// （单渠道并发恒为 1，PRD §7.3），所以这里放大航线并发**不会**放大上游压力。
+	maxParallelRoutes = 4
+
+	// fixedNote 是所有响应固定带的那条诚实性说明（PRD §7.5）。
+	fixedNote = "价格为查询时刻报价，不保证可出票"
+
+	// qunarPartialNote 是去哪儿低价库的固定说明（PRD §7.5 第一条）。
+	qunarPartialNote = "去哪儿低价库不覆盖新机场，该渠道价格可能偏高"
+)
+
+// defaultChannels 是默认参与比价的渠道（PRD §4.1：A 类三个全开 + B 类）。
+//
+// fliggy_intl_detail（二期、C 类人机验证）不在默认集合里。
+var defaultChannels = []channelid.ID{
+	channelid.QunarLowprice,
+	channelid.QunarList,
+	channelid.FliggyDomestic,
+	channelid.FliggyIntlCalendar,
+}
+
+// aggregator 是聚合层。
+type aggregator struct {
+	registry *channel.Registry
+}
+
+// newAggregator 构造聚合层；registry 为 nil 时按空注册表处理（所有渠道缺席）。
+func newAggregator(reg *channel.Registry) *aggregator {
+	if reg == nil {
+		reg = channel.NewRegistry()
+	}
+	return &aggregator{registry: reg}
+}
+
+// routeQuery 是一次航线查询（聚合层的内部入参）。
+type routeQuery struct {
+	// Dep 是出发城市名或三字码。
+	Dep string
+	// Arr 是到达城市名或三字码。
+	Arr string
+	// Dates 是要查的日期列表。
+	Dates []string
+	// AllAirports 表示是否展开同城多机场的全部组合（默认必须 true）。
+	AllAirports bool
+}
+
+// channelResult 是单个渠道在一次查询里的结局。
+type channelResult struct {
+	// ID 是渠道标识。
+	ID channelid.ID
+	// Status 是结局（succeeded / failed / skipped）。
+	Status coverage.Status
+	// Reason 是跳过原因（skipped 用；coverage 的四个取值之一）。
+	Reason string
+	// Message 是面向用户的中文说明（skipped 用；不含任何凭证明文）。
+	Message string
+	// Err 是失败原因（failed 用）。
+	Err error
+	// Unfinished 标记这个渠道是「**未完成**」：它被整体墙钟预算掐断，
+	// 没有给出任何结论（既不是成功、也不是失败结论）。
+	//
+	// 它仍按渠道级失败进 coverage.channelsFailed（边界清单第 26 行注），
+	// 但**不计入** aggResult.Conclusions ⇒ 整体超时的判据（「没有任何渠道
+	// 结论」）不会把它算成一条结论。
+	Unfinished bool
+	// Quotes 是该渠道查到的**有价**报价。
+	Quotes []price.Quote
+	// DepAirports / ArrAirports 是本次实际查过的机场码。
+	DepAirports []string
+	ArrAirports []string
+	// Truncated 表示触发了渠道自身的请求数上限，部分组合没查。
+	Truncated bool
+	// Dropped 是被上限截掉的机场组合数。
+	Dropped int
+}
+
+// aggResult 是一次聚合的结论。
+type aggResult struct {
+	// Quotes 是汇总后的报价（已过滤无价、已按三键排序）。
+	Quotes []price.Quote
+	// Offers 是同一批报价的排序视图（price.SortOffers 的产物）。
+	Offers []price.Offer
+	// Coverage 是渠道覆盖（领域层）。
+	Coverage coverage.Coverage
+	// DepAirports / ArrAirports 是本次实际查过的机场码（合并去重、顺序稳定）。
+	DepAirports []string
+	ArrAirports []string
+	// Partial 表示本次覆盖不完整（有渠道失败 / 被截断 / 用了不覆盖新机场的低价库）。
+	Partial bool
+	// Notes 是面向用户的说明。
+	Notes []string
+	// NotFound 是因城市解析不到而未参与的渠道（不进任何集合，边界清单第 22 行）。
+	NotFound []channelid.ID
+	// Attempted 是实际尝试过的渠道数（不含 NotFound 与 skipped）。
+	//
+	// 「尝试过」≠「给出了结论」：被整体预算掐断的渠道**尝试过但没给出结论**
+	// （见 channelResult.Unfinished），它计入 Attempted、不计入 Conclusions。
+	Attempted int
+	// Conclusions 是**给出了结论**的渠道数（成功，或失败但不是被整体预算掐断）。
+	//
+	// 整体超时的判据就是它（李阳 2026-12-06 裁定）：墙钟耗尽**且**没有任何渠道
+	// 给出结论 ⇒ Timeout；已有失败结论 ⇒ AllChannelsUnavailable；已有成功结论
+	// ⇒ ok=true 返回部分结果。
+	Conclusions int
+	// Groups 是**逐航线**的渠道结局（groups[i] 对应 routes[i]）。
+	//
+	// 行程类工具（compare / suggest）要按方案给「这个方案的渠道覆盖」，
+	// 而整体覆盖是所有航线合并后的结果 ⇒ 必须保留逐航线的粒度。
+	Groups [][]channelResult
+}
+
+// aggFailure 是**整体级**失败（翻译成 ok=false + errorType）。
+type aggFailure struct {
+	// ErrorType 是对外 errorType（PRD §4.0 的枚举）。
+	ErrorType string
+	// Error 是面向用户的中文说明。
+	Error string
+	// Coverage 是失败时的覆盖集合（整体超时与 NotFound 时四集合全空）。
+	Coverage Coverage
+}
+
+// toolContext 给一次工具调用套上整体墙钟预算。
+func toolContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, toolBudget)
+}
+
+// resolveChannels 解析 channels 入参：空 ⇒ 默认集合；否则逐个校验渠道标识。
+//
+// 未知渠道标识是 InvalidArgument（不是「安静忽略」）。
+func resolveChannels(list []string) ([]channelid.ID, error) {
+	if len(list) == 0 {
+		return append([]channelid.ID(nil), defaultChannels...), nil
+	}
+	out := make([]channelid.ID, 0, len(list))
+	seen := make(map[channelid.ID]bool, len(list))
+	for _, raw := range list {
+		id := channelid.ID(strings.TrimSpace(raw))
+		if !channelid.Valid(id) {
+			return nil, apperr.New(apperr.ErrInvalidInput, apperr.ClassInvalidInput,
+				"", "mcpserver.resolveChannels", "未知渠道标识："+raw)
+		}
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+// query 并发查一批航线，汇总报价、排序、填覆盖集合。
+//
+// 口径：
+//   - 渠道之间并发、同一渠道内部串行（PRD §7.3）；
+//   - 无价条目不进对外报价（PRD §3.2 第 211 行 / §4.1 第 610 行）；
+//   - 排序只走 price.SortOffers（三键：totalPrice → totalDurationMin（null 最后）→ channel）。
+func (a *aggregator) query(ctx context.Context, ids []channelid.ID, routes []routeQuery) (aggResult, *aggFailure) {
+	groups := make([][]channelResult, len(routes))
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, maxParallelRoutes)
+	for i, r := range routes {
+		wg.Add(1)
+		go func(i int, r routeQuery) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			groups[i] = a.queryRoute(ctx, ids, r)
+		}(i, r)
+	}
+	wg.Wait()
+
+	// —— 报价汇总 ——
+	offers := make([]price.Offer, 0, 16)
+	depAirports := []string{}
+	arrAirports := []string{}
+	partial := false
+	truncated := false
+	for _, group := range groups {
+		for _, res := range group {
+			for _, q := range res.Quotes {
+				// 无价条目不进对外报价：宁可少一条，也不得出现 totalPrice=0 的报价。
+				if q.TotalCents <= 0 {
+					continue
+				}
+				offers = append(offers, price.Offer{Channel: q.Channel, Quote: q})
+			}
+			depAirports = append(depAirports, res.DepAirports...)
+			arrAirports = append(arrAirports, res.ArrAirports...)
+			if res.Truncated {
+				truncated = true
+			}
+			if res.Status == coverage.StatusFailed {
+				partial = true
+			}
+		}
+	}
+	sorted := price.SortOffers(offers)
+	quotes := make([]price.Quote, 0, len(sorted))
+	for _, o := range sorted {
+		quotes = append(quotes, o.Quote)
+	}
+
+	// —— 覆盖集合 ——
+	outcomes, notFound, attempted, conclusions := mergeOutcomes(ids, groups)
+	cov, err := coverage.Build(outcomes)
+	if err != nil {
+		// coverage 构造失败是代码 bug（口径不可能出现），降级成整体失败而不是返回坏数据。
+		return aggResult{}, &aggFailure{
+			ErrorType: apperr.KindCode(apperr.ErrChannelUnavailable),
+			Error:     "覆盖集合构造失败：" + err.Error(),
+			Coverage:  emptyCoverage(),
+		}
+	}
+	if truncated {
+		partial = true
+	}
+
+	res := aggResult{
+		Quotes:      quotes,
+		Offers:      sorted,
+		Coverage:    cov,
+		DepAirports: dedupeStrings(depAirports),
+		ArrAirports: dedupeStrings(arrAirports),
+		Partial:     partial,
+		Notes:       []string{fixedNote},
+		NotFound:    notFound,
+		Attempted:   attempted,
+		Conclusions: conclusions,
+		Groups:      groups,
+	}
+	if cov.AllFailed() {
+		// 全部尝试的渠道都失败：整体结论由 verdict 给出。
+		res.Partial = true
+	}
+	// 去哪儿低价库不覆盖新机场 ⇒ 必须带上说明（PRD §7.5 第一条）。
+	if containsChannel(ids, channelid.QunarLowprice) && len(cov.ChannelsSucceeded) > 0 {
+		res.Partial = true
+		res.Notes = append(res.Notes, qunarPartialNote)
+	}
+	if len(cov.ChannelsFailed) > 0 {
+		res.Notes = append(res.Notes, "部分渠道本次失败，本次报价只基于实际成功的渠道")
+	}
+	if truncated {
+		res.Notes = append(res.Notes, "部分机场组合因渠道自身上限未查完，价格可能偏高")
+	}
+	for _, id := range notFound {
+		res.Notes = append(res.Notes, "渠道 "+id.String()+" 解析不到城市，本次未参与")
+	}
+
+	if failure := a.verdict(res, timedOut(ctx)); failure != nil {
+		return res, failure
+	}
+	return res, nil
+}
+
+// queryRoute 查一条航线：渠道之间并发（同一渠道内部的请求由渠道自己串行）。
+func (a *aggregator) queryRoute(ctx context.Context, ids []channelid.ID, r routeQuery) []channelResult {
+	results := make([]channelResult, len(ids))
+	var wg sync.WaitGroup
+	for i, id := range ids {
+		wg.Add(1)
+		go func(i int, id channelid.ID) {
+			defer wg.Done()
+			results[i] = a.queryChannel(ctx, id, r)
+		}(i, id)
+	}
+	wg.Wait()
+	return results
+}
+
+// queryChannel 查一个渠道。
+func (a *aggregator) queryChannel(ctx context.Context, id channelid.ID, r routeQuery) channelResult {
+	capability, ok := channel.CapabilityOf(id)
+	if !ok {
+		return channelResult{ID: id, Status: coverage.StatusSkipped,
+			Reason: coverage.ReasonNotApplicable, Message: "未知渠道标识"}
+	}
+	// C 类（人机验证）渠道首批不走直连：按「本次不参与」跳过，不是失败。
+	if capability.AuthClass == channel.AuthClassBrowserChallenge {
+		return channelResult{ID: id, Status: coverage.StatusSkipped,
+			Reason: coverage.ReasonNotApplicable, Message: "人机验证渠道首批不接入直连（二期 sidecar）"}
+	}
+	// B 类（需凭证）渠道：没有可用凭证就安静缺席（不是故障）。
+	if capability.AuthClass == channel.AuthClassCredential {
+		return channelResult{ID: id, Status: coverage.StatusSkipped,
+			Reason:  coverage.ReasonNoCredential,
+			Message: "鉴权渠道本次未参与：本地没有可用凭证（本批未接入凭证加载与 CDP 登录）"}
+	}
+	querier, ok := a.registry.QuerierOf(id)
+	if !ok {
+		return channelResult{ID: id, Status: coverage.StatusSkipped,
+			Reason:  coverage.ReasonNotApplicable,
+			Message: "该渠道首批没有直连实现（或本进程未开启真实触网 FLIGHT_MCP_LIVE）"}
+	}
+
+	res, err := querier.Query(ctx, price.QueryRequest{
+		Dep:         r.Dep,
+		Arr:         r.Arr,
+		Dates:       r.Dates,
+		AllAirports: r.AllAirports,
+	})
+	if err != nil {
+		// 「渠道正常但确实无价」不是错误：算成功（边界清单第 20 行）。
+		if errors.Is(err, apperr.ErrNoData) {
+			return channelResult{ID: id, Status: coverage.StatusSucceeded}
+		}
+		// 被整体墙钟预算掐断 ⇒ 这个渠道**未完成**、没给出结论
+		// （整体超时的判据是「没有任何渠道结论」）。
+		//
+		// 判据是「错误是 ctx 错误 **且** 整体 ctx 已耗尽」：渠道**自己**的请求
+		// 预算耗尽（边界清单第 17 行）时整体 ctx 还活着 ⇒ 那是渠道级失败结论，
+		// 不是「未完成」。
+		unfinished := ctx.Err() != nil && isContextError(err)
+		return channelResult{
+			ID: id, Status: coverage.StatusFailed,
+			Err: normalizeChannelError(id, err), Unfinished: unfinished,
+		}
+	}
+	quotes := make([]price.Quote, 0, len(res.Quotes))
+	for _, q := range res.Quotes {
+		// 无价条目不进对外报价（PRD §3.2 第 211 行）。
+		if q.TotalCents <= 0 {
+			continue
+		}
+		quotes = append(quotes, q)
+	}
+	return channelResult{
+		ID:          id,
+		Status:      coverage.StatusSucceeded,
+		Quotes:      quotes,
+		DepAirports: res.DepAirports,
+		ArrAirports: res.ArrAirports,
+		Truncated:   res.Truncated,
+		Dropped:     res.DroppedCombinations,
+	}
+}
+
+// normalizeChannelError 把渠道级错误归一。
+//
+// 上下文类错误（整体预算耗尽 / 取消）统一按**渠道级**失败处理：
+// errorType=ChannelUnavailable、class=network（边界清单第 16 / 17 行）。
+// 整体超时（Timeout）是聚合层自己的判定，不由渠道错误反推（第 26 行）。
+func normalizeChannelError(id channelid.ID, err error) error {
+	if err == nil {
+		return nil
+	}
+	if isContextError(err) {
+		return apperr.New(apperr.ErrChannelUnavailable, apperr.ClassNetwork,
+			string(id), "mcpserver.aggregate", "渠道查询未在整体时间预算内完成")
+	}
+	return err
+}
+
+// isContextError 判断错误是不是上下文类错误（整体预算耗尽 / 取消）。
+func isContextError(err error) bool {
+	return err != nil &&
+		(errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled))
+}
+
+// mergeOutcomes 把多组渠道结局合并成一份 coverage 的输入。
+//
+// 返回：outcomes（每个渠道一条）、notFound（因城市解析不到而未参与的渠道）、
+// attempted（实际尝试过的渠道数）、conclusions（**给出了结论**的渠道数）。
+//
+// attempted 与 conclusions 的区别（李阳 2026-12-06 裁定的判据基础）：
+// 被整体预算掐断的渠道**尝试过但没给出结论** ⇒ 计入 attempted、不计入 conclusions。
+func mergeOutcomes(ids []channelid.ID, groups [][]channelResult) ([]coverage.Outcome, []channelid.ID, int, int) {
+	outcomes := make([]coverage.Outcome, 0, len(ids))
+	notFound := make([]channelid.ID, 0)
+	attempted := 0
+	conclusions := 0
+	for _, id := range ids {
+		merged, found := channelResult{}, false
+		for _, group := range groups {
+			for _, r := range group {
+				if r.ID != id {
+					continue
+				}
+				if !found {
+					merged, found = r, true
+					continue
+				}
+				merged = mergeTwo(merged, r)
+			}
+		}
+		if !found {
+			continue
+		}
+		switch merged.Status {
+		case coverage.StatusSucceeded:
+			outcomes = append(outcomes, coverage.Outcome{Channel: id, Status: coverage.StatusSucceeded})
+			attempted++
+			conclusions++
+		case coverage.StatusFailed:
+			if isNotFoundError(merged.Err) {
+				// 城市解析不到：不进任何渠道集合（边界清单第 22 行）。
+				notFound = append(notFound, id)
+				continue
+			}
+			outcomes = append(outcomes, coverage.Outcome{
+				Channel: id, Status: coverage.StatusFailed, Err: merged.Err,
+			})
+			attempted++
+			if !merged.Unfinished {
+				// 失败的渠道也**给出了结论**（失败结论）；只有被整体预算掐断、
+				// 没给出任何结论的渠道（未完成）不计入。
+				conclusions++
+			}
+		case coverage.StatusSkipped:
+			outcomes = append(outcomes, coverage.Outcome{
+				Channel: id, Status: coverage.StatusSkipped, Reason: merged.Reason,
+			})
+		}
+	}
+	return outcomes, notFound, attempted, conclusions
+}
+
+// mergeTwo 合并同一渠道在两条航线上的结局。
+//
+// 口径：任一次**真实失败结论** ⇒ 失败（整体失败优先报出来）；否则任一次成功 ⇒
+// 成功；否则 NotFound ⇒ 解析不到（不进任何集合）；否则 ⇒ 跳过。
+//
+// 「真实失败结论」≠「未完成」：被整体预算掐断的渠道没有给出结论，它不能盖掉
+// 另一条航线上真实发生的失败结论（李阳 2026-12-06 裁定的前提）。
+func mergeTwo(a, b channelResult) channelResult {
+	switch {
+	case a.Status == coverage.StatusFailed && !isNotFoundError(a.Err) && !a.Unfinished:
+		return a
+	case b.Status == coverage.StatusFailed && !isNotFoundError(b.Err) && !b.Unfinished:
+		return b
+	case a.Status == coverage.StatusSucceeded:
+		return a
+	case b.Status == coverage.StatusSucceeded:
+		return b
+	case a.Status == coverage.StatusFailed:
+		return a
+	case b.Status == coverage.StatusFailed:
+		return b
+	default:
+		return a
+	}
+}
+
+// isNotFoundError 判断错误是不是「城市 / 机场解析不到」。
+func isNotFoundError(err error) bool {
+	return err != nil && errors.Is(err, apperr.ErrNotFound)
+}
+
+// timedOut 判断整体墙钟预算是否耗尽。
+//
+// 只看 ctx 状态，**不从渠道错误反推**（边界清单第 26 行）。
+func timedOut(ctx context.Context) bool {
+	return ctx.Err() != nil
+}
+
+// verdict 判定整体结论：nil = ok=true，否则是整体级失败。
+//
+// 三种整体级失败：
+//
+//   - 整体超时（工具级 15 秒耗尽、**未取得任何渠道结论**）⇒ Timeout，四集合全空
+//     （边界清单第 26 行 + 李阳 2026-12-06 裁定：判据是「无成功**且**无失败结论」）；
+//   - 实际尝试的渠道全部解析不到城市 ⇒ NotFound，四集合全空（第 22 行）；
+//   - 实际尝试的渠道非空且全部失败 ⇒ AllChannelsUnavailable（第 23 行）。
+//
+// 整体超时的判据看的是**结论**而不是「尝试」：被整体预算掐断的渠道没给出任何结论
+// （未完成），所以「所有渠道都被掐断」⇒ Conclusions==0 ⇒ Timeout；
+// 而「有一个渠道已给出失败结论、另一个被掐断」⇒ Conclusions>0 ⇒ AllChannelsUnavailable
+// （coverage 里如实列出失败渠道）；已有成功渠道 ⇒ ok=true 返回部分结果。
+func (a *aggregator) verdict(res aggResult, isTimedOut bool) *aggFailure {
+	if isTimedOut && res.Conclusions == 0 {
+		// 构造时必须显式带 apperr.ClassTimeout：误写 ClassNetwork 会让内部 kind
+		// 退回 network、与渠道级失败同值（边界清单实现约束 3）。
+		timeoutErr := apperr.New(apperr.ErrTimeout, apperr.ClassTimeout,
+			"", "mcpserver.aggregate", "整体时间预算（15 秒）耗尽，未取得任何渠道结果")
+		return &aggFailure{
+			ErrorType: apperr.KindCode(timeoutErr),
+			Error:     "查询超出整体时间预算（15 秒），本次没有取得任何渠道结果",
+			Coverage:  emptyCoverage(),
+		}
+	}
+	if len(res.NotFound) > 0 && res.Attempted == 0 {
+		// NotFound 的渠道**不进 attempted**（mergeOutcomes 里直接 continue）⇒
+		// 「实际尝试的渠道全部解析不到城市」= **没有任何一次真正查过价**，
+		// 且至少有一个渠道是因为城市解析不到而没参与的。
+		//
+		// 口径（PRD §4.1 + 边界清单第 22 行）：
+		//   - 全部渠道 NotFound ⇒ NotFound，四集合全空；
+		//   - 部分成功 + 部分 NotFound ⇒ ok=true，成功那条的报价照常给；
+		//   - 有非 NotFound 的失败 ⇒ 走下面的 AllChannelsUnavailable。
+		return &aggFailure{
+			ErrorType: apperr.KindCode(apperr.ErrNotFound),
+			Error:     "解析不到出发或到达城市",
+			Coverage:  emptyCoverage(),
+		}
+	}
+	if res.Coverage.AllFailed() {
+		return &aggFailure{
+			ErrorType: apperr.ErrorTypeAllChannelsUnavailable,
+			Error:     "本次参与查询的渠道全部失败",
+			Coverage:  coverageDTO(res),
+		}
+	}
+	return nil
+}
+
+// coverageDTO 把领域层的覆盖集合拷进出参 DTO。
+func coverageDTO(res aggResult) Coverage {
+	cov := res.Coverage
+	out := Coverage{
+		ChannelsQueried:    append([]string{}, cov.ChannelsQueried...),
+		ChannelsSucceeded:  append([]string{}, cov.ChannelsSucceeded...),
+		ChannelsSkipped:    make([]ChannelSkipped, 0, len(cov.ChannelsSkipped)),
+		ChannelsFailed:     make([]ChannelFailed, 0, len(cov.ChannelsFailed)),
+		DepAirportsQueried: append([]string{}, res.DepAirports...),
+		ArrAirportsQueried: append([]string{}, res.ArrAirports...),
+		Partial:            res.Partial,
+		Note:               res.CoverageNote(),
+	}
+	for _, s := range cov.ChannelsSkipped {
+		out.ChannelsSkipped = append(out.ChannelsSkipped, ChannelSkipped{
+			Channel:   s.Channel,
+			Reason:    s.Reason,
+			ErrorType: s.ErrorType,
+			Message:   s.Message,
+		})
+	}
+	for _, f := range cov.ChannelsFailed {
+		out.ChannelsFailed = append(out.ChannelsFailed, ChannelFailed{
+			Channel:       f.Channel,
+			ErrorType:     f.ErrorType,
+			Class:         f.Class,
+			Message:       f.Message,
+			RetryAfterSec: f.RetryAfterSec,
+		})
+	}
+	return out
+}
+
+// CoverageNote 汇总本次覆盖情况的一句话说明（PRD §7.5）。
+func (r aggResult) CoverageNote() string {
+	parts := make([]string, 0, 3)
+	if len(r.Coverage.ChannelsSucceeded) > 0 {
+		parts = append(parts, "本次比价基于 "+strconv.Itoa(len(r.Coverage.ChannelsSucceeded))+" 个渠道")
+	}
+	if len(r.Coverage.ChannelsFailed) > 0 {
+		parts = append(parts, strconv.Itoa(len(r.Coverage.ChannelsFailed))+" 个渠道失败")
+	}
+	if len(r.Coverage.ChannelsSkipped) > 0 {
+		parts = append(parts, strconv.Itoa(len(r.Coverage.ChannelsSkipped))+" 个渠道未参与")
+	}
+	if len(parts) == 0 {
+		return "本次没有渠道参与查询"
+	}
+	return strings.Join(parts, "，")
+}
+
+// containsChannel 判断渠道集合里有没有某个渠道。
+func containsChannel(ids []channelid.ID, id channelid.ID) bool {
+	for _, v := range ids {
+		if v == id {
+			return true
+		}
+	}
+	return false
+}
+
+// dedupeStrings 去重并保持首次出现的顺序。
+func dedupeStrings(list []string) []string {
+	seen := make(map[string]bool, len(list))
+	out := make([]string, 0, len(list))
+	for _, v := range list {
+		if v == "" || seen[v] {
+			continue
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	return out
+}

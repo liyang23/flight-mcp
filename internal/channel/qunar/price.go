@@ -50,7 +50,17 @@ type LowPrice struct {
 //
 // 低价库给的是**含税的航线级聚合价**，但拿不到票面/税的拆分，
 // 所以 fare = total、tax = 0、priceBreakdownKnown = false（PRD §3.2 的约定）。
+//
+// **无价条目不是报价**（PM 裁定 2026-12-06，对齐飞猪侧 Flight.Quote）：
+// HasPrice=false 时返回 apperr.ErrNoData，**绝不**盖出 totalPrice=0 的报价。
+// PRD §3.2 第 211 行：任何渠道都必须能给出 totalPrice；无价时该条目不出现、
+// 不留 null 占位。ErrNoData 是**已有**的 kind，不新增分类、不新增对外 errorType。
 func (p LowPrice) Quote(observedAt time.Time) (price.Quote, error) {
+	if !p.HasPrice {
+		return price.Quote{}, apperr.New(apperr.ErrNoData, apperr.ClassNoData,
+			string(channelid.QunarLowprice), opGetAsyncPrice,
+			"该航线当日没有低价："+p.FlightCode)
+	}
 	q := price.Quote{
 		TotalCents:          p.TotalCents,
 		FareCents:           p.TotalCents,
@@ -59,7 +69,11 @@ func (p LowPrice) Quote(observedAt time.Time) (price.Quote, error) {
 		Currency:            price.CurrencyCNY,
 		Passenger:           price.Passenger{Adult: 1},
 		Date:                p.Date,
-		ObservedAt:          observedAt,
+		Route: price.Route{
+			DepAirport: p.DepAirport,
+			ArrAirport: p.ArrAirport,
+		},
+		ObservedAt: observedAt,
 		// 低价库给的是当前报价，不保证可出票（PRD §3.2：首批全部 bookable=false）。
 		Bookable: false,
 	}

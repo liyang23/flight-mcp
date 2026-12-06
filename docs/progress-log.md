@@ -258,6 +258,24 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 
 **测试侧已回（用例集 v4.19）**：**C42 / C43 均已关闭** —— C42 改走数据体自定义 `MarshalJSON` 路线（顶层字段与 json tag 一个都不动 ⇒ 顶层指针化与 omitempty 两条作废，已入库的 `TestMultiSourceEmptyResult` 保持原样）；C43 按裁定 6 的逐字取值写进 **TC-AC1-8**（字节级）；**TC-AC5-1** 追加「超时口径三条并列」判别条件 + 「失败体带不带 `data` 的工具判据」。**166 条 / 🔒 47 / 追溯 111-111 不变、判定断言逐字未动**（PM 已逐条核过 v4.19 的取值与裁定一致）。⏳ **可执行守门位等第三批实现入库后再写**（守门位必须后于实现，否则 HEAD 会红）⇒ 守门顺序：研发交 sha → PM 干净 clone 复验 → 同一 sha 交测试侧独立全量复跑。
 
+### 6.9 第三批收尾的落地记录（2026-12-06，研发侧补记）
+
+**背景**：§6.8 表里第 1 / 5 / 6 三条裁定要落到代码与台账。本条只记「落成什么样」与两条澄清，**§6.8 及其以前的行一行未改**（纯追加）。
+
+1. **出参 schema（§6.8 表第 1 行）**：八个工具的 `data.required` **已清空**（失败体是成功体的子集；不清空 ⇒ go-sdk 的出参校验链 `applySchema` 把失败体判成**协议级错误**，调用方拿不到 `ok=false` 的包络）；`compare_itinerary_options` / `suggest_itinerary_variants` 的 `data` 另加 `patternProperties {"^coverage$": …}` **精确开口**（这两个工具成功态顶层没有 coverage；jsonschema-go 对结构体一律 `additionalProperties=false`，不开口则失败体过不了校验）。**PRD 未动**（仍 v1.9，§4.0 / §4.3 / §7.1 一行未改）：清空必填集与 patternProperties 是**实现必需**，字段名 / 类型 / 嵌套结构 / 顶层 `ok` 必填逐字保留 ⇒ 对外契约零变更。
+   - ⚠️ **代价（明写）**：`data.required` 清空后**成功态**的出参校验也被一起放宽 —— 成功体少给 `quotes` 之类字段不会再被 SDK 拦下（`quotes: []` 等取值仍由本批守门用例字节级钉住）。
+2. **成功但无报价时的 `priceRange`（§6.8 表第 6 行）**：键在位、值是**零值区间**（`min` / `max` / `spread` 都是 0），**不是 null**；`priceRange` 保持**值类型 struct**（`internal/mcpserver/types.go`），**不改可空指针**（改指针 = 对外契约变更、要动 PRD 版本号）。
+   - ⚠️ **`dataEmpty=true` 时 `priceRange` 的 0 表示「本次没有报价」，不是「最低 0 元」** —— 消歧靠 `quotes: []` 与 `dataEmpty: true` 两个显式信号。
+   - 字节级实测（`search_flights_multi_source` 无报价）：`"priceRange":{"max":0.00,"min":0.00,"spread":0.00}`（`Money` 固定两位小数 ⇒ 字节是 `0.00`、数值是 0）、`"dataEmpty":true`、`"quotes":[]`、`"cheapest":null`、`"cheapestAny":null`；`search_flight_details` 同口径：`"quotes":[]`、`"minPrice":null`、`"maxPrice":null`。
+3. **超时判据（§6.8 表第 5 行）**：**`Timeout` 只在「15 秒墙钟耗尽**且未取得任何渠道结论**（既无成功、也无失败）」时出现** ⇒ `ok=false` + `errorType=Timeout` + 四集合全空；已取得渠道结论但无成功渠道 ⇒ `AllChannelsUnavailable`（coverage 如实列出失败渠道）；已有成功渠道 ⇒ `ok=true` 返回部分结果，**不得**用 Timeout 覆盖已有结果。
+   - 实现：`internal/mcpserver/aggregate.go` 的 `verdict` 判据由 `isTimedOut && len(res.Coverage.ChannelsSucceeded)==0` 改成 `isTimedOut && res.Conclusions == 0`；`Conclusions` = **给出了结论**的渠道数（成功，或失败但不是被整体预算掐断）。被整体预算掐断的渠道是「**未完成**」：没给出结论，但仍按渠道级失败进 `coverage.channelsFailed`（边界清单第 26 行注），**不计入** `Conclusions`。
+   - ⚠️ **`Attempted` 不能当判据**：`mergeOutcomes` 里被掐断的渠道**计入** `Attempted`（它尝试过）⇒ 拿 `Attempted == 0` 判会把「有渠道被掐断」误判成 Timeout。
+   - 守门用例：包内 `TestB3_Guard5_OverallTimeout`（桩渠道阻塞到 ctx 结束、**不产出任何结论** ⇒ Timeout）、`TestB3_TimeoutNeedsNoChannelConclusion`（渠道**自己**的预算耗尽、整体 ctx 还活着 ⇒ **不是** Timeout，是 AllChannelsUnavailable）、`TestB3_TimeoutNeedsNoConclusionNotSuccess`（一个渠道已给失败结论 + 一个被掐断 ⇒ AllChannelsUnavailable + coverage 列出失败渠道）、`TestB3_TimeoutKeepsExistingSuccess`（成功 + 被掐断 ⇒ ok=true 且保留报价）；会话级 `TestB3_FailOverallTimeoutThroughSession` 与 `TestB3_FailOverallTimeoutWithFailureConclusionThroughSession` 两条都走**完整 MCP 会话**（过 SDK 出参校验；各等满 15 秒 ⇒ 本包耗时约 31 秒，PM 已认可）。
+4. **两条澄清**（§6.8 表第 3 行 + 通用判据）：
+   - `AllChannelsUnavailable` **保留，不是「多给」**：它是 §4.0 的 errorType 枚举成员、§7.1「全部渠道失败」行也是它，只是 §4.3 的错误语义列表漏了 ⇒ 已请老四在 §4.3 补一句列举（只补列举、不动版本号）。
+   - **失败体带不带 `data` 的通用判据**：**只看这个失败有没有渠道级事实可报** —— 走聚合层、发过渠道请求的五个（§4.1 / §4.2 / §4.4 / §4.5 / §4.6）带 `data` 且只装 `coverage`；`search_airports`（§4.3）/`reauth_channel`（§4.8）/`check_channel_health`（§4.7）**不带** `data`（与 `InvalidArgument` 同形）。`handleChannelHealth` 只有「渠道名非法」这一条失败路径（走 `invalidEnvelope` ⇒ 无 data）⇒ **现状已符合，未改**。
+5. **golden 快照（§6.8 表第 1 行的「台账记一笔 + golden 快照重刷」，交付物 13）**：新增出参 schema 快照 `testdata/golden/golden_tool_schemas.json`（仓库根）与 `internal/mcpserver/testdata/golden_tool_schemas.json`（本包，**逐字节一致**），由 `internal/mcpserver/golden_tool_schemas_test.go` 的 `TestGoldenToolSchemas` 守：比对前**先归一化**（对象键排序、数字归一 ⇒ 序列化顺序变化不会假红），不一致就红并给出刷新命令 `go test ./internal/mcpserver/ -run TestGoldenToolSchemas -update`（同时刷新两份）；`scripts/verify-fixtures.sh` 第 4 项新增一条 `compare_sha_pair` 校验两份快照的 sha256 一致。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |

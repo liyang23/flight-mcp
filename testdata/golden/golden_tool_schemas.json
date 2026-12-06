@@ -1,0 +1,3597 @@
+{
+  "note": "出参 schema 是对外契约：改动会让 SDK 的出参校验行为变化，须与 PRD 一并评审后再用 -update 刷新本快照。",
+  "source": "internal/mcpserver 的 tools/list outputSchema（八个工具）",
+  "synthetic": true,
+  "tools": {
+    "check_channel_health": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "additionalProperties": false,
+          "properties": {
+            "channels": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "channel": {
+                    "type": "string"
+                  },
+                  "consecutiveFailures": {
+                    "type": "integer"
+                  },
+                  "cooldownRemainingSec": {
+                    "type": "integer"
+                  },
+                  "credentialExpiresAt": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "credentialFingerprint": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "credentialPresent": {
+                    "type": [
+                      "null",
+                      "boolean"
+                    ]
+                  },
+                  "lastCheckedAt": {
+                    "type": "string"
+                  },
+                  "lastError": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "status": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "channel",
+                  "status",
+                  "lastCheckedAt",
+                  "lastError",
+                  "cooldownRemainingSec",
+                  "consecutiveFailures"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "deferredChannels": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "channel": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "channel",
+                  "reason"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "supportedChannels": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "errorType": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "type": "object"
+    },
+    "compare_itinerary_options": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "additionalProperties": false,
+          "patternProperties": {
+            "^coverage$": {
+              "additionalProperties": false,
+              "properties": {
+                "arrAirportsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsFailed": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "channel": {
+                        "type": "string"
+                      },
+                      "class": {
+                        "type": "string"
+                      },
+                      "errorType": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "retryAfterSec": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "channel",
+                      "errorType",
+                      "message"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsSkipped": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "channel": {
+                        "type": "string"
+                      },
+                      "errorType": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "channel",
+                      "reason"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsSucceeded": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "depAirportsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "note": {
+                  "type": "string"
+                },
+                "partial": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "channelsQueried",
+                "channelsSucceeded",
+                "channelsSkipped",
+                "channelsFailed",
+                "depAirportsQueried",
+                "arrAirportsQueried",
+                "partial",
+                "note"
+              ],
+              "type": "object"
+            }
+          },
+          "properties": {
+            "baselineLabel": {
+              "type": "string"
+            },
+            "notes": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "options": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "comparable": {
+                    "type": "boolean"
+                  },
+                  "coverage": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "channelsFailed": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": [
+                          "null",
+                          "array"
+                        ]
+                      },
+                      "channelsSucceeded": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": [
+                          "null",
+                          "array"
+                        ]
+                      },
+                      "legsWithoutPrice": {
+                        "items": {
+                          "type": "integer"
+                        },
+                        "type": [
+                          "null",
+                          "array"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "channelsSucceeded",
+                      "channelsFailed",
+                      "legsWithoutPrice"
+                    ],
+                    "type": "object"
+                  },
+                  "delta": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "durationMin": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ]
+                      },
+                      "nightsPerCity": {
+                        "additionalProperties": {
+                          "type": "integer"
+                        },
+                        "type": "object"
+                      },
+                      "orderChanged": {
+                        "type": "boolean"
+                      },
+                      "price": {
+                        "type": [
+                          "null",
+                          "number"
+                        ]
+                      },
+                      "totalDays": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "price",
+                      "durationMin",
+                      "nightsPerCity",
+                      "totalDays",
+                      "orderChanged"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "durationKnown": {
+                    "type": "boolean"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "legs": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "arr": {
+                          "type": "string"
+                        },
+                        "date": {
+                          "type": "string"
+                        },
+                        "dep": {
+                          "type": "string"
+                        },
+                        "priced": {
+                          "type": "boolean"
+                        },
+                        "quote": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "bookable": {
+                              "type": "boolean"
+                            },
+                            "buildPrice": {
+                              "type": [
+                                "null",
+                                "number"
+                              ]
+                            },
+                            "cabin": {
+                              "type": [
+                                "null",
+                                "string"
+                              ]
+                            },
+                            "channel": {
+                              "type": "string"
+                            },
+                            "channelLabel": {
+                              "type": "string"
+                            },
+                            "comparable": {
+                              "type": "boolean"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "date": {
+                              "type": "string"
+                            },
+                            "detailLevel": {
+                              "type": "string"
+                            },
+                            "discount": {
+                              "type": [
+                                "null",
+                                "number"
+                              ]
+                            },
+                            "flightNo": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "note": {
+                              "type": "string"
+                            },
+                            "observedAt": {
+                              "type": "string"
+                            },
+                            "passenger": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "adult": {
+                                  "type": "integer"
+                                },
+                                "child": {
+                                  "type": "integer"
+                                },
+                                "infant": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "adult",
+                                "child",
+                                "infant"
+                              ],
+                              "type": "object"
+                            },
+                            "price": {
+                              "type": "number"
+                            },
+                            "priceBasis": {
+                              "type": "string"
+                            },
+                            "priceBreakdownKnown": {
+                              "type": "boolean"
+                            },
+                            "raw": true,
+                            "route": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "arrAirport": {
+                                  "type": "string"
+                                },
+                                "arrCity": {
+                                  "type": "string"
+                                },
+                                "arrCode": {
+                                  "type": "string"
+                                },
+                                "depAirport": {
+                                  "type": "string"
+                                },
+                                "depCity": {
+                                  "type": "string"
+                                },
+                                "depCode": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "depCity",
+                                "depCode",
+                                "depAirport",
+                                "arrCity",
+                                "arrCode",
+                                "arrAirport"
+                              ],
+                              "type": "object"
+                            },
+                            "segments": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "aircraft": {
+                                    "type": "string"
+                                  },
+                                  "arrAirport": {
+                                    "type": "string"
+                                  },
+                                  "arrTerminal": {
+                                    "type": "string"
+                                  },
+                                  "arrTime": {
+                                    "type": "string"
+                                  },
+                                  "depAirport": {
+                                    "type": "string"
+                                  },
+                                  "depTerminal": {
+                                    "type": "string"
+                                  },
+                                  "depTime": {
+                                    "type": "string"
+                                  },
+                                  "durationMin": {
+                                    "type": [
+                                      "null",
+                                      "integer"
+                                    ]
+                                  },
+                                  "flightNo": {
+                                    "type": "string"
+                                  },
+                                  "stops": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "flightNo",
+                                  "depAirport",
+                                  "depTerminal",
+                                  "depTime",
+                                  "arrAirport",
+                                  "arrTerminal",
+                                  "arrTime",
+                                  "durationMin",
+                                  "aircraft",
+                                  "stops"
+                                ],
+                                "type": "object"
+                              },
+                              "type": [
+                                "null",
+                                "array"
+                              ]
+                            },
+                            "stale": {
+                              "type": "boolean"
+                            },
+                            "stops": {
+                              "type": "integer"
+                            },
+                            "tax": {
+                              "type": "number"
+                            },
+                            "totalDurationMin": {
+                              "type": [
+                                "null",
+                                "integer"
+                              ]
+                            },
+                            "totalPrice": {
+                              "type": "number"
+                            },
+                            "transferCities": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": [
+                                "null",
+                                "array"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "channel",
+                            "channelLabel",
+                            "kind",
+                            "detailLevel",
+                            "priceBasis",
+                            "comparable",
+                            "note",
+                            "route",
+                            "date",
+                            "totalPrice",
+                            "price",
+                            "tax",
+                            "priceBreakdownKnown",
+                            "currency",
+                            "passenger",
+                            "cabin",
+                            "flightNo",
+                            "segments",
+                            "stops",
+                            "totalDurationMin",
+                            "transferCities",
+                            "buildPrice",
+                            "discount",
+                            "bookable",
+                            "stale",
+                            "observedAt"
+                          ],
+                          "type": [
+                            "null",
+                            "object"
+                          ]
+                        },
+                        "totalPrice": {
+                          "type": [
+                            "null",
+                            "number"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "dep",
+                        "arr",
+                        "date",
+                        "totalPrice",
+                        "priced",
+                        "quote"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "meetsConstraints": {
+                    "type": "boolean"
+                  },
+                  "needsUserConfirm": {
+                    "type": "boolean"
+                  },
+                  "nightsPerCity": {
+                    "additionalProperties": {
+                      "type": "integer"
+                    },
+                    "type": "object"
+                  },
+                  "priceMode": {
+                    "type": "string"
+                  },
+                  "priceStrict": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  },
+                  "quotes": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "bookable": {
+                          "type": "boolean"
+                        },
+                        "buildPrice": {
+                          "type": [
+                            "null",
+                            "number"
+                          ]
+                        },
+                        "cabin": {
+                          "type": [
+                            "null",
+                            "string"
+                          ]
+                        },
+                        "channel": {
+                          "type": "string"
+                        },
+                        "channelLabel": {
+                          "type": "string"
+                        },
+                        "comparable": {
+                          "type": "boolean"
+                        },
+                        "currency": {
+                          "type": "string"
+                        },
+                        "date": {
+                          "type": "string"
+                        },
+                        "detailLevel": {
+                          "type": "string"
+                        },
+                        "discount": {
+                          "type": [
+                            "null",
+                            "number"
+                          ]
+                        },
+                        "flightNo": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "note": {
+                          "type": "string"
+                        },
+                        "observedAt": {
+                          "type": "string"
+                        },
+                        "passenger": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "adult": {
+                              "type": "integer"
+                            },
+                            "child": {
+                              "type": "integer"
+                            },
+                            "infant": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "adult",
+                            "child",
+                            "infant"
+                          ],
+                          "type": "object"
+                        },
+                        "price": {
+                          "type": "number"
+                        },
+                        "priceBasis": {
+                          "type": "string"
+                        },
+                        "priceBreakdownKnown": {
+                          "type": "boolean"
+                        },
+                        "raw": true,
+                        "route": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "arrAirport": {
+                              "type": "string"
+                            },
+                            "arrCity": {
+                              "type": "string"
+                            },
+                            "arrCode": {
+                              "type": "string"
+                            },
+                            "depAirport": {
+                              "type": "string"
+                            },
+                            "depCity": {
+                              "type": "string"
+                            },
+                            "depCode": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "depCity",
+                            "depCode",
+                            "depAirport",
+                            "arrCity",
+                            "arrCode",
+                            "arrAirport"
+                          ],
+                          "type": "object"
+                        },
+                        "segments": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "aircraft": {
+                                "type": "string"
+                              },
+                              "arrAirport": {
+                                "type": "string"
+                              },
+                              "arrTerminal": {
+                                "type": "string"
+                              },
+                              "arrTime": {
+                                "type": "string"
+                              },
+                              "depAirport": {
+                                "type": "string"
+                              },
+                              "depTerminal": {
+                                "type": "string"
+                              },
+                              "depTime": {
+                                "type": "string"
+                              },
+                              "durationMin": {
+                                "type": [
+                                  "null",
+                                  "integer"
+                                ]
+                              },
+                              "flightNo": {
+                                "type": "string"
+                              },
+                              "stops": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "flightNo",
+                              "depAirport",
+                              "depTerminal",
+                              "depTime",
+                              "arrAirport",
+                              "arrTerminal",
+                              "arrTime",
+                              "durationMin",
+                              "aircraft",
+                              "stops"
+                            ],
+                            "type": "object"
+                          },
+                          "type": [
+                            "null",
+                            "array"
+                          ]
+                        },
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "stops": {
+                          "type": "integer"
+                        },
+                        "tax": {
+                          "type": "number"
+                        },
+                        "totalDurationMin": {
+                          "type": [
+                            "null",
+                            "integer"
+                          ]
+                        },
+                        "totalPrice": {
+                          "type": "number"
+                        },
+                        "transferCities": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": [
+                            "null",
+                            "array"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "channel",
+                        "channelLabel",
+                        "kind",
+                        "detailLevel",
+                        "priceBasis",
+                        "comparable",
+                        "note",
+                        "route",
+                        "date",
+                        "totalPrice",
+                        "price",
+                        "tax",
+                        "priceBreakdownKnown",
+                        "currency",
+                        "passenger",
+                        "cabin",
+                        "flightNo",
+                        "segments",
+                        "stops",
+                        "totalDurationMin",
+                        "transferCities",
+                        "buildPrice",
+                        "discount",
+                        "bookable",
+                        "stale",
+                        "observedAt"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "saving": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  },
+                  "stopCount": {
+                    "type": "integer"
+                  },
+                  "totalDays": {
+                    "type": "integer"
+                  },
+                  "totalDurationMin": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "totalPrice": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  },
+                  "transferCities": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "transferDurationMin": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "violations": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  }
+                },
+                "required": [
+                  "label",
+                  "legs",
+                  "totalPrice",
+                  "priceMode",
+                  "priceStrict",
+                  "totalDurationMin",
+                  "durationKnown",
+                  "transferDurationMin",
+                  "stopCount",
+                  "transferCities",
+                  "nightsPerCity",
+                  "totalDays",
+                  "coverage",
+                  "comparable",
+                  "saving",
+                  "meetsConstraints",
+                  "violations",
+                  "quotes",
+                  "needsUserConfirm"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "recommendation": {
+              "additionalProperties": false,
+              "properties": {
+                "costSummary": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "saving": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                }
+              },
+              "required": [
+                "label",
+                "saving",
+                "costSummary"
+              ],
+              "type": [
+                "null",
+                "object"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "errorType": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "type": "object"
+    },
+    "reauth_channel": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "additionalProperties": false,
+          "properties": {
+            "channel": {
+              "type": "string"
+            },
+            "credentialExpiresAt": {
+              "type": "string"
+            },
+            "credentialFingerprint": {
+              "type": "string"
+            },
+            "credentialPresent": {
+              "type": "boolean"
+            },
+            "loggedInAt": {
+              "type": "string"
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "errorType": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "type": "object"
+    },
+    "search_airports": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "additionalProperties": false,
+          "properties": {
+            "airports": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "city": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "placeType": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "name",
+                  "placeType"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "aliases": {
+              "additionalProperties": false,
+              "properties": {
+                "fliggy": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "fliggyNote": {
+                  "type": "string"
+                },
+                "iata": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "qunar": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "iata",
+                "qunar",
+                "fliggy"
+              ],
+              "type": "object"
+            },
+            "keyword": {
+              "type": "string"
+            },
+            "primary": {
+              "additionalProperties": false,
+              "properties": {
+                "city": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "placeType": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "name",
+                "placeType"
+              ],
+              "type": [
+                "null",
+                "object"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "errorType": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "type": "object"
+    },
+    "search_cheapest_dates": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "additionalProperties": false,
+          "properties": {
+            "cheapestDate": {
+              "type": "string"
+            },
+            "coverage": {
+              "additionalProperties": false,
+              "properties": {
+                "arrAirportsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsFailed": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "channel": {
+                        "type": "string"
+                      },
+                      "class": {
+                        "type": "string"
+                      },
+                      "errorType": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "retryAfterSec": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "channel",
+                      "errorType",
+                      "message"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsSkipped": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "channel": {
+                        "type": "string"
+                      },
+                      "errorType": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "channel",
+                      "reason"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsSucceeded": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "depAirportsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "note": {
+                  "type": "string"
+                },
+                "partial": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "channelsQueried",
+                "channelsSucceeded",
+                "channelsSkipped",
+                "channelsFailed",
+                "depAirportsQueried",
+                "arrAirportsQueried",
+                "partial",
+                "note"
+              ],
+              "type": "object"
+            },
+            "coveredCount": {
+              "type": "integer"
+            },
+            "dataEmpty": {
+              "type": "boolean"
+            },
+            "days": {
+              "type": "integer"
+            },
+            "deltaVsStartDate": {
+              "type": [
+                "null",
+                "number"
+              ]
+            },
+            "minPrice": {
+              "type": [
+                "null",
+                "number"
+              ]
+            },
+            "results": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "channel": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string"
+                  },
+                  "quote": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "bookable": {
+                        "type": "boolean"
+                      },
+                      "buildPrice": {
+                        "type": [
+                          "null",
+                          "number"
+                        ]
+                      },
+                      "cabin": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "channel": {
+                        "type": "string"
+                      },
+                      "channelLabel": {
+                        "type": "string"
+                      },
+                      "comparable": {
+                        "type": "boolean"
+                      },
+                      "currency": {
+                        "type": "string"
+                      },
+                      "date": {
+                        "type": "string"
+                      },
+                      "detailLevel": {
+                        "type": "string"
+                      },
+                      "discount": {
+                        "type": [
+                          "null",
+                          "number"
+                        ]
+                      },
+                      "flightNo": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "note": {
+                        "type": "string"
+                      },
+                      "observedAt": {
+                        "type": "string"
+                      },
+                      "passenger": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "adult": {
+                            "type": "integer"
+                          },
+                          "child": {
+                            "type": "integer"
+                          },
+                          "infant": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "adult",
+                          "child",
+                          "infant"
+                        ],
+                        "type": "object"
+                      },
+                      "price": {
+                        "type": "number"
+                      },
+                      "priceBasis": {
+                        "type": "string"
+                      },
+                      "priceBreakdownKnown": {
+                        "type": "boolean"
+                      },
+                      "raw": true,
+                      "route": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "arrAirport": {
+                            "type": "string"
+                          },
+                          "arrCity": {
+                            "type": "string"
+                          },
+                          "arrCode": {
+                            "type": "string"
+                          },
+                          "depAirport": {
+                            "type": "string"
+                          },
+                          "depCity": {
+                            "type": "string"
+                          },
+                          "depCode": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "depCity",
+                          "depCode",
+                          "depAirport",
+                          "arrCity",
+                          "arrCode",
+                          "arrAirport"
+                        ],
+                        "type": "object"
+                      },
+                      "segments": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "aircraft": {
+                              "type": "string"
+                            },
+                            "arrAirport": {
+                              "type": "string"
+                            },
+                            "arrTerminal": {
+                              "type": "string"
+                            },
+                            "arrTime": {
+                              "type": "string"
+                            },
+                            "depAirport": {
+                              "type": "string"
+                            },
+                            "depTerminal": {
+                              "type": "string"
+                            },
+                            "depTime": {
+                              "type": "string"
+                            },
+                            "durationMin": {
+                              "type": [
+                                "null",
+                                "integer"
+                              ]
+                            },
+                            "flightNo": {
+                              "type": "string"
+                            },
+                            "stops": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "flightNo",
+                            "depAirport",
+                            "depTerminal",
+                            "depTime",
+                            "arrAirport",
+                            "arrTerminal",
+                            "arrTime",
+                            "durationMin",
+                            "aircraft",
+                            "stops"
+                          ],
+                          "type": "object"
+                        },
+                        "type": [
+                          "null",
+                          "array"
+                        ]
+                      },
+                      "stale": {
+                        "type": "boolean"
+                      },
+                      "stops": {
+                        "type": "integer"
+                      },
+                      "tax": {
+                        "type": "number"
+                      },
+                      "totalDurationMin": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ]
+                      },
+                      "totalPrice": {
+                        "type": "number"
+                      },
+                      "transferCities": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": [
+                          "null",
+                          "array"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "channel",
+                      "channelLabel",
+                      "kind",
+                      "detailLevel",
+                      "priceBasis",
+                      "comparable",
+                      "note",
+                      "route",
+                      "date",
+                      "totalPrice",
+                      "price",
+                      "tax",
+                      "priceBreakdownKnown",
+                      "currency",
+                      "passenger",
+                      "cabin",
+                      "flightNo",
+                      "segments",
+                      "stops",
+                      "totalDurationMin",
+                      "transferCities",
+                      "buildPrice",
+                      "discount",
+                      "bookable",
+                      "stale",
+                      "observedAt"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "totalPrice": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  }
+                },
+                "required": [
+                  "date",
+                  "totalPrice",
+                  "channel",
+                  "quote"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "secondCheapestDate": {
+              "type": "string"
+            },
+            "startDate": {
+              "type": "string"
+            },
+            "totalCount": {
+              "type": "integer"
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "errorType": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "type": "object"
+    },
+    "search_flight_details": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "type": "integer"
+            },
+            "coverage": {
+              "additionalProperties": false,
+              "properties": {
+                "arrAirportsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsFailed": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "channel": {
+                        "type": "string"
+                      },
+                      "class": {
+                        "type": "string"
+                      },
+                      "errorType": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "retryAfterSec": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "channel",
+                      "errorType",
+                      "message"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsSkipped": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "channel": {
+                        "type": "string"
+                      },
+                      "errorType": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "channel",
+                      "reason"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsSucceeded": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "depAirportsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "note": {
+                  "type": "string"
+                },
+                "partial": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "channelsQueried",
+                "channelsSucceeded",
+                "channelsSkipped",
+                "channelsFailed",
+                "depAirportsQueried",
+                "arrAirportsQueried",
+                "partial",
+                "note"
+              ],
+              "type": "object"
+            },
+            "maxPrice": {
+              "type": [
+                "null",
+                "number"
+              ]
+            },
+            "minPrice": {
+              "type": [
+                "null",
+                "number"
+              ]
+            },
+            "quotes": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "bookable": {
+                    "type": "boolean"
+                  },
+                  "buildPrice": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  },
+                  "cabin": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "channel": {
+                    "type": "string"
+                  },
+                  "channelLabel": {
+                    "type": "string"
+                  },
+                  "comparable": {
+                    "type": "boolean"
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string"
+                  },
+                  "detailLevel": {
+                    "type": "string"
+                  },
+                  "discount": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  },
+                  "flightNo": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "observedAt": {
+                    "type": "string"
+                  },
+                  "passenger": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "adult": {
+                        "type": "integer"
+                      },
+                      "child": {
+                        "type": "integer"
+                      },
+                      "infant": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "adult",
+                      "child",
+                      "infant"
+                    ],
+                    "type": "object"
+                  },
+                  "price": {
+                    "type": "number"
+                  },
+                  "priceBasis": {
+                    "type": "string"
+                  },
+                  "priceBreakdownKnown": {
+                    "type": "boolean"
+                  },
+                  "raw": true,
+                  "route": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "arrAirport": {
+                        "type": "string"
+                      },
+                      "arrCity": {
+                        "type": "string"
+                      },
+                      "arrCode": {
+                        "type": "string"
+                      },
+                      "depAirport": {
+                        "type": "string"
+                      },
+                      "depCity": {
+                        "type": "string"
+                      },
+                      "depCode": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "depCity",
+                      "depCode",
+                      "depAirport",
+                      "arrCity",
+                      "arrCode",
+                      "arrAirport"
+                    ],
+                    "type": "object"
+                  },
+                  "segments": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "aircraft": {
+                          "type": "string"
+                        },
+                        "arrAirport": {
+                          "type": "string"
+                        },
+                        "arrTerminal": {
+                          "type": "string"
+                        },
+                        "arrTime": {
+                          "type": "string"
+                        },
+                        "depAirport": {
+                          "type": "string"
+                        },
+                        "depTerminal": {
+                          "type": "string"
+                        },
+                        "depTime": {
+                          "type": "string"
+                        },
+                        "durationMin": {
+                          "type": [
+                            "null",
+                            "integer"
+                          ]
+                        },
+                        "flightNo": {
+                          "type": "string"
+                        },
+                        "stops": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "flightNo",
+                        "depAirport",
+                        "depTerminal",
+                        "depTime",
+                        "arrAirport",
+                        "arrTerminal",
+                        "arrTime",
+                        "durationMin",
+                        "aircraft",
+                        "stops"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "stale": {
+                    "type": "boolean"
+                  },
+                  "stops": {
+                    "type": "integer"
+                  },
+                  "tax": {
+                    "type": "number"
+                  },
+                  "totalDurationMin": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "totalPrice": {
+                    "type": "number"
+                  },
+                  "transferCities": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  }
+                },
+                "required": [
+                  "channel",
+                  "channelLabel",
+                  "kind",
+                  "detailLevel",
+                  "priceBasis",
+                  "comparable",
+                  "note",
+                  "route",
+                  "date",
+                  "totalPrice",
+                  "price",
+                  "tax",
+                  "priceBreakdownKnown",
+                  "currency",
+                  "passenger",
+                  "cabin",
+                  "flightNo",
+                  "segments",
+                  "stops",
+                  "totalDurationMin",
+                  "transferCities",
+                  "buildPrice",
+                  "discount",
+                  "bookable",
+                  "stale",
+                  "observedAt"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "errorType": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "type": "object"
+    },
+    "search_flights_multi_source": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "additionalProperties": false,
+          "properties": {
+            "cheapest": {
+              "additionalProperties": false,
+              "properties": {
+                "bookable": {
+                  "type": "boolean"
+                },
+                "buildPrice": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                },
+                "cabin": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "channelLabel": {
+                  "type": "string"
+                },
+                "comparable": {
+                  "type": "boolean"
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "detailLevel": {
+                  "type": "string"
+                },
+                "discount": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                },
+                "flightNo": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "observedAt": {
+                  "type": "string"
+                },
+                "passenger": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "adult": {
+                      "type": "integer"
+                    },
+                    "child": {
+                      "type": "integer"
+                    },
+                    "infant": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "adult",
+                    "child",
+                    "infant"
+                  ],
+                  "type": "object"
+                },
+                "price": {
+                  "type": "number"
+                },
+                "priceBasis": {
+                  "type": "string"
+                },
+                "priceBreakdownKnown": {
+                  "type": "boolean"
+                },
+                "raw": true,
+                "route": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "arrAirport": {
+                      "type": "string"
+                    },
+                    "arrCity": {
+                      "type": "string"
+                    },
+                    "arrCode": {
+                      "type": "string"
+                    },
+                    "depAirport": {
+                      "type": "string"
+                    },
+                    "depCity": {
+                      "type": "string"
+                    },
+                    "depCode": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "depCity",
+                    "depCode",
+                    "depAirport",
+                    "arrCity",
+                    "arrCode",
+                    "arrAirport"
+                  ],
+                  "type": "object"
+                },
+                "segments": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "aircraft": {
+                        "type": "string"
+                      },
+                      "arrAirport": {
+                        "type": "string"
+                      },
+                      "arrTerminal": {
+                        "type": "string"
+                      },
+                      "arrTime": {
+                        "type": "string"
+                      },
+                      "depAirport": {
+                        "type": "string"
+                      },
+                      "depTerminal": {
+                        "type": "string"
+                      },
+                      "depTime": {
+                        "type": "string"
+                      },
+                      "durationMin": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ]
+                      },
+                      "flightNo": {
+                        "type": "string"
+                      },
+                      "stops": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "flightNo",
+                      "depAirport",
+                      "depTerminal",
+                      "depTime",
+                      "arrAirport",
+                      "arrTerminal",
+                      "arrTime",
+                      "durationMin",
+                      "aircraft",
+                      "stops"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "stale": {
+                  "type": "boolean"
+                },
+                "stops": {
+                  "type": "integer"
+                },
+                "tax": {
+                  "type": "number"
+                },
+                "totalDurationMin": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "totalPrice": {
+                  "type": "number"
+                },
+                "transferCities": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "channel",
+                "channelLabel",
+                "kind",
+                "detailLevel",
+                "priceBasis",
+                "comparable",
+                "note",
+                "route",
+                "date",
+                "totalPrice",
+                "price",
+                "tax",
+                "priceBreakdownKnown",
+                "currency",
+                "passenger",
+                "cabin",
+                "flightNo",
+                "segments",
+                "stops",
+                "totalDurationMin",
+                "transferCities",
+                "buildPrice",
+                "discount",
+                "bookable",
+                "stale",
+                "observedAt"
+              ],
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "cheapestAny": {
+              "additionalProperties": false,
+              "properties": {
+                "bookable": {
+                  "type": "boolean"
+                },
+                "buildPrice": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                },
+                "cabin": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "channelLabel": {
+                  "type": "string"
+                },
+                "comparable": {
+                  "type": "boolean"
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "detailLevel": {
+                  "type": "string"
+                },
+                "discount": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                },
+                "flightNo": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "observedAt": {
+                  "type": "string"
+                },
+                "passenger": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "adult": {
+                      "type": "integer"
+                    },
+                    "child": {
+                      "type": "integer"
+                    },
+                    "infant": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "adult",
+                    "child",
+                    "infant"
+                  ],
+                  "type": "object"
+                },
+                "price": {
+                  "type": "number"
+                },
+                "priceBasis": {
+                  "type": "string"
+                },
+                "priceBreakdownKnown": {
+                  "type": "boolean"
+                },
+                "raw": true,
+                "route": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "arrAirport": {
+                      "type": "string"
+                    },
+                    "arrCity": {
+                      "type": "string"
+                    },
+                    "arrCode": {
+                      "type": "string"
+                    },
+                    "depAirport": {
+                      "type": "string"
+                    },
+                    "depCity": {
+                      "type": "string"
+                    },
+                    "depCode": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "depCity",
+                    "depCode",
+                    "depAirport",
+                    "arrCity",
+                    "arrCode",
+                    "arrAirport"
+                  ],
+                  "type": "object"
+                },
+                "segments": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "aircraft": {
+                        "type": "string"
+                      },
+                      "arrAirport": {
+                        "type": "string"
+                      },
+                      "arrTerminal": {
+                        "type": "string"
+                      },
+                      "arrTime": {
+                        "type": "string"
+                      },
+                      "depAirport": {
+                        "type": "string"
+                      },
+                      "depTerminal": {
+                        "type": "string"
+                      },
+                      "depTime": {
+                        "type": "string"
+                      },
+                      "durationMin": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ]
+                      },
+                      "flightNo": {
+                        "type": "string"
+                      },
+                      "stops": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "flightNo",
+                      "depAirport",
+                      "depTerminal",
+                      "depTime",
+                      "arrAirport",
+                      "arrTerminal",
+                      "arrTime",
+                      "durationMin",
+                      "aircraft",
+                      "stops"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "stale": {
+                  "type": "boolean"
+                },
+                "stops": {
+                  "type": "integer"
+                },
+                "tax": {
+                  "type": "number"
+                },
+                "totalDurationMin": {
+                  "type": [
+                    "null",
+                    "integer"
+                  ]
+                },
+                "totalPrice": {
+                  "type": "number"
+                },
+                "transferCities": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "channel",
+                "channelLabel",
+                "kind",
+                "detailLevel",
+                "priceBasis",
+                "comparable",
+                "note",
+                "route",
+                "date",
+                "totalPrice",
+                "price",
+                "tax",
+                "priceBreakdownKnown",
+                "currency",
+                "passenger",
+                "cabin",
+                "flightNo",
+                "segments",
+                "stops",
+                "totalDurationMin",
+                "transferCities",
+                "buildPrice",
+                "discount",
+                "bookable",
+                "stale",
+                "observedAt"
+              ],
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "coverage": {
+              "additionalProperties": false,
+              "properties": {
+                "arrAirportsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsFailed": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "channel": {
+                        "type": "string"
+                      },
+                      "class": {
+                        "type": "string"
+                      },
+                      "errorType": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "retryAfterSec": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "channel",
+                      "errorType",
+                      "message"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsSkipped": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "channel": {
+                        "type": "string"
+                      },
+                      "errorType": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "channel",
+                      "reason"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsSucceeded": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "depAirportsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "note": {
+                  "type": "string"
+                },
+                "partial": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "channelsQueried",
+                "channelsSucceeded",
+                "channelsSkipped",
+                "channelsFailed",
+                "depAirportsQueried",
+                "arrAirportsQueried",
+                "partial",
+                "note"
+              ],
+              "type": "object"
+            },
+            "dataEmpty": {
+              "type": "boolean"
+            },
+            "notes": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "priceRange": {
+              "additionalProperties": false,
+              "properties": {
+                "max": {
+                  "type": "number"
+                },
+                "min": {
+                  "type": "number"
+                },
+                "spread": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "min",
+                "max",
+                "spread"
+              ],
+              "type": "object"
+            },
+            "query": {
+              "additionalProperties": false,
+              "properties": {
+                "arr": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "dep": {
+                  "type": "string"
+                },
+                "passengers": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "adult": {
+                      "type": "integer"
+                    },
+                    "child": {
+                      "type": "integer"
+                    },
+                    "infant": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "adult",
+                    "child",
+                    "infant"
+                  ],
+                  "type": "object"
+                },
+                "tripType": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "dep",
+                "arr",
+                "date",
+                "tripType",
+                "passengers"
+              ],
+              "type": "object"
+            },
+            "quotes": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "bookable": {
+                    "type": "boolean"
+                  },
+                  "buildPrice": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  },
+                  "cabin": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "channel": {
+                    "type": "string"
+                  },
+                  "channelLabel": {
+                    "type": "string"
+                  },
+                  "comparable": {
+                    "type": "boolean"
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string"
+                  },
+                  "detailLevel": {
+                    "type": "string"
+                  },
+                  "discount": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  },
+                  "flightNo": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "observedAt": {
+                    "type": "string"
+                  },
+                  "passenger": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "adult": {
+                        "type": "integer"
+                      },
+                      "child": {
+                        "type": "integer"
+                      },
+                      "infant": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "adult",
+                      "child",
+                      "infant"
+                    ],
+                    "type": "object"
+                  },
+                  "price": {
+                    "type": "number"
+                  },
+                  "priceBasis": {
+                    "type": "string"
+                  },
+                  "priceBreakdownKnown": {
+                    "type": "boolean"
+                  },
+                  "raw": true,
+                  "route": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "arrAirport": {
+                        "type": "string"
+                      },
+                      "arrCity": {
+                        "type": "string"
+                      },
+                      "arrCode": {
+                        "type": "string"
+                      },
+                      "depAirport": {
+                        "type": "string"
+                      },
+                      "depCity": {
+                        "type": "string"
+                      },
+                      "depCode": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "depCity",
+                      "depCode",
+                      "depAirport",
+                      "arrCity",
+                      "arrCode",
+                      "arrAirport"
+                    ],
+                    "type": "object"
+                  },
+                  "segments": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "aircraft": {
+                          "type": "string"
+                        },
+                        "arrAirport": {
+                          "type": "string"
+                        },
+                        "arrTerminal": {
+                          "type": "string"
+                        },
+                        "arrTime": {
+                          "type": "string"
+                        },
+                        "depAirport": {
+                          "type": "string"
+                        },
+                        "depTerminal": {
+                          "type": "string"
+                        },
+                        "depTime": {
+                          "type": "string"
+                        },
+                        "durationMin": {
+                          "type": [
+                            "null",
+                            "integer"
+                          ]
+                        },
+                        "flightNo": {
+                          "type": "string"
+                        },
+                        "stops": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "flightNo",
+                        "depAirport",
+                        "depTerminal",
+                        "depTime",
+                        "arrAirport",
+                        "arrTerminal",
+                        "arrTime",
+                        "durationMin",
+                        "aircraft",
+                        "stops"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "stale": {
+                    "type": "boolean"
+                  },
+                  "stops": {
+                    "type": "integer"
+                  },
+                  "tax": {
+                    "type": "number"
+                  },
+                  "totalDurationMin": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "totalPrice": {
+                    "type": "number"
+                  },
+                  "transferCities": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  }
+                },
+                "required": [
+                  "channel",
+                  "channelLabel",
+                  "kind",
+                  "detailLevel",
+                  "priceBasis",
+                  "comparable",
+                  "note",
+                  "route",
+                  "date",
+                  "totalPrice",
+                  "price",
+                  "tax",
+                  "priceBreakdownKnown",
+                  "currency",
+                  "passenger",
+                  "cabin",
+                  "flightNo",
+                  "segments",
+                  "stops",
+                  "totalDurationMin",
+                  "transferCities",
+                  "buildPrice",
+                  "discount",
+                  "bookable",
+                  "stale",
+                  "observedAt"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "errorType": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "type": "object"
+    },
+    "suggest_itinerary_variants": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "additionalProperties": false,
+          "patternProperties": {
+            "^coverage$": {
+              "additionalProperties": false,
+              "properties": {
+                "arrAirportsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsFailed": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "channel": {
+                        "type": "string"
+                      },
+                      "class": {
+                        "type": "string"
+                      },
+                      "errorType": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "retryAfterSec": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "channel",
+                      "errorType",
+                      "message"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsSkipped": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "channel": {
+                        "type": "string"
+                      },
+                      "errorType": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "channel",
+                      "reason"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "channelsSucceeded": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "depAirportsQueried": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "note": {
+                  "type": "string"
+                },
+                "partial": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "channelsQueried",
+                "channelsSucceeded",
+                "channelsSkipped",
+                "channelsFailed",
+                "depAirportsQueried",
+                "arrAirportsQueried",
+                "partial",
+                "note"
+              ],
+              "type": "object"
+            }
+          },
+          "properties": {
+            "notes": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "options": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "changeSummary": {
+                    "type": "string"
+                  },
+                  "comparable": {
+                    "type": "boolean"
+                  },
+                  "coverage": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "channelsFailed": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": [
+                          "null",
+                          "array"
+                        ]
+                      },
+                      "channelsSucceeded": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": [
+                          "null",
+                          "array"
+                        ]
+                      },
+                      "legsWithoutPrice": {
+                        "items": {
+                          "type": "integer"
+                        },
+                        "type": [
+                          "null",
+                          "array"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "channelsSucceeded",
+                      "channelsFailed",
+                      "legsWithoutPrice"
+                    ],
+                    "type": "object"
+                  },
+                  "delta": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "durationMin": {
+                        "type": [
+                          "null",
+                          "integer"
+                        ]
+                      },
+                      "nightsPerCity": {
+                        "additionalProperties": {
+                          "type": "integer"
+                        },
+                        "type": "object"
+                      },
+                      "orderChanged": {
+                        "type": "boolean"
+                      },
+                      "price": {
+                        "type": [
+                          "null",
+                          "number"
+                        ]
+                      },
+                      "totalDays": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "price",
+                      "durationMin",
+                      "nightsPerCity",
+                      "totalDays",
+                      "orderChanged"
+                    ],
+                    "type": [
+                      "null",
+                      "object"
+                    ]
+                  },
+                  "durationKnown": {
+                    "type": "boolean"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "legs": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "arr": {
+                          "type": "string"
+                        },
+                        "date": {
+                          "type": "string"
+                        },
+                        "dep": {
+                          "type": "string"
+                        },
+                        "priced": {
+                          "type": "boolean"
+                        },
+                        "quote": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "bookable": {
+                              "type": "boolean"
+                            },
+                            "buildPrice": {
+                              "type": [
+                                "null",
+                                "number"
+                              ]
+                            },
+                            "cabin": {
+                              "type": [
+                                "null",
+                                "string"
+                              ]
+                            },
+                            "channel": {
+                              "type": "string"
+                            },
+                            "channelLabel": {
+                              "type": "string"
+                            },
+                            "comparable": {
+                              "type": "boolean"
+                            },
+                            "currency": {
+                              "type": "string"
+                            },
+                            "date": {
+                              "type": "string"
+                            },
+                            "detailLevel": {
+                              "type": "string"
+                            },
+                            "discount": {
+                              "type": [
+                                "null",
+                                "number"
+                              ]
+                            },
+                            "flightNo": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "note": {
+                              "type": "string"
+                            },
+                            "observedAt": {
+                              "type": "string"
+                            },
+                            "passenger": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "adult": {
+                                  "type": "integer"
+                                },
+                                "child": {
+                                  "type": "integer"
+                                },
+                                "infant": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "adult",
+                                "child",
+                                "infant"
+                              ],
+                              "type": "object"
+                            },
+                            "price": {
+                              "type": "number"
+                            },
+                            "priceBasis": {
+                              "type": "string"
+                            },
+                            "priceBreakdownKnown": {
+                              "type": "boolean"
+                            },
+                            "raw": true,
+                            "route": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "arrAirport": {
+                                  "type": "string"
+                                },
+                                "arrCity": {
+                                  "type": "string"
+                                },
+                                "arrCode": {
+                                  "type": "string"
+                                },
+                                "depAirport": {
+                                  "type": "string"
+                                },
+                                "depCity": {
+                                  "type": "string"
+                                },
+                                "depCode": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "depCity",
+                                "depCode",
+                                "depAirport",
+                                "arrCity",
+                                "arrCode",
+                                "arrAirport"
+                              ],
+                              "type": "object"
+                            },
+                            "segments": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "aircraft": {
+                                    "type": "string"
+                                  },
+                                  "arrAirport": {
+                                    "type": "string"
+                                  },
+                                  "arrTerminal": {
+                                    "type": "string"
+                                  },
+                                  "arrTime": {
+                                    "type": "string"
+                                  },
+                                  "depAirport": {
+                                    "type": "string"
+                                  },
+                                  "depTerminal": {
+                                    "type": "string"
+                                  },
+                                  "depTime": {
+                                    "type": "string"
+                                  },
+                                  "durationMin": {
+                                    "type": [
+                                      "null",
+                                      "integer"
+                                    ]
+                                  },
+                                  "flightNo": {
+                                    "type": "string"
+                                  },
+                                  "stops": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "flightNo",
+                                  "depAirport",
+                                  "depTerminal",
+                                  "depTime",
+                                  "arrAirport",
+                                  "arrTerminal",
+                                  "arrTime",
+                                  "durationMin",
+                                  "aircraft",
+                                  "stops"
+                                ],
+                                "type": "object"
+                              },
+                              "type": [
+                                "null",
+                                "array"
+                              ]
+                            },
+                            "stale": {
+                              "type": "boolean"
+                            },
+                            "stops": {
+                              "type": "integer"
+                            },
+                            "tax": {
+                              "type": "number"
+                            },
+                            "totalDurationMin": {
+                              "type": [
+                                "null",
+                                "integer"
+                              ]
+                            },
+                            "totalPrice": {
+                              "type": "number"
+                            },
+                            "transferCities": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": [
+                                "null",
+                                "array"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "channel",
+                            "channelLabel",
+                            "kind",
+                            "detailLevel",
+                            "priceBasis",
+                            "comparable",
+                            "note",
+                            "route",
+                            "date",
+                            "totalPrice",
+                            "price",
+                            "tax",
+                            "priceBreakdownKnown",
+                            "currency",
+                            "passenger",
+                            "cabin",
+                            "flightNo",
+                            "segments",
+                            "stops",
+                            "totalDurationMin",
+                            "transferCities",
+                            "buildPrice",
+                            "discount",
+                            "bookable",
+                            "stale",
+                            "observedAt"
+                          ],
+                          "type": [
+                            "null",
+                            "object"
+                          ]
+                        },
+                        "totalPrice": {
+                          "type": [
+                            "null",
+                            "number"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "dep",
+                        "arr",
+                        "date",
+                        "totalPrice",
+                        "priced",
+                        "quote"
+                      ],
+                      "type": "object"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "meetsConstraints": {
+                    "type": "boolean"
+                  },
+                  "needsUserConfirm": {
+                    "type": "boolean"
+                  },
+                  "nightsPerCity": {
+                    "additionalProperties": {
+                      "type": "integer"
+                    },
+                    "type": "object"
+                  },
+                  "origin": {
+                    "type": "string"
+                  },
+                  "priceMode": {
+                    "type": "string"
+                  },
+                  "priceStrict": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  },
+                  "saving": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  },
+                  "stopCount": {
+                    "type": "integer"
+                  },
+                  "totalDays": {
+                    "type": "integer"
+                  },
+                  "totalDurationMin": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "totalPrice": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  },
+                  "transferCities": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  },
+                  "transferDurationMin": {
+                    "type": [
+                      "null",
+                      "integer"
+                    ]
+                  },
+                  "violations": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "null",
+                      "array"
+                    ]
+                  }
+                },
+                "required": [
+                  "label",
+                  "origin",
+                  "changeSummary",
+                  "legs",
+                  "totalPrice",
+                  "priceMode",
+                  "priceStrict",
+                  "totalDurationMin",
+                  "durationKnown",
+                  "transferDurationMin",
+                  "stopCount",
+                  "transferCities",
+                  "nightsPerCity",
+                  "totalDays",
+                  "coverage",
+                  "comparable",
+                  "saving",
+                  "meetsConstraints",
+                  "violations",
+                  "needsUserConfirm"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
+            },
+            "recommendation": {
+              "additionalProperties": false,
+              "properties": {
+                "costSummary": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "saving": {
+                  "type": [
+                    "null",
+                    "number"
+                  ]
+                }
+              },
+              "required": [
+                "label",
+                "saving",
+                "costSummary"
+              ],
+              "type": [
+                "null",
+                "object"
+              ]
+            }
+          },
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "errorType": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "type": "object"
+    }
+  }
+}
