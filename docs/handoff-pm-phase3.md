@@ -1,0 +1,55 @@
+# PM 阶段交接 · 第三批收口（2026-12-06）
+
+> 新会话（换会话后）从这里起步。本文件 ≤200 行，只写指针，不复述背景。
+> 配套：`docs/handoff-template.md`（派工/交接模板）、`docs/progress-log.md`（台账，权威）、`docs/spec/prd-flight-mcp.md`（契约权威）。
+
+## 一、当前基线
+
+- repo：`/Users/liyang129/code/flight-mcp`，HEAD = 本文件所在提交（`docs/handoff-pm-phase3.md` + `docs/handoff-template.md` 那一笔）。
+- 契约权威：**PRD v1.9**（`66f61f4` + 路径笔误更正 `8889ac7`，版本号仍 v1.9）。
+- 台账：`docs/progress-log.md` —— §6.7（失败包络四条）、**§6.8（本轮七条裁定）**、**§8.5（token 精细化方案）**。
+- 用例集：老大-测试 **v4.19**（166 条 / 🔒47 / 111-111 不变，C42/C43 已关闭）。
+- 技能规格 v1.5；符号清单 `422a8a3`；边界清单 v3（26 行）；`docs/step1-symbol-inventory.md`。
+
+## 二、已做
+
+1. **第三批对外口径七条已裁定并回信**（台账 §6.8）：schema 清空 `data.required` + compare/suggest 的 `patternProperties ^coverage$`（不改 PRD）；`search_airports`/`reauth_channel`/`check_channel_health` 失败体不带 `data`；`AllChannelsUnavailable` 保留（请老四在 §4.3 补列举）；NotFound 时 `coverage.partial` 不出现；**超时口径以 §7.1 矩阵行为准**（`Timeout` 只在「15 秒耗尽且未取得任何渠道结论」时）；C43 取「键都在、值诚实」（`priceRange` 保持值类型 struct）；解法 A 点头，形态 = **数据体自定义 `MarshalJSON` + 未导出 `failedOnly`** ⇒ 台账 §6.7 第 5/7 条作废、第 8 条保留。
+2. **PM 侧实测**：工作区在途代码 build/vet 通过，`go test ./internal/mcpserver/... -count=1` 全绿（15.9s）；研发自建 `batch3_failure_test.go` 覆盖失败体只含 coverage、成功态键齐全、部分 NotFound 保留报价、InvalidArgument 无 data。
+3. **token 精细化方案落地**：台账 §8.5（`efdf0a4`）；`memory/token_guard.py` + `UserPromptSubmit`/`SessionStart` hook 已挂（备份 `~/.claude/settings.json.bak-20261206-token-guard`）；派工/交接模板 `docs/handoff-template.md`。
+4. **owner 已授权**（2026-12-06「确认实施」）：PM 可主动 `orca bot new-chat`；三方 bot 换会话不需要 owner 授权。
+
+## 三、未做 / 在等谁
+
+| 谁 | 等什么 | 唤醒方式 |
+|---|---|---|
+| 大姐夫-研发 | 修 NotFound 判定 bug（`aggregate.go:469`）+ **改 `verdict` 一处**（超时判据：须「无成功**且**无失败结论」才 Timeout）⇒ 交**一笔** sha + `go test ./... -count=1` 原始输出 | agent 邮件 |
+| 老四-产品 | PRD 补四条澄清（§4.0 data 适用范围 / §4.3 补列举 / §7.1 超时三条并列 / §4.1 无报价取值），**不动版本号** | agent 邮件 |
+| 老大-测试 | 守门位**后于实现**再写；等 PM 交同一 sha 做独立全量复跑 | PM 派工 |
+| **owner** | ① **item 15**：授权一次真实上游冒烟（飞猪国内 + 去哪儿低价库，免登录免签名只读）—— 唯一能把飞猪 `priceBasis` 从 `tax_unknown` 变成确证值的途径（PRD §11 Q10），回填 U1/U2/U5/U8/U9；PM 建议授权 ② PRD v1.9 审核 | item 15 / item 1 |
+
+## 四、下一步命令（可直接跑）
+
+```bash
+# 1) 研发交 sha 后：干净 clone 复验（PM 只跑一次，不重复）
+cd /Users/liyang129/code/flight-mcp && git archive <sha> | (mkdir -p /tmp/fm-<sha> && tar -x -C /tmp/fm-<sha>)
+cd /tmp/fm-<sha> && go build ./... && go vet ./... && gofmt -l . && go test ./internal/mcpserver/... ./internal/suggest/... -count=1
+
+# 2) 同一 sha 交测试侧独立全量复跑（由测试侧跑，输出原样贴回）
+# 3) 收口后刷符号清单 + 开 L4 golden（item 2）
+# 4) token 用量复算（每阶段一次即可）
+python3 ~/.claude/projects/-Users-liyang129--orca-bots-bot-3/memory/token_delta.py --since=<ISO> ~/.claude/projects/-Users-liyang129--orca-bots-bot-{3,4,5,6} ~/.claude/projects/-Users-liyang129-code-flight-mcp
+python3 ~/.claude/projects/-Users-liyang129--orca-bots-bot-3/memory/token_guard.py
+```
+
+## 五、口径指针（不贴长文）
+
+- 失败包络四条（带 data / 只装 coverage / 四集合是数组 / 参数非法不带 data）⇒ PRD v1.9 §4.0
+- 出参 schema 两处（清空 `data.required`、compare/suggest 的 `patternProperties ^coverage$`）⇒ 台账 §6.8 裁定 1
+- 超时三条并列 ⇒ PRD v1.9 §7.1（矩阵行为准）+ 台账 §6.8 裁定 5
+- C43 取值 ⇒ 台账 §6.8 裁定 6 + 用例集 v4.19 的 TC-AC1-8
+- 守门十条 ⇒ `docs/handoff-batch3.md` §4.3
+- 三方分工：产品 = 老四-产品、实施 = 大姐夫-研发、测试 = 老大-测试；**owner 只与 PM 对齐目标与验收**
+
+## 六、PM 纪律（换会话后照旧，细则见台账 §8.4/§8.5）
+
+每轮 ≤1 封出信且一次问完；回信 ≤200 字（一行结论 + 指针）；不跑全量测试、不重挖数字（数字由执行方给）；命令收窄（`grep -m`、`Read` 带区间、`inbox --limit 3`）；上下文 > 80k 或轮次 > 60 ⇒ 换会话（已授权）。
