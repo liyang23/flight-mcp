@@ -312,7 +312,8 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 
 1. **验收复核的明细**（PM 逐项核过，便于日后追溯）：yaml `:375` 的 `stop` → number（国际线 `:614` 类型值未动、只加「未验证」注）；两份既有夹具 `"stop": "0"` → 数字 `0`；新增**自造**夹具 `search_stop_numeric.json`（标 `"synthetic": true`，归档真实响应正文未入库）；新增契约用例 `TestContract_FliggyStopAcceptsNumberAndBuildPriceAtFlightTop`。实现侧对齐两个根因：`buildPriceOf` = **顶层优先 / cabin 兜底**、`amountOf` 走 `rawText`（数字与字符串都收）。研发另做**红→绿闭环**（干净 clone 把 `Stop` 回退成 string ⇒ 4 条用例变红）⇒ 回归网确实锁得住。**对外口径未动**：PRD / 边界清单 / `internal/price` / 出参 DTO 一字未改，`detail` 文案按约定未改。
 2. **`Stops` 未知位的 backlog 触发条件**（§6.12 第 9 条只给了结论）：触发 = 出现 `stop` 缺失的真实样本，或 owner/产品要求对外区分「解析不出」与「真的是 0」⇒ 那时才动 PRD 版本号 + golden 重出。
-3. **item 1 下一步已派工**：Go 版服务的**跑批命令**写进 `scripts/` 与 `README`（owner 拍板第 ④ 条；也是 item 1 done-means ②「可复现的触网冒烟」的前置）—— 本轮**只交付命令与 `--dry-run` 路径、零真实请求**；owner 在 item 15 授权后，才由研发跑真实冒烟并回填 U 清单。
+3. **item 1 下一步已派工**：Go 版服务的**跑批命令**写进 `scripts/` 与 `README`（owner 拍板第 ④ 条；也是 item 1 done-means ②「可复现的触网冒烟」的前置）—— 本轮**只交付命令与 `--dry-run` 路径、零真实请求**；owner 在 item 15 授权后，才由研发跑真实冒烟并回填 U 清单。派工记录：dispatch `ctx_86472d8d9f3d`，硬边界 = 不动 `internal/`、`cmd/`，不改 PRD/边界清单/出参 DTO/台账，归档真实响应正文不得入库、不得进夹具，提交用显式路径禁 `git add -A`。
+4. **守门第 3 步通过（老大-测试回执）**：基线 `3114069` 上 `go test ./... -count=1` **11 包 ok / 0 FAIL**，顶层 PASS 299、子用例 PASS 154；断言按 PRD 澄清①（被整体预算掐断的渠道进 `channelsFailed` + `channelsQueried`）；用例集 **v4.21**、边界清单 v3.1 零差异；包级数 suggest 62 / mcpserver 36。下一轮基线会有 PM 的两处**文档**订正（`2a3522b`）与台账增量（`228bd7e`）—— **不动代码与出参**，无须重跑用例集。
 
 ## 七、风险与阻塞
 
