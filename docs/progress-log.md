@@ -19,13 +19,18 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 
 ## 二、当前阶段
 
+> **阶段收口交接（2026-12-06 第一批收口时写，给下一个会话看）**
+> 第一批**已收口**（验收点 `c500ec7`，全量 264 顶层 PASS / 0 FAIL）；第三批 spec 已交研发（`docs/handoff-batch3.md`，`58bc4eb`）。
+> **下一个会话要做的三件事**：① 收到研发交第三批 sha → 干净 clone（`git archive <sha>`）复验 build/vet/gofmt + `internal/mcpserver` + `internal/suggest` → 把**同一个 sha** 交测试侧全量复跑；② 第三批收口后再刷一次 `docs/step1-symbol-inventory.md`（基线会从 `c500ec7` 前移），**并锁 L4 golden 基准**；③ 跑 L4 golden 比对（规格 §3.1 / §3.3 / §6 / §7.1 / §8 是基准，`SKILL.md` 是实现物）。
+> **仍在 owner 手上**：真实上游冒烟授权（item 15）—— 未点头前**不许**跑真实请求。
+
 | 阶段 | 状态 |
 |---|---|
 | Phase 1 迁移与基座 | ✅ 已完成（物料 + `channel-facts.md` / `channel-facts.yaml` 已入库，固定文案以 PRD §3.2 为唯一权威） |
-| Phase 2 Go 版 MCP 服务 | 🔄 Step 0/1 已入库；**Step 2 第一批产出已在工作区**（`internal/suggest` 19 个导出符号到位、build 通过、tag 已解、全绿），🔄 研发只读评审中 → 提交 → 交符号清单 |
-| Phase 2 渠道适配器 | ⏳ 第二批，紧接第一批 |
-| Phase 2 聚合层 | ⏳ 第三批（`internal/mcpserver` 聚合与出参填充，**L4 golden 的前置**），第二批一落地就起 |
-| Phase 3 skill | 规格 v1.5 / PRD **v1.8** 已定稿；**SKILL.md 已定稿**；待 Step 2 与聚合层落地后做 **L4 golden 比对** |
+| Phase 2 Go 版 MCP 服务 | ✅ **第一批（`internal/suggest`）已收口**：实现 `7e499ef` + 守门位 `c500ec7`，干净 clone `internal/suggest` 59 PASS / 0 FAIL，全量 264 顶层 PASS / 0 FAIL |
+| Phase 2 渠道适配器 | ✅ 第二批已入库（去哪儿 `763cdef`、飞猪国内 `c5bbc79` + 两级回退 `7ccb3e8`/`207e60e`） |
+| Phase 2 聚合层 | 🔄 **第三批进行中**（`internal/mcpserver` 聚合与出参填充，**L4 golden 的前置**）—— spec `docs/handoff-batch3.md` 已交研发，研发在途（工作树已见 `internal/suggest/ac8_batch3_l0_test.go`）；等研发交 sha → PM 干净 clone 复验 → 测试侧在同 sha 全量复跑 |
+| Phase 3 skill | 规格 v1.5 / PRD **v1.8** 已定稿；**SKILL.md 已定稿**；待第三批聚合层落地后做 **L4 golden 比对** |
 
 **基准链（唯一权威）**：PRD v1.6 → v1.7（`c328638`）→ **v1.8（`2f23f2b`）**（§4.1 的 `channelsSkipped.reason` 枚举补第四个值 `malformed_credential`，**只补列举、未改口径**，除这一处外 v1.8 = v1.7）；skill 规格 v1.4 → **v1.5（`94ac67b`）**；`SKILL.md` = `1076a5b` + `b0d1df0` + `f3e4c44`（§0 指针 → PRD v1.7 / 规格 v1.5）+ PM 补的一行（§0 PRD 指针 → **v1.8**）。**版本号约定（新增）**：PRD 版本号**只在口径变更时 +1**；列举补齐、章节号更正、指针同步这类**不改版本号**，免得每次都牵动三处指针。
 **L4 golden 基准 = 规格 §3.1 / §3.3 / §6 / §7.1 / §8**；`SKILL.md` 是实现物、不是基准。
@@ -256,3 +261,14 @@ PM 整个会话（跨全历史）累计 **1138** 次模型调用、原始 **111.
 | `token_tools2.py --since=<ISO> <bot 目录…>` | 按工具名统计调用次数 + tool_result 大小分布 |
 
 用法示例：`python3 token_delta.py --since=2026-12-05T20:08:50+08:00 ~/.claude/projects/-Users-liyang129--orca-bots-bot-{3,4,5,6}`
+
+### 8.7 owner 2026-12-06 拍板（**这两条是执行方式，不是指标**）
+
+| 问题 | owner 决定 | 对纪律的影响 |
+|---|---|---|
+| **Token Plan 配额** | **先不扩配额，按新纪律压一周再看** | 8.4 的 10 条纪律是**唯一的**压消耗手段（不是靠加额度）；一周后按 §8.2 的口径复测一次，再看要不要提额 |
+| **授权 PM 按需换会话** | **只在阶段收口时换一次**（**不是**每 30–40 轮主动换） | 8.4 第 2 条「主动换会话（上下文 >120k 或轮次 >120）」**按此收窄**：只在**一个交付阶段验收完、下一阶段 spec 已交、我在等对方回信**的时刻换一次；平时不换 |
+
+**「阶段收口」的可判定标准**（避免每次都自己解释）：① 当前阶段的验收点已产出并通过（干净 clone 复验 + 测试侧全量复跑都绿）；② 下一阶段的 spec 已交给对应执行方；③ 我手上没有在途实现工作，只是在等回信。**三条同时成立才算一次收口。**
+
+**本项目第一次收口**：第一批（验收点 `c500ec7`，2026-12-06）—— 三条同时成立 ⇒ **执行了一次换会话**，下一阶段 = 第三批（聚合层与出参填充）。
