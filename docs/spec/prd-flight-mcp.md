@@ -1,7 +1,7 @@
 # 细化需求说明：flight-mcp —— Go 版多渠道比价 MCP 服务 + 行程票价建议 skill
 
-- 文档版本：**v1.10**
-- 日期：2026-12-06（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 于 2026-12-05 同日增补；v1.9 / v1.10 于 2026-12-06）
+- 文档版本：**v1.11**
+- 日期：2026-12-06（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 于 2026-12-05 同日增补；v1.9 / v1.10 / v1.11 于 2026-12-06）
 - 作者：老四-产品（v1.3 的改动由 大姐夫-研发 按 李阳-项目经理 的裁定代改，老四-产品复核并补全 §11 Q10 及相关条目）
 - 需求方：李阳-项目经理（转 owner 2026-12-05 两句话需求 + 三条追加决定）
 - 实施： 大姐夫-研发　　测试： 老大-测试
@@ -92,6 +92,8 @@
 7. **对外字段集 / 类型 / 嵌套结构 / 判定语义 / 逐字话术取值一律未变**：本次只收窄**首批范围**（哪些渠道参与比价），响应结构、`comparable` 公式、`priceBasis` 常量表取值、逐字话术都不动。
 8. **三处指针牵动**：skill 规格 **v1.6 → v1.7**、SKILL.md §0 指针、用例集头部指针（**v4.23 → v4.24**，指针切 PRD v1.10 / 规格 v1.7；**用例条数、🔒数、追溯矩阵不动**）、台账基准链。
 9. **§4.7 渠道健康工具同步（补齐 v1.10 裁定）**：`check_channel_health` 的 `supportedChannels` **只列首批三个国内线渠道**（`qunar_lowprice` / `qunar_list` / `fliggy_domestic`）；延后渠道一律进 `deferredChannels` —— `fliggy_intl_detail`（需人机验证（x5），与 cookie 无关，走 sidecar，二期）与 **`fliggy_intl_calendar`（国际线，owner 2026-12-06 拍板首批只做国内线，本期不实现）**。**`supportedChannels` / `deferredChannels` 两个字段本身、类型与结构未变**，只是取值随首批范围收窄而同步 —— 避免把「没有直连适配器、首批明确不实现」的渠道列进受支持清单，**对外不再声称首批支持国际日期级比价**。显式点名 `fliggy_intl_calendar` 仍然合法：`channels` 里如实报它的健康状态，但它**不进 `supportedChannels`**、仍在 `deferredChannels` 里（同一工具不出现两套标准）。
+
+**v1.11 澄清 ①**（李阳-项目经理 2026-12-06 裁定；**只把已落地的失败体口径写回正文** ⇒ 版本号 +1）—— `reauth_channel` 失败体口径落地（工具级失败：`ok=false`、带 `data` 只装 `coverage`；`InvalidArgument` 不带 `data`）；§4.0 L565 与 §3.7.3 L529 两处正文对齐（item 22 第 1 期复核 P1-2）。**对外字段集、类型、嵌套结构、判定语义与逐字话术取值一律未变**（实现侧早已按此口径落地于 commit `ac6038b`，本次是文档回写）。**指针待同步（本次按派工硬边界未动）**：SKILL.md §0 的 PRD 版本指针、skill 规格「与 PRD 的分工」的 PRD 版本指针、用例集头部指针、台账基准链 —— 仍指向 PRD v1.10。
 
 ---
 
@@ -524,7 +526,7 @@ flight-mcp（Go 服务，stdio）
 | `login_state_missing` | 登录页走完了，但拿不到含 `JSESSIONID` 的 cookie | 不写凭证文件 | 「去哪儿登录看起来成功了，但没拿到登录态（缺 JSESSIONID），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。」 |
 | `credential_store_unwritable` | 凭证目录/文件创建或写入失败（权限、磁盘、路径被占用） | 不写、**不得**降级为明文环境变量 | 「登录成功了，但凭证没能保存到本地（无法写入 ~/.config/flight-mcp/credentials.json）。本次去哪儿渠道未启用，请检查该目录权限。」 |
 
-**共同要求**：这四类**全部是渠道级失败**，**不得**让整次比价失败；其他渠道的报价必须完整返回；`ok` 仍为 `true`，失败渠道进 `coverage.channelsFailed[]`，原因写在该条目的 `reason` 字段。**任何失败分支都不得清空或覆盖已有的凭证**（C-12）。
+**共同要求**：这四类**在比价场景里全部是渠道级失败**，**不得**让整次比价失败；其他渠道的报价必须完整返回；**比价场景**下 `ok` 仍为 `true`，失败渠道进 `coverage.channelsFailed[]`，原因写在该条目的 `reason` 字段。**但直接调用 `reauth_channel` 工具自身（§4.8）时，这四类失败对该次工具调用而言是工具级失败** ⇒ `ok=false`、响应体带 `data` 且只装 `coverage`（口径见 §4.0）；其 `InvalidArgument` 仍不带 `data`。**任何失败分支都不得清空或覆盖已有的凭证**（C-12）。
 
 #### 3.7.4 本节新增的两条硬约束
 
@@ -560,7 +562,7 @@ flight-mcp（Go 服务，stdio）
 
 部分渠道失败**不导致整体失败**：`ok=true`，并在 `data.coverage.channelsFailed[]` 里逐条列出失败渠道与原因。
 
-**失败包络带 `data`（v1.9 新增）**：**走聚合层、真的发过渠道比价的五个工具**（§4.1 `search_flights_multi_source` / §4.2 `search_flight_details` / §4.4 `search_cheapest_dates` / §4.5 `compare_itinerary_options` / §4.6 `suggest_itinerary_variants`）在**整体级失败（`ok=false`）**时，响应体**带 `data`，其中只装 `coverage`**（即 `data.coverage`）。**`search_airports`（§4.3）、`reauth_channel`（§4.8）、`check_channel_health`（§4.7）的失败体不带 `data`**（与 `InvalidArgument` 同形）—— 这三个工具不产出 coverage。依据两条：① **§7.1 的两行要求 coverage 在响应体里可观察** ——「整体超时」行写明各集合的归属（被整体预算掐断的渠道进 `channelsFailed`、其余集合无条目时为 `[]`）、「全部渠道失败」行写 coverage 集合「全部」；② **coverage 的家在 §4.1 的响应结构里就是 `data.coverage`** —— §4.0 原先的失败示意（无 `data`）与 §7.1 不自洽。
+**失败包络带 `data`（v1.9 新增）**：**走聚合层、真的发过渠道比价的五个工具**（§4.1 `search_flights_multi_source` / §4.2 `search_flight_details` / §4.4 `search_cheapest_dates` / §4.5 `compare_itinerary_options` / §4.6 `suggest_itinerary_variants`）在**整体级失败（`ok=false`）**时，响应体**带 `data`，其中只装 `coverage`**（即 `data.coverage`）。**`search_airports`（§4.3）与 `check_channel_health`（§4.7）的失败体不带 `data`**（与 `InvalidArgument` 同形）—— 这两个工具不产出 coverage。**`reauth_channel`（§4.8）单列**：它**产出 coverage**（本次渠道尝试的结果），故它的**工具级失败（`ok=false`）响应体带 `data`、其中只装 `coverage`** —— §3.7.3 的四类 CDP 登录失败对 `reauth_channel` **工具自身调用**而言是**工具级失败**（口径见 §3.7.3）；其 `InvalidArgument` 仍**不带 `data`**（§4.0「参数非法（`InvalidArgument`）不带 `data`」条）。依据两条：① **§7.1 的两行要求 coverage 在响应体里可观察** ——「整体超时」行写明各集合的归属（被整体预算掐断的渠道进 `channelsFailed`、其余集合无条目时为 `[]`）、「全部渠道失败」行写 coverage 集合「全部」；② **coverage 的家在 §4.1 的响应结构里就是 `data.coverage`** —— §4.0 原先的失败示意（无 `data`）与 §7.1 不自洽（`reauth_channel` 产出 coverage，故同样适用依据②）。
 
 - **数据字段整体缺席**：`quotes` / `cheapest` / `cheapestAny` / `priceRange` / `options` / `dates` / `aliases` / `count` / `minPrice` / `maxPrice` / `notes` / `dataEmpty` 等**一律不出现**——不是空数组、不是 `null`、不是空对象占位。
 - **`coverage` 的四个渠道集合必须存在、且都是数组**：`channelsQueried` / `channelsSucceeded` / `channelsSkipped` / `channelsFailed` **没有条目时是空数组 `[]`**；**不许 `null`、不许字段缺失**。各失败情形的集合内容按 §7.1 对应行填（上面的示例取「整体超时」行的一种形态：**没有渠道被整体预算掐断时**四集合全空；**只要有渠道被掐断**（尝试过、未给出结论），那些渠道就进 `channelsFailed`。「全部渠道失败」行则实际尝试的渠道进 `channelsQueried` 与 `channelsFailed`）。
