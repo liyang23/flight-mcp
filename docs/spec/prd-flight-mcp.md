@@ -1,7 +1,7 @@
 # 细化需求说明：flight-mcp —— Go 版多渠道比价 MCP 服务 + 行程票价建议 skill
 
-- 文档版本：**v1.8**
-- 日期：2026-12-05（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 同日增补）
+- 文档版本：**v1.9**
+- 日期：2026-12-06（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 于 2026-12-05 同日增补；v1.9 于 2026-12-06）
 - 作者：老四-产品（v1.3 的改动由 大姐夫-研发 按 李阳-项目经理 的裁定代改，老四-产品复核并补全 §11 Q10 及相关条目）
 - 需求方：李阳-项目经理（转 owner 2026-12-05 两句话需求 + 三条追加决定）
 - 实施： 大姐夫-研发　　测试： 老大-测试
@@ -68,6 +68,12 @@
 **v1.8 澄清（不动版本号，2026-12-05；只把既有规则写明确，口径未变）**：§3.2 补 `segments[].durationMin` 的 `null` 规则；§7.6 补「未知一律 `null`、判未知只认 `durationKnown`、已知 0 是合法值不得改写成 `null`」；补「option 的 leg 不带时长字段」。**这三处是把 §4.5 / §7.6 已有的规则写明确 + 加一条禁令，不新增口径** —— 版本号不动，三处指针（SKILL.md / 用例集 / 台账）均不牵动。
 
 **v1.8 澄清（不动版本号，2026-12-06；只把既有规则写明确 + 补一条边界行为，口径未变）**：① **§4.6 候选生成规则②** 把 `cities` 的所指写明为**整条行程的城市序列（含首末两端）** —— 故 `cities.length ≤ 6` 时可排列的中间城市 ≤ 4、全排列 ≤ 24 个排列（原文括注写的「排列数 ≤ 120」是同一句里的粗算，按中间城市数算是 ≤ 24）；并**补一条边界行为**：`cities.length > 6` **不报错、也不生成顺序调整候选**（加中转站、平移日期两类候选照常）—— 与实现现状一致（`internal/suggest/candidates.go` 的 `maxPermutationCities = 4`），**无代码改动**。② **§5.2 表下补「R-5 的判定口径」**：R-5 按**夜数**判定（本层只有日期粒度、拿不到起降时刻，小时口径判不了，§7.6），`minStayHours` 按 **1 夜 = 24 小时**向上取整折算成夜数（12 ⇒ 至少 1 夜），**过境不过夜（0 夜）不适用 R-5**，每城停留夜数**不得少于基准方案**（顺序调整须逐一相等，§5.3）—— 与实现现状一致（`internal/suggest/judge.go` 的 `minStayNights` 与 R-5 判定），**无代码改动**。**这两处是把 §4.6 / §5.1 / §5.2 / §5.3 已有的规则写明确，不新增口径** —— 版本号不动，三处指针（SKILL.md / 用例集 / 台账）均不牵动。
+
+**v1.9 变更**（李阳-项目经理 2026-12-06 裁定；**对外响应字段集变更**，故版本号 +1）：
+
+1. **§4.0 失败包络带 `data`**：整体级失败（`ok=false`）的响应体由「`{ok, error, errorType}`」三字段改为**四字段** —— 外加 `data`，其中**只装 `coverage`**（`data.coverage`）。依据两条：① **§7.1 的两行要求 coverage 在响应体里可观察** ——「整体超时」行写「空（四集合全空）」、「全部渠道失败」行写 coverage 集合「全部」；② **coverage 的家在 §4.1 的响应结构里就是 `data.coverage`** —— §4.0 原先的失败示意（无 `data`）与 §7.1 不自洽。
+2. **三条配套规则（写在 §4.0 正文）**：① **数据字段整体缺席** —— `quotes` / `cheapest` / `cheapestAny` / `priceRange` / `options` / `dates` / `aliases` / `count` / `minPrice` / `maxPrice` / `notes` / `dataEmpty` 等**一律不出现**（不是空数组、不是 `null`、不是空对象占位）；② **`coverage` 的四个渠道集合必须存在、且都是数组** —— 无条目时是 `[]`，**不许 `null`、不许字段缺失**（各失败情形的集合内容按 §7.1 对应行填）；③ **参数非法（`InvalidArgument`）不带 `data`** —— 它在发起任何渠道查询之前就失败，没有 coverage 可报（§7.1 该行 coverage 列为「—」）。
+3. **§7.1、§4.1 及其它章节一律不动**（§7.1 本来就是这个口径）。**连带**：SKILL.md §0 指针、用例集头部指针、台账基准链由李阳-项目经理刷；测试侧 AC-5.1 逐行断言里「整体超时」「全部渠道失败」两行加 `data.coverage` 断言。
 
 ---
 
@@ -524,10 +530,18 @@ flight-mcp（Go 服务，stdio）
 
 ```json
 { "ok": true,  "data": { ... } }
-{ "ok": false, "error": "人类可读原因", "errorType": "InvalidArgument" }
+{ "ok": false, "error": "人类可读原因", "errorType": "Timeout",
+  "data": { "coverage": { "channelsQueried": [], "channelsSucceeded": [],
+                          "channelsSkipped": [], "channelsFailed": [] } } }
 ```
 
 部分渠道失败**不导致整体失败**：`ok=true`，并在 `data.channelsFailed[]` 里逐条列出失败渠道与原因。
+
+**失败包络带 `data`（v1.9 新增）**：整体级失败（`ok=false`）的响应体**带 `data`，其中只装 `coverage`**（即 `data.coverage`）。依据两条：① **§7.1 的两行要求 coverage 在响应体里可观察** ——「整体超时」行写「空（四集合全空）」、「全部渠道失败」行写 coverage 集合「全部」；② **coverage 的家在 §4.1 的响应结构里就是 `data.coverage`** —— §4.0 原先的失败示意（无 `data`）与 §7.1 不自洽。
+
+- **数据字段整体缺席**：`quotes` / `cheapest` / `cheapestAny` / `priceRange` / `options` / `dates` / `aliases` / `count` / `minPrice` / `maxPrice` / `notes` / `dataEmpty` 等**一律不出现**——不是空数组、不是 `null`、不是空对象占位。
+- **`coverage` 的四个渠道集合必须存在、且都是数组**：`channelsQueried` / `channelsSucceeded` / `channelsSkipped` / `channelsFailed` **没有条目时是空数组 `[]`**；**不许 `null`、不许字段缺失**。各失败情形的集合内容按 §7.1 对应行填（上面的示例取「整体超时」行：四集合全空；「全部渠道失败」行则实际尝试的渠道进 `channelsQueried` 与 `channelsFailed`）。
+- **参数非法（`InvalidArgument`）不带 `data`**：它在发起任何渠道查询之前就失败，没有 coverage 可报（§7.1 该行 coverage 列为「—」）。
 
 **errorType 枚举（全服务统一）**
 
