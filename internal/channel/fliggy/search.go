@@ -59,8 +59,11 @@ type Flight struct {
 	ArrTime string
 	// Stops 是经停次数（0 = 直飞；取不到按 0 处理）。
 	//
-	// 来源是上游的**真实字段** data.flight[].stop（上游给的是数字；
-	// 解析不出时保持零值，不把「解析失败」当成 0 出对外）。
+	// 来源是上游的**真实字段** data.flight[].stop（上游给的是数字）。
+	//
+	// 解析不出时保持零值 —— ⚠️ Stops 是**普通 int、没有「未知」表示位**，
+	// 所以「解析不出」与「真的是 0（直飞）」对外**不可分辨**
+	//（对外形态是 int，与 PRD §3.2 的样例一致；本条是既有行为，本次修复未改）。
 	Stops int
 	// FlightType 是机型。
 	FlightType string
@@ -362,7 +365,10 @@ func normalizeFlights(raws []rawFlight, airlineNames, airportNames map[string]st
 // 走本包既有的 rawText 手法：数字 → 数字文本、字符串 → 字符串内容。
 //
 // 解析不出（null / 空 / 布尔 / 非法串 / 负数）⇒ 返回 false，
-// 由调用方**保持零值**（f.Stops 留 0），不把「解析失败」当成 0 出对外。
+// 由调用方**保持零值**（f.Stops 留 0）。
+//
+// ⚠️ Stops 是普通 int、**没有「未知」表示位** ⇒ 「解析不出」与「真的是 0（直飞）」
+// 对外不可分辨（既有行为，本次修复未改；对外形态是 int，与 PRD §3.2 的样例一致）。
 func stopsOf(raw json.RawMessage) (int, bool) {
 	text, ok := rawText(raw)
 	if !ok {
