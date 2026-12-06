@@ -372,7 +372,7 @@ channels:
         - {path: "data.flight[].arrAirport", type: string}
         - {path: "data.flight[].arrTerm", type: string}
         - {path: "data.flight[].arrTime", type: string, format: "YYYY-MM-DD HH:MM:SS"}
-        - {path: "data.flight[].stop", type: string, desc: "\"0\" = 直飞"}
+        - {path: "data.flight[].stop", type: number, desc: "0 = 直飞；上游给的是数字（归档真实国内载荷 49/49 条为 JSON number，0 条字符串），历史形态可能是字符串"}
         - {path: "data.flight[].flightType", type: string, desc: "机型"}
         - {path: "data.flight[].cabin.specialType", type: string, desc: "舱位，如 经济舱"}
         - {path: "data.flight[].cabin.cabin", type: string}
@@ -386,6 +386,8 @@ channels:
       # price_fallback_order 是**上游接口事实**（上游可能出现哪些价格字段），**不是对外口径**。
       # 对外口径按 PRD §3.2 / AC-2.3：回退只有两级（price → ticketPrice）；
       # buildPrice 不作对外 totalPrice（只作独立字段、不参与排序、不可用于跨渠道比价）—— PM 裁定 2026-12-06。
+      # buildPrice 的**层级是航班顶层**（data.flight[].buildPrice：归档真实国内载荷 49/49 条在顶层，
+      # cabin.buildPrice 0/49 不存在）⇒ 适配器取值为「顶层优先、cabin 兜底」，只从 cabin 取会永远取不到。
       price_fallback_order: [price, ticketPrice, buildPrice]
       currency: CNY
       tax_included: true
@@ -609,7 +611,7 @@ channels:
         - {path: "data.flights[].arrTerminal", type: string}
         - {path: "data.flights[].arrTime", type: string}
         - {path: "data.flights[].duration", type: string}
-        - {path: "data.flights[].stop", type: string}
+        - {path: "data.flights[].stop", type: string, desc: "未验证：国际线载荷样本缺失，类型未实测（国内线实测为数字，见 data.flight[].stop）"}
         - {path: "data.flights[].planeType", type: string}
         - {path: "data.flights[].price", type: int}
       price_field: data.flights[].price

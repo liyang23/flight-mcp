@@ -57,7 +57,10 @@ type Flight struct {
 	DepTime string
 	// ArrTime 是原始到达时刻文本。
 	ArrTime string
-	// Stops 是经停次数（"0" = 直飞；取不到按 0 处理）。
+	// Stops 是经停次数（0 = 直飞；取不到按 0 处理）。
+	//
+	// 来源是上游的**真实字段** data.flight[].stop（上游给的是数字；
+	// 解析不出时保持零值，不把「解析失败」当成 0 出对外）。
 	Stops int
 	// FlightType 是机型。
 	FlightType string
@@ -267,17 +270,29 @@ func (a *Adapter) SearchOW(ctx context.Context, dep, arr, date string, roundTrip
 
 // rawFlight 是飞猪返回的一条航班（原始形态）。
 type rawFlight struct {
-	FlightNo    string   `json:"flightNo"`
-	AirlineCode string   `json:"airlineCode"`
-	DepAirport  string   `json:"depAirport"`
-	DepTerm     string   `json:"depTerm"`
-	DepTime     string   `json:"depTime"`
-	ArrAirport  string   `json:"arrAirport"`
-	ArrTerm     string   `json:"arrTerm"`
-	ArrTime     string   `json:"arrTime"`
-	Stop        string   `json:"stop"`
-	FlightType  string   `json:"flightType"`
-	Cabin       rawCabin `json:"cabin"`
+	FlightNo    string `json:"flightNo"`
+	AirlineCode string `json:"airlineCode"`
+	DepAirport  string `json:"depAirport"`
+	DepTerm     string `json:"depTerm"`
+	DepTime     string `json:"depTime"`
+	ArrAirport  string `json:"arrAirport"`
+	ArrTerm     string `json:"arrTerm"`
+	ArrTime     string `json:"arrTime"`
+	// Stop 是经停次数。
+	//
+	// **上游给的是数字**（归档真实国内载荷 49/49 条为 JSON number），
+	// 历史形态也可能是字符串 ⇒ 用 RawMessage 收两种形态。
+	//
+	// 为什么不用 `string` 或 `int`：Go 的 json.Unmarshal 对**数组**是全有全无语义 ——
+	// flight[] 里任意一条的任意一个叶子字段类型不匹配，**整个 data 就解不出来**，
+	// 49 条航班一起归零（根因见 docs/fliggy-parse-offline-analysis.md §2 H1）。
+	Stop       json.RawMessage `json:"stop"`
+	FlightType string          `json:"flightType"`
+	// BuildPrice 是航司舱位基准价，**在航班顶层**（真实上游 49/49 条都在顶层，
+	// cabin.buildPrice 反而 0/49 不存在）⇒ 只从 cabin 取会永远取不到（H3）。
+	// 保留 cabin 侧兜底是为了兼容两种形态（顶层优先、cabin 兜底）。
+	BuildPrice json.RawMessage `json:"buildPrice"`
+	Cabin      rawCabin        `json:"cabin"`
 }
 
 // rawCabin 是舱位价格块。
@@ -320,7 +335,7 @@ func normalizeFlights(raws []rawFlight, airlineNames, airportNames map[string]st
 		if f.Airline == "" {
 			f.Airline = raw.AirlineCode
 		}
-		if stops, err := strconv.Atoi(strings.TrimSpace(raw.Stop)); err == nil && stops >= 0 {
+		if stops, ok := stopsOf(raw.Stop); ok {
 			f.Stops = stops
 		}
 		// 价格两级回退：price → ticketPrice（buildPrice 不作对外价）。
@@ -330,7 +345,8 @@ func normalizeFlights(raws []rawFlight, airlineNames, airportNames map[string]st
 			f.HasPrice = true
 		}
 		// buildPrice 另作独立字段返回（不参与排序，AC-2.3）。
-		if cents, ok := amountOf(raw.Cabin.BuildPrice); ok {
+		// 层级：航班顶层优先、cabin 兜底（真实上游在顶层）。
+		if cents, ok := amountOf(buildPriceOf(raw)); ok {
 			f.BuildPriceCents = cents
 			f.HasBuildPrice = true
 		}
@@ -338,6 +354,37 @@ func normalizeFlights(raws []rawFlight, airlineNames, airportNames map[string]st
 		out = append(out, f)
 	}
 	return out
+}
+
+// stopsOf 把上游的 stop 字段解析成经停次数。
+//
+// **两种形态都认**：数字（真实上游形态，归档 49/49 条）与字符串（历史形态）。
+// 走本包既有的 rawText 手法：数字 → 数字文本、字符串 → 字符串内容。
+//
+// 解析不出（null / 空 / 布尔 / 非法串 / 负数）⇒ 返回 false，
+// 由调用方**保持零值**（f.Stops 留 0），不把「解析失败」当成 0 出对外。
+func stopsOf(raw json.RawMessage) (int, bool) {
+	text, ok := rawText(raw)
+	if !ok {
+		return 0, false
+	}
+	stops, err := strconv.Atoi(strings.TrimSpace(text))
+	if err != nil || stops < 0 {
+		return 0, false
+	}
+	return stops, true
+}
+
+// buildPriceOf 取 buildPrice 的原始值：**航班顶层优先、cabin 兜底**。
+//
+// 真实上游把 buildPrice 放在**航班顶层**（归档真实载荷 49/49 条在顶层、
+// cabin.buildPrice 0/49 不存在）⇒ 只从 cabin 取会永远取不到。
+// 顶层缺失 / null / 非数字时回落到 cabin，两种形态都兼容。
+func buildPriceOf(raw rawFlight) json.RawMessage {
+	if _, ok := amountOf(raw.BuildPrice); ok {
+		return raw.BuildPrice
+	}
+	return raw.Cabin.BuildPrice
 }
 
 // fallbackPrice 按 price → ticketPrice 的顺序取第一个可用价格（分）。

@@ -412,6 +412,72 @@ func TestContract_FliggyPricePreferredOverFallback(t *testing.T) {
 	}
 }
 
+// TestContract_FliggyStopAcceptsNumberAndBuildPriceAtFlightTop 锁住两个真实上游形态：
+//
+//  1. data.flight[].stop 上游给的是**数字**（归档真实国内载荷 49/49 条为 JSON number）。
+//     声明成 string 会让 Go 的 json.Unmarshal **整个 flight[] 数组失败** ⇒ 整包 parse 失败、
+//     49 条航班一起归零（根因见 docs/fliggy-parse-offline-analysis.md §2 H1）。
+//     数字与字符串两种形态都必须能解析。
+//  2. buildPrice 在**航班顶层**（不在 cabin 里；归档真实载荷顶层 49/49、cabin 0/49）
+//     ⇒ 只从 cabin 取会永远取不到（同文 §2 H3）。
+func TestContract_FliggyStopAcceptsNumberAndBuildPriceAtFlightTop(t *testing.T) {
+	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/city_search.do" {
+			return fliggyCityResponse(map[string]string{"广州": "CAN", "成都": "CTU"}, req), nil
+		}
+		return fliggyResponse(http.StatusOK, fliggyFixture(t, "search_stop_numeric.json"), nil), nil
+	}}
+	a := fliggyNewAdapter(t, transport)
+
+	result, err := a.SearchOW(context.Background(), "广州", "成都", "2026-12-21", false)
+	if err != nil {
+		t.Fatalf("SearchOW 报错：%v", err)
+	}
+	if len(result.Flights) != 3 {
+		t.Fatalf("航班数 = %d，期望 3", len(result.Flights))
+	}
+
+	// 第 1 条：stop 是**数字** 0（真实上游形态）。
+	first := result.Flights[0]
+	if first.Stops != 0 {
+		t.Errorf("第 1 条经停 = %d，期望 0（stop 为数字 0）", first.Stops)
+	}
+	if !first.HasPrice || first.PriceCents != 25000 {
+		t.Errorf("第 1 条对外价 = %d 分（has=%v），期望 25000", first.PriceCents, first.HasPrice)
+	}
+	// buildPrice 在**航班顶层**（190 元）⇒ 必须拿到。
+	if !first.HasBuildPrice || first.BuildPriceCents != 19000 {
+		t.Errorf("第 1 条 buildPrice = %d 分（has=%v），期望 19000（航班顶层）",
+			first.BuildPriceCents, first.HasBuildPrice)
+	}
+
+	// 第 2 条：stop 是**字符串** "1"（历史形态）⇒ 字符串形态不能被改坏。
+	second := result.Flights[1]
+	if second.Stops != 1 {
+		t.Errorf("第 2 条经停 = %d，期望 1（stop 为字符串 \"1\"）", second.Stops)
+	}
+	if !second.HasPrice || second.PriceCents != 48000 {
+		t.Errorf("第 2 条对外价 = %d 分（has=%v），期望 48000（ticketPrice）", second.PriceCents, second.HasPrice)
+	}
+	// buildPrice 只在 cabin 里 ⇒ 顶层取不到时兜底到 cabin。
+	if !second.HasBuildPrice || second.BuildPriceCents != 30000 {
+		t.Errorf("第 2 条 buildPrice = %d 分（has=%v），期望 30000（cabin 兜底）",
+			second.BuildPriceCents, second.HasBuildPrice)
+	}
+
+	// 第 3 条：stop 是 null ⇒ 解析不出就**保持零值**，不报错、也不把失败当成 0 语义。
+	third := result.Flights[2]
+	if third.Stops != 0 {
+		t.Errorf("第 3 条经停 = %d，期望 0（stop 为 null，保持零值）", third.Stops)
+	}
+	if !third.HasPrice || third.PriceCents != 61000 {
+		t.Errorf("第 3 条对外价 = %d 分（has=%v），期望 61000", third.PriceCents, third.HasPrice)
+	}
+	if third.HasBuildPrice {
+		t.Errorf("第 3 条没有 buildPrice，HasBuildPrice 必须是 false（却拿到 %d 分）", third.BuildPriceCents)
+	}
+}
+
 // TestContract_FliggyBuildPriceNotUsedForSorting 断言 buildPrice 不参与排序（AC-2.3）。
 func TestContract_FliggyBuildPriceNotUsedForSorting(t *testing.T) {
 	// 两条航班：A 的到手价 330、buildPrice 100；B 的到手价 400、buildPrice 50。

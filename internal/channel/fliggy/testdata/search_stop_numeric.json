@@ -1,0 +1,70 @@
+{
+  "synthetic": true,
+  "_note": "合成用例：stop 的三种形态（数字 / 字符串 / null）+ buildPrice 的两个层级（航班顶层 / cabin 兜底）。全部为假值，结构照上游形状自造。",
+  "data": {
+    "aircodeNameMap": {
+      "CZ": "南方航空",
+      "MU": "东方航空",
+      "HU": "吉祥航空"
+    },
+    "airportMap": {
+      "CAN": "广州白云",
+      "CTU": "成都天府"
+    },
+    "flight": [
+      {
+        "flightNo": "CZ9001",
+        "airlineCode": "CZ",
+        "depTime": "2026-12-21 09:00:00",
+        "arrTime": "2026-12-21 12:00:00",
+        "depAirport": "CAN",
+        "depTerm": "T1",
+        "arrAirport": "CTU",
+        "arrTerm": "T2",
+        "stop": 0,
+        "flightType": "空客320",
+        "buildPrice": 190,
+        "cabin": {
+          "price": 250,
+          "specialType": "经济舱",
+          "discount": "8.5"
+        }
+      },
+      {
+        "flightNo": "MU9002",
+        "airlineCode": "MU",
+        "depTime": "2026-12-21 14:00:00",
+        "arrTime": "2026-12-21 17:30:00",
+        "depAirport": "CAN",
+        "depTerm": "T1",
+        "arrAirport": "CTU",
+        "arrTerm": "T2",
+        "stop": "1",
+        "flightType": "波音737-800",
+        "cabin": {
+          "ticketPrice": "480",
+          "buildPrice": 300,
+          "specialType": "经济舱",
+          "discount": "9.0"
+        }
+      },
+      {
+        "flightNo": "HU9003",
+        "airlineCode": "HU",
+        "depTime": "2026-12-21 18:00:00",
+        "arrTime": "2026-12-21 21:00:00",
+        "depAirport": "CAN",
+        "depTerm": "T2",
+        "arrAirport": "CTU",
+        "arrTerm": "T1",
+        "stop": null,
+        "flightType": "空客321",
+        "cabin": {
+          "price": 610,
+          "specialType": "经济舱",
+          "discount": "7.5"
+        }
+      }
+    ]
+  }
+}

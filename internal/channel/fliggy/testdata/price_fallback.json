@@ -20,7 +20,7 @@
         "depTerm": "T2",
         "arrAirport": "PEK",
         "arrTerm": "T3",
-        "stop": "0",
+        "stop": 0,
         "flightType": "空客320",
         "cabin": {
           "buildPrice": "450",
@@ -37,7 +37,7 @@
         "depTerm": "T1",
         "arrAirport": "PEK",
         "arrTerm": "T2",
-        "stop": "0",
+        "stop": 0,
         "flightType": "波音737-800",
         "cabin": {
           "ticketPrice": "400",
