@@ -223,6 +223,9 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 4. 实现注意：`internal/mcpserver/types.go` 的 **`Envelope[T].Data`**（⚠️ 原写 `Response[T]` 是 PM 引用错类型名，2026-12-06 更正）带 `omitempty` ⇒ 失败路径给 nil 指针会让 `data` 整条消失，**失败路径必须给非 nil 的 Data**。
 5. **失败时 `data` 的序列化结果只有 `coverage` 一个键**（字节级断言锁）。形态 = **每工具一个「成功/失败共用」的数据体**，不给失败单独造 DTO：MCP 出参 schema 由 Out 的静态类型生成 ⇒ 一个工具只能有一个 Out 类型 ⇒ 独立失败 DTO 与 `Envelope[T]` 泛型不能共存；且 8 份空 DTO 更容易让实现顺手加回字段（第三批现状正是「拿零值当失败体」⇒ 顶层 8 个键全出现）。实现四条：① 顶层非 `coverage` 字段一律 `omitempty`，`coverage` 永不加；② 顶层零值但必填的字段（`count`/`dataEmpty`/`days`/`coveredCount`/`totalCount`）改指针并显式赋值，结构体字段（`query`/`priceRange`/`aliases`）同理（结构体的 omitempty 不生效）；③ **时长四字段的禁 omitempty 约束不变**（它们在数组元素与 option 内，数组缺席时不会序列化出来）；④ 成功路径把 PRD 要求的顶层键全部显式赋值 + 加「成功时键齐全」断言。
 6. **参数非法路径 `data` 整体缺席**（没有渠道尝试 ⇒ 没有 coverage）—— 保持现状。
+7. **顶层 slice / map 字段也要指针化**（2026-12-06 补，研发已入库断言 `tools_test.go:126` 触发）：Go 的 `encoding/json` 里 `omitempty` 对 slice 是 **len==0 就省略** ⇒ 成功态无报价时 `quotes` 会被吞掉、`"quotes": []` 这个键消失；而不带 omitempty 又会让失败态冒出 `"quotes": []`（违 v1.9「数据字段整体缺席、不是空数组占位」）⇒ **只有指针化能同时满足两端**：`quotes *[]Quote json:"quotes,omitempty"`，成功路径显式赋 `&[]Quote{}`、失败路径 nil。同理适用于 `results` / `options` / `suggestions` / `dates` / `airports` / `aliases` 里的 `iata`/`qunar`/`fliggy` / `notes`。
+8. **`coverage` 的四个集合字段禁 omitempty，且失败路径必须给非 nil 的空 slice**：v1.9 第 ③ 条要求四个集合**必须存在、且都是数组**（空时 `[]`）⇒ 不能 omitempty（否则字段缺失），也不能给 nil slice（Go 里 nil slice 序列化成 `null`，不是 `[]`）。整体超时时四个集合都要是 `[]`。
+9. **PRD §4.0 有一处路径笔误待更正**（已发老四，**不动版本号**）：那句「部分渠道失败不导致整体失败：ok=true，并在 `data.channelsFailed[]` 里逐条列出」应为 **`data.coverage.channelsFailed[]`**（§4.1 / §7.1 / v1.9 §4.0 正文三处一致，只有这一处少了 `coverage.`）—— 路径笔误不是口径变更 ⇒ 不进 v1.10，三处指针不牵动。
 
 **PRD 变更**：§4.0 的失败示意要补成带 `data.coverage` + 一句说明 ⇒ **动了对外响应字段集 ⇒ 版本号 +1 ⇒ PRD v1.9**，由老四-产品改（已发 `msg_519466747b5c`），**研发不许自己改 PRD**。§7.1 / §4.1 不动。v1.9 定稿后 SKILL.md §0 指针、用例集头部指针、台账基准链由 PM 刷。测试侧已预告先别动手（`msg_1df7316a5b93`）。
 
