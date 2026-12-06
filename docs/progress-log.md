@@ -211,6 +211,28 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 
 **跨批次不变量（第四批也不许破）**：判「未知」只认 `durationKnown`，不看值是不是 0；已知 0 合法（`delta.durationMin = 0` 原样保留、不许塌成 `null`）；出参层 `0 → null + durationKnown=false`；禁 `omitempty`；`nil` 显式排末尾；`buildPrice` 不作对外 `totalPrice`。
 
+### 6.7 整体失败时包络带不带 `data` —— 裁定：**带**（PRD v1.9 的触发点，2026-12-06）
+
+**问题**（研发第三批复核提出）：整体失败（`ok=false`）时包络带不带 `data`？PRD §4.0 示意是三字段（`{ok,error,errorType}`），但 §7.1 要求整体超时时 coverage「空（四集合全空）」、全部渠道失败时 coverage 集合「全部」⇒ **要可观察就得有地方放**。
+
+**裁定：带 `data`**，且 `data` 里**只装 `coverage`**。依据：coverage 的家在 §4.1 的响应结构里是 `data.coverage`；§7.1 两行都要求 coverage 可观察 ⇒ **「失败包络不带 data」才是与 §7.1 冲突的那个实现**。四条口径：
+
+1. `ok=false` 时包络 = `{ok, error, errorType, data}`；`data` 里只装 `coverage`，数据字段（报价/建议/日期/alias 等）**整体缺席**（不是空数组占位）。
+2. coverage 的四个集合必须是**空数组 `[]`**，不许 `null`、不许字段缺失 ——「空」与「没这个字段」要可分辨。
+3. 整体超时 ⇒ 四集合全空；全部渠道失败 ⇒ `channelsQueried` 与 `channelsFailed` 都列出全部尝试过的渠道，另两个集合为空数组。
+4. 实现注意：`internal/mcpserver/types.go` 的 `Response[T].Data` 带 `omitempty` ⇒ 失败路径给 nil 指针会让 `data` 整条消失，**失败路径必须给非 nil 的 Data**。
+
+**PRD 变更**：§4.0 的失败示意要补成带 `data.coverage` + 一句说明 ⇒ **动了对外响应字段集 ⇒ 版本号 +1 ⇒ PRD v1.9**，由老四-产品改（已发 `msg_519466747b5c`），**研发不许自己改 PRD**。§7.1 / §4.1 不动。v1.9 定稿后 SKILL.md §0 指针、用例集头部指针、台账基准链由 PM 刷。测试侧已预告先别动手（`msg_1df7316a5b93`）。
+
+**第三批两处打回的处置**（研发复核）：
+
+| 打回项 | 处置 |
+|---|---|
+| `totalDurationMin` 要门到门 | 属**第四批**（第一批语义缺陷）；**第三批照原 spec 收口，验收点不含门到门口径**；第三批那 10 条守门断言里没有门到门这一条，不冲突 |
+| `ErrNoData` 守门位零覆盖 | 属**第三批**，**必须修完才提第三批**（守门位要真被跑到，不是摆设） |
+
+**第三批新增守门断言**：整体超时 ⇒ `ok=false` + `errorType=Timeout` + `data.coverage` 存在且四集合均为 `[]` + 数据字段缺席 + 不重试；全部渠道失败 ⇒ `ok=false` + `errorType=AllChannelsUnavailable` + `data.coverage.channelsQueried` / `channelsFailed` 列出全部尝试渠道。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
