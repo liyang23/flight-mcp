@@ -2814,7 +2814,6 @@ type Sidecar interface {
 }
     Sidecar 是 sidecar 能力的最小契约（测试注入假实现，不起浏览器、不触网）。
 
-
 ```
 
 **符号位置（`grep -n` 实测，非凭印象）**：
@@ -3069,7 +3068,6 @@ type Result struct {
     Result 是 sidecar 成功响应的 result 体。
 
     这里只有控制数据：指纹可以进日志与响应，其余字段一律不是载荷。
-
 
 ```
 
