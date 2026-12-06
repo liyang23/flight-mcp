@@ -144,14 +144,24 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 
 | 步 | 谁做 | 做什么 | 之后 HEAD |
 |---|---|---|---|
-| 1 | 研发 | 一笔提交：实现 7 个文件 + 测试侧那 3 个已跟踪的 `ac*_pending_l0_test.go`（**不含** `ac8_candidates_l0_test.go`） | 绿 |
+| 1 | 研发 | 一笔提交：实现 7 个文件 + **研发自己的 `judge_step1_test.go`（22 条 `TestStep1_*`）** + 测试侧那 3 个已跟踪的 `ac*_pending_l0_test.go`（**不含** `ac8_candidates_l0_test.go`） | 绿 |
 | 2 | **PM** | 单独提 `internal/suggest/ac8_candidates_l0_test.go`（守门位，**必须后于实现**——它调用 `suggest.GenerateCandidates` / `suggest.NewPriceIndex` / `IndexEntry.Dep` / 本地 `l0IntPtr`，这些在实现入库前不在 HEAD 上，单独提会**编译失败**） | 绿 |
-| 3 | **PM** | 干净 clone 复验那一版 HEAD ⇒ **一次同时覆盖实现 + 3 个已跟踪适配 + 守门位** | — |
+| 3 | **PM** | 干净 clone 复验那一版 HEAD ⇒ **一次同时覆盖实现 + 3 个已跟踪适配 + 守门位**（判据见下） | — |
 | 4 | 测试侧 | 在那个 sha 上独立全量复跑（405 条），失败按四类分开报 | — |
+
+**第 3 步的验收判据（双验，2026-12-06 按测试侧实测校正）**
+
+| 项 | 判据 |
+|---|---|
+| **计数**（`go test ./internal/suggest/ -count=1 -v \| grep -c '^--- PASS'`） | **≥ 37 且 0 FAIL**；若研发那笔含 `judge_step1_test.go` 则应为 **59**（= 6 阈值 + 29 三个 `ac*` L0 + 2 测试侧守门位 + 22 `TestStep1_*`） |
+| **硬底线** | **不再是 6 条**（6 = 空绿，直接不通过） |
+| **文件清单**（`git ls-tree HEAD internal/suggest/`） | 必须看到：三个解 tag 后的 `ac*` + `ac8_candidates_l0_test.go` + 研发的实现文件（`candidates.go` / `judge.go` / `measure.go` / `price.go` / `window.go`）+ `judge_step1_test.go` |
 
 **为什么不能反过来**（测试侧先用 `git archive HEAD` 实测、PM 用 `git ls-tree` + `git show HEAD:types.go` 独立核过）：HEAD 的 `internal/suggest/` 只有 `types.go`（且只有 `DefaultConfig`）+ 4 个带 tag 的用例文件 ⇒ 先提守门位文件会得到 `undefined: suggest.Option` / `undefined: suggest.NewPriceIndex` / `unknown field Dep: IndexEntry` / `undefined: l0IntPtr`，**主干当场变红**。
 
 **⑦ 一处 PM 计数错误（已认）**：PM 说 `ac8_pending_l0_test.go` 里要改「12 处 `DurationMin: 600`」，测试侧按类型核对只有 **9 处**——PM 多算的是 `Option.DurationMin` 与 `IndexEntry.DurationMin` 两处，而这两处**本就不该改**（见本节 ③）。**以 9 处为准。**
+
+**⑧ 又一处 PM 计数错误（已认，2026-12-06）**：PM 给第 3 步定的判据是「跑满 6+29+2 = **37** 条」，**漏算了研发自己那 22 条 `TestStep1_*`**（`internal/suggest/judge_step1_test.go`，解 tag 后才跑）。测试侧实测：**工作树 59 条 `--- PASS`；同一 HEAD（`c5bbc79`，tag 未解）只有 6 条**。**以 59 条为准，判据已按上表改为「≥37 且 0 FAIL + 文件清单双验」，硬底线是「不再是 6 条」。**
 
 ## 七、风险与阻塞
 
