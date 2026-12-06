@@ -306,14 +306,13 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 8. **两条留给 owner / 产品的尾巴（不影响本次验收）**：① `docs/fliggy-domestic-feasibility.md:71-72` 的 buildPrice 层级与 yaml fields 列表**未补 `buildPrice` 行**（worker 未在锁定范围内、主动留出）⇒ 文档与台账有一处不一致；② `Stops` 是**普通 int、没有「未知」表示位** ⇒ 上游 `stop` 解析不出时对外**就是 0**，与「真的是 0（直飞）」不可分辨（**既有行为、本次未改**；研发只把注释措辞改准，见 `910dc7d`）—— 若要让「未知」可分辨，得改出参形态 ⇒ **属对外契约变更、要 PRD 版本号 +1**，不在本次范围。
 9. **PM 验收通过 + 两条尾巴已处置（2026-12-06，PM 回信 `msg_44f95ccf0eec`）**：PM 独立复核四处（yaml `:375` 的 `stop` 已改 number、两份夹具 `stop` 为数字、新夹具标 `synthetic`、契约用例在位）+ 实现侧（`buildPriceOf` **顶层优先 / cabin 兜底**、`amountOf` 走 `rawText` 兼容数字与字符串）⇒ **与两个根因对得上**。处置：① `docs/fliggy-domestic-feasibility.md` 与 `reference/channel-facts.yaml` 的 `buildPrice` 行**由 PM 补**（显式路径提交）—— 研发只读核过内容（顶层 `buildPrice` 190、`cabin` 内不再重复，与归档事实一致），并在干净 clone 里带 PM 的 yaml 改动复跑 `internal/channel` + `internal/price` + `internal/suggest` **全绿**；② **`Stops` 未知位：PM 裁定首版不改、记 backlog** —— 理由：真实载荷 **49/49 条都有 `stop`** ⇒ 未知位在真实数据里不发生；而加未知位要 **PRD 升版 + golden 重出** ⇒ 收益不抵代价。**守门第 3 步基线 `3114069` 已由 PM 转告老大-测试**；U 清单等真实冒烟。
 
-### 6.13 PM 补记：飞猪修复验收通过 + 两条尾巴处置（2026-12-06，PM 记）
+### 6.13 PM 补记：验收复核明细 + item 1 下一步（2026-12-06，PM 记）
 
-1. **验收结论：通过**（PM **独立复核**，不采信 worker 自证）。四处核过：① `reference/channel-facts.yaml:375` 的 `stop` 已由 string 改 **number**（国际线 `:614` 类型值未动、只加「未验证」注）；② 两份既有夹具 `"stop": "0"` → 数字 `0`；③ 新增**自造**夹具 `search_stop_numeric.json`（标 `"synthetic": true`，归档真实响应正文未入库）；④ 新增契约用例 `TestContract_FliggyStopAcceptsNumberAndBuildPriceAtFlightTop` 在位。实现侧对齐两个根因：`buildPriceOf` = **顶层优先 / cabin 兜底**、`amountOf` 走 `rawText`（数字与字符串都收）。研发另做**红→绿闭环**（干净 clone 把 `Stop` 回退成 string ⇒ 4 条用例变红）⇒ 回归网确实锁得住。
-2. **对外口径未动**：PRD / 边界清单 / `internal/price` / 出参 DTO 一字未改；`detail` 文案按约定未改。
-3. **尾巴①已由 PM 补（commit `2a3522b`）**：`docs/fliggy-domestic-feasibility.md` 的响应示例把 `buildPrice` 从 `cabin` 内移到**航班顶层**；`reference/channel-facts.yaml` 的 fields 列表补 `data.flight[].buildPrice`（number，注明数字/字符串都收）⇒ 文档与台账一致。
-4. **尾巴② `Stops`「未知」位：PM 裁定首版不改**。理由：① 真实载荷 `stop` **49/49 条存在**，解析不出是罕见路径；② 加「未知」表示位 = **出参形态变更** ⇒ 要 PRD 版本号 +1 + golden 快照重出 + 边界清单与对外文案同步 ⇒ 首版不值；③ `Stops` 注释已写明「解析不出与真的是 0 对外不可分辨」（`910dc7d`）⇒ 事实已披露，不构成静默误导。**入首版后 backlog**，触发条件：出现 stop 缺失的真实样本，或 owner/产品要对外区分。
-5. **守门第 3 步基线**：`8620d4e` → **`3114069`**，PM 已转告老大-测试。
-6. **item 1 下一件事已派工**：把跑批命令写进 `scripts/` 与 `README`（owner 拍板第 ④ 条；也是 item 1 done-means ②「可复现的触网冒烟」的前置）—— 本轮**只交付命令与 `--dry-run` 路径，零真实请求**；owner 在 item 15 授权后，才由研发跑真实冒烟并回填 U 清单。
+> 结论与处置见 **§6.12 第 9 条**（同一件事，研发侧已记）；本节只补两处**增量**，不重复。
+
+1. **验收复核的明细**（PM 逐项核过，便于日后追溯）：yaml `:375` 的 `stop` → number（国际线 `:614` 类型值未动、只加「未验证」注）；两份既有夹具 `"stop": "0"` → 数字 `0`；新增**自造**夹具 `search_stop_numeric.json`（标 `"synthetic": true`，归档真实响应正文未入库）；新增契约用例 `TestContract_FliggyStopAcceptsNumberAndBuildPriceAtFlightTop`。实现侧对齐两个根因：`buildPriceOf` = **顶层优先 / cabin 兜底**、`amountOf` 走 `rawText`（数字与字符串都收）。研发另做**红→绿闭环**（干净 clone 把 `Stop` 回退成 string ⇒ 4 条用例变红）⇒ 回归网确实锁得住。**对外口径未动**：PRD / 边界清单 / `internal/price` / 出参 DTO 一字未改，`detail` 文案按约定未改。
+2. **`Stops` 未知位的 backlog 触发条件**（§6.12 第 9 条只给了结论）：触发 = 出现 `stop` 缺失的真实样本，或 owner/产品要求对外区分「解析不出」与「真的是 0」⇒ 那时才动 PRD 版本号 + golden 重出。
+3. **item 1 下一步已派工**：Go 版服务的**跑批命令**写进 `scripts/` 与 `README`（owner 拍板第 ④ 条；也是 item 1 done-means ②「可复现的触网冒烟」的前置）—— 本轮**只交付命令与 `--dry-run` 路径、零真实请求**；owner 在 item 15 授权后，才由研发跑真实冒烟并回填 U 清单。
 
 ## 七、风险与阻塞
 
