@@ -352,6 +352,28 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 4. **item 1 done-means ③ 的时机**：回 resource-share 删旧物料与旧分支**等真实冒烟 + L4 裁定后再动** —— 现在删，若后续要回滚会连带已验证的工作区状态一起丢。
 
 
+### 6.16 owner 拍板（item 15）+ 第二次真实上游冒烟派工（2026-12-06，PM 记）
+
+1. **owner 拍板三项**（item 15，2026-12-06）
+   - ✅ **授权再跑一次真实上游冒烟**（修复后）：飞猪国内 + 去哪儿低价库，一次请求。
+   - ⛔ **暂不授权 V2**（航司官网票面价 + 税费两段对照）。
+   - ✅ **首版飞猪报价若仍大面积缺失 ⇒ 照发**（coverage 如实上报）。
+2. **由「不授权 V2」推出的硬结论（写进派工 spec，避免 worker 越界）**
+   - `docs/fliggy-price-basis.md` 的验证方法段写明：**V1 与 V2 两条都成立才下含税结论**。V2 未授权 ⇒ **本轮无论 V1 结果如何，对外 `priceBasis` 维持 `tax_unknown`、`comparable` 维持 `false`、固定文案不变**。
+   - ⇒ 该文档「## 结论」段的**取值**（未知/无法确证/含税/不含税）**逐字不改**；`internal/price/basis.go` 常量表**一行不改**（该表由「结论」行推导，且文档推导值 ↔ 常量表之间有契约测试互锁 ⇒ 改一边必红）。PRD / 边界清单 / 出参 DTO / 固定文案一律不动。
+   - ⇒ 首版可发的是 `cheapestAny`（最低价），**不是** `cheapest`（comparable 语义的两个渠道都 false ⇒ 返回 nil）。这一点在 SKILL.md 的呈现口径里已是既有裁定，本次不动。
+3. **授权边界（spec 第二节，硬约束）**
+   - 每渠道**最多 2 次**尝试（首次 + 允许换一次日期）；不再试第三个日期、不反复换航线。
+   - **只跑两个首批直连渠道**（`fliggy_domestic`、`qunar_lowprice`），不扩到飞猪国际/去哪儿列表/国际日历。
+   - 遇风控（`ChallengeRequired`）、登录态失效、上游明确拒绝 ⇒ **立即停并回报**，不绕验证码、不换 IP、不重试。
+   - **真实响应正文不入库、不进夹具、不进 git**；归档 `/Users/liyang129/code/flight-mcp-archive/` 里那两份真实载荷同样禁止引用入库。
+   - 允许记录的是**派生观察**：字段有无、单个数值样本、字段间大小关系、我们自己错误文案里的 `Op`。禁止记录：响应 JSON 原文/片段、请求 URL 与查询串、任何 cookie/token/签名头。
+4. **执行方式**：用已入库脚本，不另写一套 —— `FLIGHT_MCP_LIVE_AUTHORIZED=1 scripts/smoke-live.sh --authorize --dep 北京 --arr 杭州 --date 2026-12-21 --channels fliggy_domestic,qunar_lowprice`（双闸门：命令行 `--authorize` + 环境变量）。**日期钉死**以便复现；北京→杭州 与归档真实载荷的 PKX/PEK→HGH 同航线。
+5. **首要验证目标（两件）**：① 修复 `6a0b601`（`stop` 类型容错 + `buildPrice` 回航班顶层）是否在真实上游生效 —— 能解出航班条数与价格字段即同时**排除 H5/HTML 壳路径**（那会表现为响应非 JSON ⇒ 仍 parse 失败）；若仍失败，走**零成本诊断路径**（用我们自己的错误文案与 `Op` 区分城市解析段 vs 查价段，不回显上游正文、不再花授权）。② V1 同航班 `price` vs `buildPrice` 对照（差值落在燃油附加费量级 ⇒ 倾向含税，但**不据此改对外口径**）。
+6. **派工**：dispatch `ctx_675ae47661c9`（item 15），spec `docs/handoff-live-smoke-retry.md`（commit `fd08854`）。回填目标：`docs/fliggy-price-basis.md`（记录段 + F1–F4 状态 + 判定依据）、`docs/unverified-items.md`（U1/U2/U5/U8/U9 状态列）、必要时 `docs/qunar-flight-feasibility.md`、`reference/channel-facts.yaml`（仅当直接观察到的字段事实与现值不符才改，且逐条列「现值 → 实测值 + 依据」）。禁改 `internal/**`、`cmd/**`、`skills/**`、`docs/spec/**`、台账。
+7. **并行执行者**：老四-产品正在同一工作区改规格与 SKILL.md（item 2 的 10 项裁定）⇒ 提交一律显式路径、禁 `git add -A`；遇 `index.lock` 等 10 秒重试（≤3 次）。
+
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
