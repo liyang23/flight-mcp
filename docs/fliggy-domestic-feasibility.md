@@ -67,9 +67,9 @@ GET https://sjipiao.fliggy.com/searchow/search.htm
       "airlineCode": "MF",
       "depAirport": "PKX", "depTerm": "--", "depTime": "2026-12-05 21:35",
       "arrAirport": "HGH", "arrTerm": "T3",  "arrTime": "2026-12-05 23:55",
-      "stop": 0, "flightType": "321",
+      "stop": 0, "flightType": "321", "buildPrice": 190,
       "cabin": {
-        "price": 250, "ticketPrice": 250, "buildPrice": 190,
+        "price": 250, "ticketPrice": 250,
         "discount": 12, "cabin": "Z", "cabinClass": 2,
         "specialType": "经济舱", "hasMemberPrice": false,
         "agentId": 4968, "otaItemId": "73279d36181747e1bcf8b689a98698c3_656"

@@ -374,6 +374,7 @@ channels:
         - {path: "data.flight[].arrTime", type: string, format: "YYYY-MM-DD HH:MM:SS"}
         - {path: "data.flight[].stop", type: number, desc: "0 = 直飞；上游给的是数字（归档真实国内载荷 49/49 条为 JSON number，0 条字符串），历史形态可能是字符串"}
         - {path: "data.flight[].flightType", type: string, desc: "机型"}
+        - {path: "data.flight[].buildPrice", type: number, desc: "航司舱位基准价，在**航班顶层**（归档真实国内载荷 49/49 条在顶层，cabin.buildPrice 0/49 不存在）；历史形态可能是字符串，适配器数字/字符串都收"}
         - {path: "data.flight[].cabin.specialType", type: string, desc: "舱位，如 经济舱"}
         - {path: "data.flight[].cabin.cabin", type: string}
         - {path: "data.flight[].cabin.cabinClass", type: int}
