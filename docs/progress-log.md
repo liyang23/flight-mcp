@@ -207,7 +207,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 
 **第四批范围**：`internal/suggest`（IndexEntry 带时刻 + 总时长/中转时长口径 + `durationKnown` 判据）+ `internal/mcpserver`（`segments` 的 `depTime`/`arrTime` 透传）+ 刷 `docs/step1-symbol-inventory.md`。**不动**：PRD、skill 规格、边界清单、第一批守门位 `c500ec7`、任何已入库的守门测试。
 
-**第四批验收点**：第三批那 10 条守门断言 + 第一批守门位 `c500ec7` 全绿 + 全量 `go test ./... -count=1` 0 FAIL + 4 条新增断言（门到门总时长 == 末段落地 − 首段起飞；中转时长 == 下一段起飞 − 上一段落地；缺一段时刻 ⇒ 该段 `durationMin` 出 `null` 且 `durationKnown=false`；此时 R-2 判不通过、R-10 转待确认）。
+**第四批验收点**：第三批那 10 条守门断言 + 第一批守门位 `c500ec7` 全绿 + 全量 `go test ./... -count=1` 0 FAIL + 4 条新增断言（门到门总时长 == 末段落地 − 首段起飞；中转时长 == 下一段起飞 − 上一段落地；缺一段时刻 ⇒ 该段 `durationMin` 出 `null` 且 `durationKnown=false`；此时 R-2 判不通过、R-10 转待确认）+ **1 条出参层断言**（对外 `totalDurationMin` == 门到门，**不是**飞行时长之和；同一组带时刻的输入，第三批那版与第四批这版的 `totalDurationMin` 必须不同 —— 第三批交出去的就是「飞行时长之和」，验收要能证明对外字段真的改过来了）。
 
 **跨批次不变量（第四批也不许破）**：判「未知」只认 `durationKnown`，不看值是不是 0；已知 0 合法（`delta.durationMin = 0` 原样保留、不许塌成 `null`）；出参层 `0 → null + durationKnown=false`；禁 `omitempty`；`nil` 显式排末尾；`buildPrice` 不作对外 `totalPrice`。
 
