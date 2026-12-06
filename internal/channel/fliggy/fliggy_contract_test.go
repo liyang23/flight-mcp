@@ -280,7 +280,8 @@ func TestContract_FliggySearchOWRequest(t *testing.T) {
 	}
 }
 
-// TestContract_FliggyPriceFallback 断言价格三级回退与夹具一致。
+// TestContract_FliggyPriceFallback 断言价格**两级**回退与夹具一致
+// （PM 裁定 2026-12-06：buildPrice 不作对外 totalPrice）。
 func TestContract_FliggyPriceFallback(t *testing.T) {
 	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
 		if req.URL.Path == "/city_search.do" {
@@ -298,13 +299,19 @@ func TestContract_FliggyPriceFallback(t *testing.T) {
 		t.Fatalf("航班数 = %d，期望 2", len(result.Flights))
 	}
 
-	// 第 1 条只有 buildPrice → 取 buildPrice（450 元），且 buildPrice 另作独立字段。
+	// 第 1 条只有 buildPrice（450 元）⇒ **没有对外价格**：
+	// buildPrice 是航司舱位基准价（不含附加费），当总价会让用户看到的价低于真实到手价。
+	// 但它仍作为独立字段透出（AC-2.3）。
 	first := result.Flights[0]
-	if !first.HasPrice || first.PriceCents != 45000 {
-		t.Errorf("第 1 条价格 = %d 分（has=%v），期望 45000", first.PriceCents, first.HasPrice)
+	if first.HasPrice {
+		t.Errorf("第 1 条只有 buildPrice，却给出了对外价 %d 分（来源 %q）：期望无价",
+			first.PriceCents, first.PriceSource)
 	}
-	if first.PriceSource != priceSourceBuildPrice {
-		t.Errorf("第 1 条价格来源 = %q，期望 %q", first.PriceSource, priceSourceBuildPrice)
+	if first.PriceCents != 0 {
+		t.Errorf("第 1 条对外价 = %d 分，期望 0（无价）", first.PriceCents)
+	}
+	if first.PriceSource != "" {
+		t.Errorf("第 1 条价格来源 = %q，期望空串（无价）", first.PriceSource)
 	}
 	if !first.HasBuildPrice || first.BuildPriceCents != 45000 {
 		t.Errorf("第 1 条 buildPrice = %d 分（has=%v），期望 45000", first.BuildPriceCents, first.HasBuildPrice)
@@ -320,6 +327,35 @@ func TestContract_FliggyPriceFallback(t *testing.T) {
 	}
 	if second.HasBuildPrice {
 		t.Error("第 2 条没有 buildPrice，HasBuildPrice 必须是 false")
+	}
+
+	// 无价条目**不出现**在报价列表里（PRD §3.2 的 totalPrice 行：无价时该条目不出现、
+	// 不留 null 占位）。
+	quotes, err := result.Quotes(time.Unix(0, 0).UTC())
+	if err != nil {
+		t.Fatalf("Quotes 报错：%v", err)
+	}
+	if len(quotes) != 1 {
+		t.Fatalf("报价数 = %d，期望 1（只有 buildPrice 的条目无价，不得出现）", len(quotes))
+	}
+	if quotes[0].TotalCents != 40000 {
+		t.Errorf("报价总价 = %d 分，期望 40000（ticketPrice）", quotes[0].TotalCents)
+	}
+}
+
+// TestContract_FliggyBuildPriceNeverBecomesTotalPrice 单独锁住 PM 裁定：
+// 只有 buildPrice 的航班，Quote 必须报「无数据」，绝不拿舱位基准价充当总价。
+func TestContract_FliggyBuildPriceNeverBecomesTotalPrice(t *testing.T) {
+	f := Flight{
+		FlightNo:        "MU5101",
+		PriceCents:      0,
+		HasPrice:        false,
+		PriceSource:     "",
+		BuildPriceCents: 45000,
+		HasBuildPrice:   true,
+	}
+	if _, err := f.Quote("2026-12-21", time.Unix(0, 0).UTC()); !errors.Is(err, apperr.ErrNoData) {
+		t.Errorf("只有 buildPrice 的航班报价错误 = %v，期望 ErrNoData（不得拿舱位基准价当总价）", err)
 	}
 }
 

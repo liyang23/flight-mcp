@@ -18,16 +18,17 @@ import (
 // dateLayout 是出行日期格式（PRD §4.1：YYYY-MM-DD）。
 const dateLayout = "2006-01-02"
 
-// 价格回退顺序（yaml 的 price_fallback_order）。
+// 价格回退顺序：**PRD 两级**（PM 裁定 2026-12-06）。
 //
-// PRD §3.3 只写了 price → ticketPrice；yaml 与测试侧夹具（price_fallback.json 的
-// _note：「价格回退顺序 price -> ticketPrice -> buildPrice」）是三级。三级顺序在
-// **cabin.price 存在时与 PRD 完全一致**，且 buildPrice 只作最后兜底、
-// **不参与排序**（AC-2.3），所以这里按 yaml 的三级实现。
+// PRD §3.3 写「cabin.price（回退 cabin.ticketPrice）」，AC-2.3 写「totalPrice 等于原始
+// cabin.price，buildPrice 作为独立字段返回、**不参与排序**」⇒ **buildPrice 不得当作对外
+// totalPrice**：它是航司舱位基准价（不含附加费，PRD §3.3），当到手价会少算附加费。
+//
+// yaml 的 price_fallback_order 写的是三级，那是**上游事实**（哪些字段可能出现），
+// 不是对外口径；对外口径以 PRD 为准。buildPrice 仍然解析、仍然作为独立字段返回。
 const (
 	priceSourcePrice       = "price"
 	priceSourceTicketPrice = "ticketPrice"
-	priceSourceBuildPrice  = "buildPrice"
 )
 
 // Flight 是一条归一化后的飞猪航班。
@@ -68,9 +69,13 @@ type Flight struct {
 	//
 	// false = 这条航班没给出可用价格（三个价格字段都拿不到 / 不是数字）。
 	HasPrice bool
-	// PriceSource 说明 PriceCents 取自哪个字段（price / ticketPrice / buildPrice）。
+	// PriceSource 说明 PriceCents 取自哪个字段（price / ticketPrice 两级）。
 	PriceSource string
-	// BuildPriceCents 是航司舱位基准价（分），**不参与排序**（AC-2.3）。
+	// BuildPriceCents 是航司舱位基准价（分）。
+	//
+	// **不参与排序**（AC-2.3），**不作对外总价**（PM 裁定 2026-12-06），
+	// 也**不可用于跨渠道比价**：它是航司舱位基准价、**不含附加费**（PRD §3.3），
+	// 与到手价不是一个口径。
 	BuildPriceCents int64
 	// HasBuildPrice 表示 BuildPriceCents 是否有意义。
 	HasBuildPrice bool
@@ -88,7 +93,8 @@ type Flight struct {
 // kind / priceBasis / note / 渠道标签都取自 internal/price，本包不另写一套；
 // comparable 由 price.QuoteComparable 按公式推导，本包不参与判定。
 //
-// 飞猪国内**没有单独的税费字段**：对外总价就是上游给的那个到手价，
+// 飞猪国内**没有单独的税费字段**：对外总价就是上游给的那个到手价
+// （只来自 cabin.price / cabin.ticketPrice 两级；**buildPrice 不作对外价**），
 // 票面/税的拆分拿不到，所以 fare = total、tax = 0、priceBreakdownKnown = false。
 //
 // 没有价格的航班返回 apperr.ErrNoData（那是「没查到价」，不是失败）。
@@ -286,7 +292,7 @@ func normalizeFlights(raws []rawFlight, airlineNames, airportNames map[string]st
 		if stops, err := strconv.Atoi(strings.TrimSpace(raw.Stop)); err == nil && stops >= 0 {
 			f.Stops = stops
 		}
-		// 价格三级回退：price → ticketPrice → buildPrice。
+		// 价格两级回退：price → ticketPrice（buildPrice 不作对外价）。
 		if cents, source, ok := fallbackPrice(raw.Cabin); ok {
 			f.PriceCents = cents
 			f.PriceSource = source
@@ -303,7 +309,14 @@ func normalizeFlights(raws []rawFlight, airlineNames, airportNames map[string]st
 	return out
 }
 
-// fallbackPrice 按 price → ticketPrice → buildPrice 的顺序取第一个可用价格（分）。
+// fallbackPrice 按 price → ticketPrice 的顺序取第一个可用价格（分）。
+//
+// **只有两级**（PM 裁定 2026-12-06）：两级都拿不到 ⇒ 这条**没有对外价格**
+// （返回 false），由上层按「无价即该条目不出现」处理（PRD §3.2 的 totalPrice 行：
+// 任何渠道都必须能给出 totalPrice；无价时该条目不出现，不留 null 占位）。
+//
+// buildPrice 无论有没有都**不参与**对外价：它是航司舱位基准价（不含附加费），
+// 只作独立字段透出。
 func fallbackPrice(cabin rawCabin) (int64, string, bool) {
 	for _, candidate := range []struct {
 		name string
@@ -311,7 +324,6 @@ func fallbackPrice(cabin rawCabin) (int64, string, bool) {
 	}{
 		{priceSourcePrice, cabin.Price},
 		{priceSourceTicketPrice, cabin.TicketPrice},
-		{priceSourceBuildPrice, cabin.BuildPrice},
 	} {
 		if cents, ok := amountOf(candidate.raw); ok {
 			return cents, candidate.name, true

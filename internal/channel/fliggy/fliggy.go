@@ -15,9 +15,10 @@
 //   - searchow 的 depCityName / arrCityName **必须传中文名**，传错会城市校验失败。
 //   - Referer **必须动态拼**（带 tripType/depCity/arrCity/depDate 的结果页 URL），
 //     用固定站点根会被拒（yaml 的 headers_note）。
-//   - 价格是**三级回退**：price → ticketPrice → buildPrice，且可能是数字也可能是字符串。
-//     buildPrice 是**航司舱位基准价（不含附加费）**（PRD §3.3），只作最后兜底，
-//     且**不参与排序**（AC-2.3）；它作为独立字段返回。
+//   - 价格按 **PRD 两级**回退：price → ticketPrice（两个字段都可能是数字，也可能是字符串）。
+//     buildPrice 是**航司舱位基准价（不含附加费）**（PRD §3.3）：**不作对外总价**
+//     （PM 裁定 2026-12-06，否则用户看到的总价会低于真实到手价），只作独立字段返回，
+//     **不参与排序**（AC-2.3），也**不可用于跨渠道比价**。
 //   - 飞猪国内**没有单独的税费字段**：对外总价就是上游给的那个到手价，
 //     票面/税的拆分拿不到 ⇒ tax = 0、priceBreakdownKnown = false。
 //   - **含税口径至今没有实测结论**（PRD §3.3 脚注 ①）：本包不宣称含税，
