@@ -155,3 +155,4 @@
 - **测试侧的未跟踪文件不碰、不 add、不改**；`l0_pending` tag **由研发解**，解完自己先跑通再交。
 - **通信纪律（李阳，因 token 实测）**：三方信件一律**「一行结论 + 指针」，正文 ≤200 字**，细节指到文件 / 行号 / sha，长报告进 item。理由：一封长信在三方链路上被计费 5–6 次（写一次、进对方上下文一次、之后每轮重放），本轮重放倍数 30–57x。
 - **报数字要说清是「工作树」还是「干净检出」**：守门位入库前，干净检出是 57 条、工作树 59 条 —— 两者不是一回事。
+- **⚠ 2026-12-06 的一次裹夹（已按纪律处理，未改历史）**：我提交交接文档 `docs/handoff-batch2.md` 时，飞猪 worker **自己 `git add` 过**、仍留在暂存区的 4 个文件（`internal/channel/fliggy/{search.go,fliggy.go,fliggy_contract_test.go}` + `docs/fliggy-price-basis.md`）被我一起提交进 `7ccb3e8` —— 那个 commit message 只写了交接文档。**内容完整、测试全绿**（`internal/channel/fliggy` ok）；按纪律**不 amend / 不 reset / 不 rebase**，在顶上追加修正 commit（本笔）留痕，并已报 PM。**教训**：共享工作区里**暂存区不是「我独占的」**；提交前 `git diff --cached --name-only` 的输出要**逐行核**（哪些是我 add 的、哪些是别人留下的），不能只看「有没有意外文件」。
