@@ -5,7 +5,7 @@
 > 研发提交相关实现后，PM 会按新 commit 更新这份文档。
 > **它是什么**：**实现现状**的清单，不是口径。**口径一律以 `docs/spec/prd-flight-mcp.md`（PRD）为准**；本文只回答「现在代码里有什么、签名是什么、内部 kind 对外表现成什么」。
 > **快照基线**：commit `a71f06a`（= 本次刷新**开工时**的 `main` HEAD）。§1 由 `go doc -all` 机械生成。刷新时间：2026-12-06（**第三批 `58e38ea` 落地后的首次刷新**，共 15 个包，比上一版多 `internal/channelset`）；**2026-12-07 补齐刷新**（item 23 第 1 期）新增 `internal/sidecar` / `internal/qunarlist` 两节（来源 commit `1a74396`）⇒ **共 17 个包**，**基线指针不变**（仍指 `a71f06a`）。
-> ⚠️ **基线的含义**：`a71f06a` 之后 `internal/**` **已多次改动**（`git log a71f06a..HEAD -- internal/`），其中 **`internal/sidecar` / `internal/qunarlist` 两个新包已于 2026-12-07 补进 §1**；其余变动（`internal/channel` / `internal/channelid` / `internal/channelset` 的注释、`internal/credential` 的 `DefaultTTL`、`internal/mcpserver` 的 `Reason` 字段等）**不在本轮补齐范围内**——**§1 的两个新包已与当前 `internal/**` 对齐；其余小节仍以 `a71f06a` 快照为准**；**`internal/**` 一旦再动，本文即刻过期**。上一版基线是 `c500ec7`（第一批验收点），已作废。
+> ⚠️ **基线的含义**：`a71f06a` 之后 `internal/**` **已多次改动**（`git log a71f06a..HEAD -- internal/`）。**2026-12-07 补齐刷新**（item 23 第 1 期）分两步把 §1 与当前 `internal/**` 对齐：① **新增 `internal/sidecar` / `internal/qunarlist` 两节**；② **把五个既有小节**（`internal/channel` / `internal/channelid` / `internal/channelset` / `internal/credential` / `internal/mcpserver`）的代码块与「来源 commit」行**整体重刷为当前代码状态**（`credential` 补 `DefaultTTL` / `FileVersion`、`mcpserver` 补 `ChannelFailed.Reason`、三处注释文字同步）⇒ **§1 全部 17 个小节的导出符号均与当前 `internal/**` 一致**。**该一致性只对 2026-12-07 这个时点负责**——**`internal/**` 一旦再动，本文即刻过期**；引用前请先确认基线 commit（复核方式见 §5）。上一版基线是 `c500ec7`（第一批验收点），已作废。
 
 ## 0. 用法
 
@@ -280,7 +280,7 @@ func (e *Error) WithRetryAfter(d time.Duration) *Error
 
 ### `internal/channel`
 
-来源 commit（该包非测试文件的最近改动）：`910dc7d`
+来源 commit（该包非测试文件的最近改动）：`c945c8e`
 
 ```
 package channel // import "flight-mcp/internal/channel"
@@ -328,7 +328,7 @@ const (
 	ChannelQunarList channelid.ID = channelid.QunarList
 	// ChannelFliggyDomestic 飞猪国内列表（免签名、免登录）。
 	ChannelFliggyDomestic channelid.ID = channelid.FliggyDomestic
-	// ChannelFliggyIntlCalendar 飞猪国际低价日历（免签名，强限流）。
+	// ChannelFliggyIntlCalendar 飞猪国际低价日历（延后，不在首批；免签名，强限流）。
 	ChannelFliggyIntlCalendar channelid.ID = channelid.FliggyIntlCalendar
 	// ChannelFliggyIntlDetail 飞猪国际明细 poller（二期 experimental；无常量以外的直连实现）。
 	ChannelFliggyIntlDetail channelid.ID = channelid.FliggyIntlDetail
@@ -958,7 +958,7 @@ type QueryResult struct {
 
 ### `internal/channelid`
 
-来源 commit（该包非测试文件的最近改动）：`345f8df`
+来源 commit（该包非测试文件的最近改动）：`c945c8e`
 
 ```
 package channelid // import "flight-mcp/internal/channelid"
@@ -998,7 +998,11 @@ const (
 	QunarList ID = "qunar_list"
 	// FliggyDomestic 飞猪国内列表（免签名免登录）。
 	FliggyDomestic ID = "fliggy_domestic"
-	// FliggyIntlCalendar 飞猪国际低价日历（免签名，令牌桶约 5 分钟 1 次）。
+	// FliggyIntlCalendar 飞猪国际低价日历（延后，不在首批；无直连适配器）。
+	//
+	// 常量只声明渠道身份，不代表有直连实现、有没有直连适配器看注册表
+	// （同 internal/channel/registry.go 的注释口径）；首批只做国内线，
+	// 本渠道不在默认渠道集里。
 	FliggyIntlCalendar ID = "fliggy_intl_calendar"
 	// FliggyIntlDetail 飞猪国际明细 poller（x5 人机验证，二期 experimental）。
 	FliggyIntlDetail ID = "fliggy_intl_detail"
@@ -1013,7 +1017,7 @@ func (id ID) String() string
 
 ### `internal/channelset`
 
-来源 commit（该包非测试文件的最近改动）：`58e38ea`
+来源 commit（该包非测试文件的最近改动）：`1a74396`
 
 ```
 package channelset // import "flight-mcp/internal/channelset"
@@ -1046,11 +1050,13 @@ FUNCTIONS
 func New(cfg config.Config) *channel.Registry
     New 按配置装配渠道注册表。
 
-    cfg.Live 为 false（默认）时返回**空注册表**：本进程不发起任何上游请求， 所有渠道在聚合层按「本次不参与」跳过。cfg.Live 为
-    true 时登记首批已实现的 直连渠道：qunar_lowprice（去哪儿低价库）与 fliggy_domestic（飞猪国内）。
+    cfg.Live 为 false（默认）时返回**空注册表**：本进程不发起任何上游请求， 所有渠道在聚合层按「本次不参与」跳过。cfg.Live
+    为 true 时登记已实现的 直连渠道：qunar_lowprice（去哪儿低价库）、fliggy_domestic（飞猪国内）、
+    qunar_list（去哪儿登录态列表，B 类·鉴权类；缺凭证时安静缺席，见 AC-5.6）。
 
-    未登记的渠道（qunar_list 需凭证、fliggy_intl_calendar 与 fliggy_intl_detail
-    首批没有直连实现）**不是错误**：聚合层会把它们如实放进 coverage 的 channelsSkipped，而不是 channelsFailed。
+    未登记的渠道（fliggy_intl_calendar 延后不在首批、fliggy_intl_detail 属二期 C
+    类人机验证，二者首批都没有直连实现）**不是错误**：聚合层会把它们如实放进 coverage 的 channelsSkipped，而不是
+    channelsFailed。
 
 ```
 
@@ -1312,10 +1318,19 @@ const (
 
 ### `internal/credential`
 
-来源 commit（该包非测试文件的最近改动）：`345f8df`
+来源 commit（该包非测试文件的最近改动）：`ac6038b`
 
 ```
 package credential // import "flight-mcp/internal/credential"
+
+本文件实现凭证的**只读加载**与**落盘**（PRD §3.7.4 的 C-11 / C-12）。
+
+硬约束：
+
+  - 凭证文件权限宽于 0600、所在目录权限宽于 0700 ⇒ 拒绝加载，提示里必须带 chmod（C-11）。
+  - 任何失败分支都**不得**清空 / 覆盖已有凭证与 expiresAt（C-12）：落盘走「临时文件 + rename」，
+    写失败只删临时文件，原文件原封不动。
+  - 指纹是 sha256 前 8 位，可以进日志与响应；cookie 明文只在本进程内存与 0600 文件之间流动。
 
 Package credential 负责渠道凭证的归一化、内存态管理与本地文件只读加载。
 
@@ -1329,6 +1344,12 @@ Package credential 负责渠道凭证的归一化、内存态管理与本地文�
 CONSTANTS
 
 const (
+	// DefaultTTL 是 expires_at 不传时的默认有效期（+24 小时，PRD §4.8）。
+	DefaultTTL = 24 * time.Hour
+	// FileVersion 是凭证文件格式版本。
+	FileVersion = 1
+)
+const (
 	// RequiredFileMode 是凭证文件必须满足的权限（0600）。
 	RequiredFileMode = 0o600
 	// RequiredDirMode 是凭证目录必须满足的权限（0700）。
@@ -1341,6 +1362,39 @@ const FingerprintLength = 8
 
 const SessionCookieName = "JSESSIONID"
     SessionCookieName 是去哪儿会话 cookie 名，登录是否完成的判据。
+
+
+VARIABLES
+
+var (
+	// ErrNotFound 表示凭证不存在（正常状态，不是故障）。
+	ErrNotFound = errors.New("凭证不存在")
+	// ErrPermissionTooWide 表示权限宽于 0600 / 0700（C-11：拒绝加载并提示 chmod）。
+	ErrPermissionTooWide = errors.New("凭证权限过宽")
+	// ErrMalformed 表示凭证文件内容不合法。
+	ErrMalformed = errors.New("凭证文件不合法")
+)
+    加载与落盘的失败原因（调用方用 errors.Is 判定）。
+
+
+FUNCTIONS
+
+func DefaultExpiresAt(now time.Time) time.Time
+    DefaultExpiresAt 返回默认过期时间：now + 24 小时（PRD §4.8）。
+
+func Fingerprint(cookies []CookiePair) string
+    Fingerprint 计算凭证指纹：cookie 集合的 sha256 前 8 位（可进日志与响应）。
+
+    排序后再算 ⇒ 同一组 cookie 无论抓取顺序如何，指纹都相同。
+
+func HasSessionCookie(cookies []CookiePair) bool
+    HasSessionCookie 判断 cookie 列表里是否含会话标识（JSESSIONID）。
+
+func Save(path string, cred *Credential) error
+    Save 把凭证落盘到 path。
+
+    落盘是原子的：先写同目录下的临时文件（0600），再 rename 覆盖目标文件。 中途任何失败都只删临时文件 —— 已有凭证与 expiresAt
+    原封不动（C-12）。
 
 
 TYPES
@@ -1372,10 +1426,18 @@ type Credential struct {
 	Fingerprint string `json:"fingerprint"`
 	// LoadedAt 是加载时刻。
 	LoadedAt time.Time `json:"loadedAt"`
+	// LoggedInAt 是这次登录发生的时刻（落盘时写、加载时读回；零值表示未知）。
+	LoggedInAt time.Time `json:"loggedInAt,omitempty"`
 	// ExpiresAt 是凭证过期时间（用户自填，服务端不探测）。
 	ExpiresAt time.Time `json:"expiresAt"`
 }
     Credential 是一个渠道的凭证快照。
+
+func Load(path string, channel string) (*Credential, error)
+    Load 从 path 读取指定渠道的凭证（只读加载器）。
+
+    权限校验（C-11）：文件宽于 0600、目录宽于 0700 ⇒ 拒绝加载，错误里带 chmod 提示。 文件不存在 ⇒
+    ErrNotFound（正常状态：还没登录过）；文件损坏 ⇒ ErrMalformed。
 
 func (c *Credential) Expired(now time.Time) bool
     Expired 判断凭证是否已过期（零值 ExpiresAt 表示不过期）。
@@ -1639,7 +1701,7 @@ type Response struct {
 
 ### `internal/mcpserver`
 
-来源 commit（该包非测试文件的最近改动）：`8620d4e`
+来源 commit（该包非测试文件的最近改动）：`109cd34`
 
 ```
 package mcpserver // import "flight-mcp/internal/mcpserver"
@@ -1735,9 +1797,13 @@ type AliasesData struct {
     AliasesData 是同一地点在各平台的码。
 
 type ChannelFailed struct {
-	Channel       string `json:"channel"`
-	ErrorType     string `json:"errorType"`
-	Class         string `json:"class,omitempty"`
+	Channel   string `json:"channel"`
+	ErrorType string `json:"errorType"`
+	Class     string `json:"class,omitempty"`
+	// Reason 是失败原因（PRD §3.7.3 末段：失败原因写在该条目的 reason 字段）。
+	//
+	// 只在有明确失败原因时给（reauth_channel 的四类失败）；其余场景留空（不出现该键）。
+	Reason        string `json:"reason,omitempty"`
 	Message       string `json:"message"`
 	RetryAfterSec int    `json:"retryAfterSec,omitempty"`
 }
@@ -2143,10 +2209,15 @@ type ReauthData struct {
 	CredentialFingerprint string `json:"credentialFingerprint"`
 	CredentialExpiresAt   string `json:"credentialExpiresAt"`
 	LoggedInAt            string `json:"loggedInAt"`
+
+	// Has unexported fields.
 }
     ReauthData 是 reauth_channel 的数据体。
 
     硬约束：只允许这五个字段，不得回显 cookie、cookie 片段、请求头原文或浏览器上下文内容。
+
+func (d ReauthData) MarshalJSON() ([]byte, error)
+    MarshalJSON 自定义序列化：失败态只输出 coverage 一个键（PM 裁定 ①）。
 
 type ReauthInput struct {
 	Channel    string `json:"channel,omitempty" jsonschema:"要刷新凭证的渠道，首批只支持 qunar_list"`
@@ -3644,6 +3715,7 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 > - **2026-12-06（建立）**：首次锁定。基准＝规格 v1.5 的 §3.1 / §3.3 / §6 / §7.1 / §8；PRD v1.9 作条件性第二来源；仓库基线 `a71f06a`。
 > - **2026-12-07（基准指针前移）**：规格 v1.8 → **v1.9**（§6.4 补一行「凭证格式非法」逐字话术）、PRD 指针 v1.9 → **v1.11** ⇒ **L4 golden 基准换 v1.9**，已按 §6.3 规则 4 复跑（结论见 `docs/qunar-list-p2-fix-report.md`）。**§1 符号清单本轮未刷新**（独立派工）⇒ §1 相对当前 `internal/**` 已不完整；**L4 只取五节、不取 §1，故不影响本轮结论**。
 > - **2026-12-07（§1 符号清单补齐）**：§1 符号清单补齐 `internal/sidecar` / `internal/qunarlist`；§6.2 指针不变。（本轮**只补两个新包**，既有小节逐字不动；`a71f06a` 之后其余导出符号变动——`internal/credential` 的 `DefaultTTL`、`internal/mcpserver` 的 `Reason` 字段——**不在本轮范围**，另派工补。）
+> - **2026-12-07（§1 五个既有小节与当前 `internal/**` 对齐）**：§1 五个既有小节（`internal/channel` / `internal/channelid` / `internal/channelset` / `internal/credential` / `internal/mcpserver`）的代码块与「来源 commit」行**整体重刷为当前 `internal/**` 状态**（`credential` 补 `DefaultTTL` / `FileVersion`、`mcpserver` 补 `ChannelFailed.Reason`、三处注释文字同步）；**§6.2 指针不变**（基线仍为 `a71f06a`，PRD v1.11 / 规格 v1.9）。
 
 ### 6.3 使用规则
 
