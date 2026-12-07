@@ -671,6 +671,15 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 6. **测试侧**：用例集升 **v4.31**（条数 **172 / 🔒 48 / 追溯 111-111 不变**，既有 172 条判定断言**一字未动**；登记时 PRD 仍 v1.12 / 规格仍 v1.9 ⇒ **本轮 L4 基准未变、不重跑**）；裁定一/二已登记（§19.11 **C53**、§17 的 **A8** 留位，PRD 文字回写等打包升版后再落正式断言）；**A1–A8 预登记**（§17 📌 块，待补、不写用例、不计入条数；A1 出站域覆盖第 3 轮已实测成立、A2 逐渠道分断 `priceBasis`/`comparable`、A8 等打包裁定）；两处订正已落文档（「日期太远」不成立 = 30 天后；「凭证不满足 v1.12 会话判据」是**错判**，已更正为域区口径 ⇒ **不判「代码坏了」**）。
 7. **版本规划（指针唯一权威，写这里）**：本批次落地后 = **PRD v1.13 / 规格 v1.10 / 用例集 v4.31（测试侧同步）**；L4 golden 基准 = 规格 v1.10 ⇒ **须换基准复跑一次**（另派独立 worker）。在此之前，现行基准仍是 **PRD v1.12 / 规格 v1.9 / 用例集 v4.31**。
 
+**十六、`qunar_list` 价格取值缺口已落地（`3966316` + PM 小修 `2899a5b`）⇒ 文案对齐批次已派**
+
+1. worker `ctx_392eb7a5196b` 交工（**`3966316`**）：**2 文件 / +282 / −1**（`internal/qunarlist/parse.go` + 新增 `internal/qunarlist/parse_price_test.go` 163 行），**既有测试文件一字未改**。新增 `pickPrice` / `priceBlocks` / `priceBlock`；`flight.PriceSource` 带 **`json:"-"`**（**永不**随结构序列化出去）；`normalizeFlights` 改调 `pickPrice`。派工点名的 **5 种情形全覆盖并通过**，另附 5 个顶层用例 / 20 个表驱动子用例（块序、缺失 vs 非法、其它口径价不得被取等）；四条命令零输出、**0 FAIL**，用例数顶层 **391→396** / 总 **567→592**。
+2. **PM 逐行复核（不采信自报）**：diff **只落 `internal/qunarlist` 两文件**；`internal/mcpserver` 出参结构未触碰；`PriceSource` 全仓只出现在 fliggy（既有）与 qunarlist 包内私有结构且带 `json:"-"`；`internal/price.Quote` 反射断言无任何含 source 的字段；`quote()` 一字未改；git diff 中无文案与口径行 ⇒ **对外字段集 / 固定文案 / `priceBasis` / `comparable` / 版本号零改动**成立。
+3. **⚠️ PM 发现并当场修的缺口（`2899a5b`，小改动自己改）**：原实现「顶层命中**能解析成数字**即返回」⇒ **顶层 `price=0` 占位会直接返回 0，挡住 `ticketPrice` 与嵌套兜底**（真实价可能在 `cabin.price` 里）⇒ **等于修复在最需要它的场景下失效**（而这恰是 (c) 最可能的形态）。PM 改为「**能解析成正数**才返回；非正 / 非数字视为不可用、继续回退」，并把 `invalid` 语义扩为「键存在但值不可用作价格（非数字 / null / 非正）」；**新增 2 条表驱动用例**（顶层 `price=0` 回退到嵌套 `cabin.price`；顶层 `price=0` 且无其它候选 ⇒ `invalid`），**既有断言一条未改**；`gofmt` / `build` / `vet` 零输出、`go test ./... -count=1` **全绿**（PM 自跑）。
+4. **worker 登记的 4 项未确证**：真实键名仍未确证；`priceInfo` / `priceDetail` 块名是**候选**而非事实；块名叫 `buildPrice` 的边界形态；顶层命中但值非正时的处置（**第 3 条已由 PM 处理**）。
+5. **已派下一笔**：`ctx_a1bcc1dd58bb`（文案对齐批次，spec `docs/handoff-item23-note-align-batch.md`、`6b484a3`）—— PRD **v1.13** / 规格 **v1.10** / `SKILL.md` / `internal/mcpserver/aggregate.go` **一次改完** + 补 AC + 修 L4 基准内部空格矛盾；该 worker 交「改动 + 逐字对平结论 + **受影响的 L4 判定条目清单**」，**L4 golden 换基准的正式复跑另派独立 worker**（不并进本轮）。
+6. **第 4 轮真机的前置条件已变化（利好）**：价格取值侧已具备「顶层 + 嵌套都试」的能力 ⇒ 第 4 轮采样若显示**顶层 `price` 键存在但为零、而嵌套有价**，**修复即刻生效并直接出报价**（(c) 一并确证）；若显示**顶层有正价**，则 (c) 排除、转向 (b) / (a)。**上游请求次数仍只剩 2 次 ⇒ 需 owner 授权**（item 23 第 1 问）。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
