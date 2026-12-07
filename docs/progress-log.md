@@ -863,6 +863,19 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 4. **PM 另修两处措辞不准（worker 沿用旧措辞）**：文首与 §0 两处「= 本次刷新开工时的 **`main` HEAD**」**不准确** —— `git branch --contains 55f62c1` **只有 `feature/qunar-list-adapter`**，`main` 仍停在 `ed50bfd` ⇒ 改为「开工时**工作树**的状态（非 `main` HEAD）」。
 5. **收尾检查项（未完）**：研发侧在同工作树仍有未跟踪临时探针 `internal/qunarlist/zz_tmp_v2probe*_test.go`（**数量在涨**，已见 8 个）⇒ 收尾前必须核 `git status` 无未跟踪探针。
 
+**三十二、研发侧把 `qunar_list` 含税口径结论改成「不含税」：属对外口径变更 ⇒ 未合入、待 owner 拍板（2026-12-07，PM 记）**
+
+1. **现状（工作树，全部未提交、非 PM 改动）**：`git status --porcelain` = 4 个改动文件（`internal/price/basis.go`、`docs/qunar-list-price-basis.md`、`internal/price/basis_qunarlist_step3_test.go`、`internal/price/basis_step1_test.go`、`internal/price/price_l1_test.go`）+ **8 个**未跟踪临时探针 `internal/qunarlist/zz_tmp_v2probe{,2..8}_test.go`（§6.29 三十第 8 条已登记「跑完即删、不入库」）⇒ 按并发写入者纪律，**PM 不动这些文件**，只登记状态与边界。
+2. **口径性质（PM 判定）= 对外口径变更，不是字段级事实回填**：`internal/price/basis.go` 的渠道常量表（`bases`）条目被改 —— `PriceBasis`：`tax_unknown` → **`tax_excluded`**；`TaxConfirmed`：`false` → **`true`**；`Note` → 「来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低」。**PM 已核载体**：`price.Stamp`（`basis.go:171` / `:185` / `:186`）在运行时把 `b.PriceBasis` 与 `b.Note` 直接盖到每条报价上；`b.Note` 经 `internal/mcpserver/mapping.go:90` 进入 `quotes[].note` ⇒ **取值与逐字文案都是用户可见**；且 3 个仓库测试文件的断言已随实现一起改（`git diff --stat -- internal/price/` = 4 files / +48 −36）。
+3. **PM 裁定：不合入**（未经 owner 对外口径拍板）⇒ 改写 item 23 第 3 问：原问「含税口径 V2′ 是否授权？（建议维持不授权）」→ 新问「是否把 `qunar_list` 对外 `priceBasis` 改成 `tax_excluded`？」，**推荐改为授权**；其余 4 问（三支线合并 / sidecar 形态追认 / `depCode` 语义 / 第 6 轮真机配额 ≤3 次）**逐字保留、推荐项不变**。
+4. **推荐理由（与此前建议不同，公开订正）**：此前反对的是「判为**含税**」—— 那会让 `comparable` 变 true（`internal/price/basis.go` 的公式只认 `tax_included`）⇒ 触发「登录态价 vs 匿名价未验（F3）」的跨渠道比价风险；**本轮结论是「不含税」⇒ `comparable` 仍 false、`cheapest` 仍结构性 null、「不得宣称登录态更便宜」不受影响** ⇒ 风险面比「含税」小得多、口径更精确 ⇒ **建议授权 `tax_excluded`**。
+5. **证据强度（PM 已核）**：`docs/qunar-list-price-basis.md` 结论行 = 「不含税」；依据 = V2′ 实测（列表价与同航班票面价两段对照 10/10 逐条相等、附加费段 `fjj`/`fjjPrice` 10/10 为 0、`totalPrice == minPrice` 153/153、上游明示「以下价格不含机建燃油」）⇒ 属事实层，与 PRD 逐字话术分开看：**口径取值与 `quotes[].note` 文案属话术层，必须逐字收口**。
+6. **一处需 owner 确认的事实**：研发侧文档自述「owner 2026-12-07 授权 V2′ 上游配额」⇒ **PM 在 item 22 / item 26 / 本台账均查不到该授权记录**（本 item 的第 3 问一直挂着「V2′ 是否授权」且未答）⇒ 已写进第 3 问上下文，请 owner 一并确认。
+7. **授权后的收口清单（四处一起动 + 换基准复跑）**：PRD（口径变更 ⇒ 版本 +1；§3.2 / §7.1 与 `quotes[].note` 逐字落点）→ 规格（+1）→ `SKILL.md`（逐字 note + 指针）→ 用例集（指针 + 判定断言；**测试侧维护，PM 不代改**）→ **L4 golden 换基准复跑**（基准物变 ⇒ 必须重跑）。另记一条治理点：**常量表是对外口径载体** ⇒ 改常量表前必须先有 PRD 授权（本次即按此拦住）。
+8. **不变的口径**：F3「登录态是否带账号级优惠」**未销账**（PRD §7.1 风险条维持；「税口径已确证」与「F3 是开放项」两件事正交）；V-1 未关闭 ⇒ B 类渠道仍只能试点开关、不得默认开启；首批三渠道全不可比 ⇒ `cheapest` 结构性 null 维持。
+9. **测试侧**：用例集已到 **v4.36**（纯指针同步：L8 → 清单最终状态、基线 → `55f62c1`、包数 14 → 18；**判定断言一字未动**；173 条 / 🔒48 / 追溯 112-112）⇒ PM 确认接受，并回两点：① L8 指针指向 **`11b281c`**（`03226aa` 之后 PM 在 `11b281c` 做了 §6.2 基线前移 + 消歧 + 两处措辞订正 ⇒ 清单最终状态在 `11b281c`；`b767071` 只动台账）；② **`internal/price` 一节还会再刷一次**（本条口径收口后）⇒ 建议先按现值记、**等 PM 通知再刷**。两条新缺口（item 23 第 4、5 问）**继续冻结**：owner 结论出来前**判定断言保持不动**。
+
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
