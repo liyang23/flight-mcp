@@ -737,6 +737,19 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 10. **第 5 轮已派（段 1，**不跑 Go 侧渠道、不碰价格接口**）**：见 `docs/handoff-item23-qunarlist-data-decode.md` —— 取 `flightList@*.js` / `index@*.js` 逆向 `data` 解码 → 实现 Go 解码器 + **离线单测（自造合成样本，真实载荷不入库）** → 改 `internal/qunarlist/parse.go` 取值入口 → 回写 `reference/channel-facts.yaml`。**段 2（真机复验出报价）待 owner 授权配额**；**PRD（V-2 关闭 + AC-13.2 mock 形状更正）与版本号由 PM 单独改**。
 11. **本轮不动「静默吞错」的口径裁定**：`extractFlights` 断言失败被吞 ⇒ 对外落进 PRD §7.1「渠道正常但无报价」（`dataEmpty=true`、「**不是错误**」、coverage 无失败条目）—— 与 PRD 该行**字面吻合**，但语义把「我方解析失败」混成了「上游无票」。**PRD §7.1 目前没有「上游结构已变/解析失败」这一行** ⇒ 若要让两者对外可区分 ⇒ **要新增行 ⇒ PRD +1 / 规格 +1 / L4 换基准复跑**。⇒ **PM 裁定：先不动**（解码修好后这一路径极少走到，等解码跑通、看清真实失败模式后再定），**避免在解码可行性未证前就牵动版本号与 L4**。
 
+**二十二、第 5 轮段 1 收工（`ctx_e1f30017d4b1`，commit `18d84a2`）⇒ `data` 编码串的解码规则已解出并落地 ⇒ 151 条 / 有价离线复现；含税口径实测结论 = 结构上判不出来 ⇒ `priceBasis` 维持 `tax_unknown`**
+
+1. **解码规则**：`data` 是**按 UTF-16 码元分块 N=541 + 换位块基数 B=8** 编码的字符串；换位互不相交 ⇒ **对合** ⇒ **编码 = 解码**。落地为 `internal/qunarlist/decode.go`（+ `decode_test.go`，**全部自造样本**）。**上游响应顶层那个 `t1000` 键本身就是随响应下发的解码 JS 源码**（非静态资源）⇒ 解码规则的**权威来源在上游自己手里**。
+2. **实测结构（只记键名/类型）**：解码后顶层 **13 键**（`flights`(151) / `directFlights`(125) / `transFlights`(26) / `lowestPrice` / `tcount` / `traceId` / `flightGlobal` / `unifiedTip` / `allFilters` / `flightTime` / `isInter` / `obfuscate` / `trendPrice`）；条目 **26 键**；直飞段信息在 `binfo`（26 键）、中转在 `binfo1`/`binfo2`（各 47 键）。**前端页面侧也是这么读的**（取 `data.flights`）⇒ 实现与真机同形。归一化映射（航班号 ← `binfo.airCode[]`、航司 ← `flightMark.carrier`、机场/时刻/航站楼 ← `binfo`/`binfo2`、机型 ← `binfo.name[1]`、经停 ← `binfo.transCity` 非空即 1）已落地。
+3. **价格口径实测结论**：条目级**只有 `totalPrice` 与 `minPrice` 两个价格键**（纯数字字符串），**151/151 两者相等**；**没有** `price`/`ticketPrice`/`buildPrice`/`lowestPrice`/`salePrice`；`binfo` 里**无任何价格键** ⇒ **上游该渠道只给单值总价** ⇒ 落进 PRD §3.2 既定分支「**渠道只给单值时 `tax=0` 且 `priceBreakdownKnown=false`**」⇒ **§3.2 不需要改**。**含税口径结构上判不出来** ⇒ `priceBasis` **维持 `tax_unknown`**、`comparable` **维持 `false`**（§3.2：不得默认猜 `tax_excluded`）⇒ **`internal/price/basis.go` 的 `qunar_list` 条目零改动**。
+4. **PM 裁定（追认 worker 报的口径偏离）**：`pickPrice` 的 `priceKeys`（`price`→`ticketPrice`）**照飞猪口径**写、**不含 `totalPrice`**；解码形态下该渠道**只给 `totalPrice`** ⇒ worker 加 `decodedPriceKeys = {totalPrice, minPrice}` + `pickDecodedPrice`（**只在「解码形态且老口径取不到价」时启用**）⇒ **追认**：这不是破坏老口径，而是**给一个从未被观测到的渠道形态补上真实字段来源**；老形态（`data` 是对象）分支与 `pickPrice` **一字未动**。**对外字段集 / `priceBasis` / `comparable` / 逐字话术零变化**。
+5. **静默吞错已部分收口**：新增 `expandEncodedData`（**解码失败 ⇒ 报错** `ErrUpstreamChanged` / ClassParse「上游 data 字段解码失败，结构可能已变」）⇒ **解码路径不再静默出 0 条**。**老路径（`data` 是对象但取不到数组）仍静默** ⇒ 见第 7 条。
+6. **PM 裁定：PRD 回填四处（`52268b4`，v1.13 澄清 ②，**不动版本号**）** —— ① §3.3 表 `qunar_list` 行（**预留的空洞**填实：原文「字段名以 Step 3 抓真响应为准」→ 「解码后 `data.flights[].totalPrice`（回退 `minPrice`）」；含税「待实测确证」→「判不出来 ⇒ `tax_unknown`」）；② §3.3 脚注 ② 补实测结论；③ **V-2 开放问题关闭**（直读顶层 `code=0`、页面侧独立来源一致、`data` 是编码串 ⇒ 解码后 `flights[]` 151 条）+ **连带把「这两项未通过之前…」改为「V-1 未通过之前…」**（**V-1 仍未验证** ⇒ **B 类渠道仍只能作试点开关、不得默认开启**）；④ **AC-13.2 的 mock 形状**订正为「`data` 为去哪儿编码串」+ 警示（旧形状 ⇒ **夹具永远绿、真机永远红**，因实现对旧形状保留兼容分支）。⇒ **规格不动（仍 v1.10）⇒ L4 golden 不重跑**；**用例集在仓库外 ⇒ 需测试侧同步 AC-13.2 的夹具形状（PM 不代改）**。
+7. **仍待裁（PM 本轮不动）**：老路径的静默吞错要不要把「解析失败」与「上游无票」在对外形态上区分 ⇒ 要区分就得 PRD §7.1 **新增一行** ⇒ PRD +1 / 规格 +1 / L4 换基准复跑 ⇒ **等 `qunar_list` 真机出报价后、看清真实失败模式再定**（避免在解码可行性刚证实时就牵动版本号）。
+8. **风险登记**：解码参数 **N=541 / B=8 是硬编码常量**（`decodeChunkSize`）；上游若换参数 ⇒ 解码失败 ⇒ **现在会报错而不是静默出错数据**（可接受）⇒ 「从 `t1000` 动态推导参数」列为**后续增强，不阻塞**。
+9. **本轮未做**：**Go 侧端到端真机跑未做**（`qunar_list` 的「每渠道 ≤2 次尝试」已用满 2/2 ⇒ **需 owner 重新授权配额**）；`t1000` 的 JS 源码本身没取回（只记了它的存在与性质）。
+10. **下一步**：① 等 owner 授权配额 ⇒ 派第 5 轮段 2（真机复验：出真报价 + 升序 + `priceBasis` 口径 + 三渠道同跑 + **V-1 覆盖新机场比对**）；② 等测试侧同步 AC-13.2 夹具形状；③ V-1 关闭需要段 2 的报价数据。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
