@@ -4,7 +4,7 @@
 > **研发已核对通过并认领**（2026-12-05）：用 `go doc -all` 逐包机器比对，**符号名无错项**（代码有清单缺的 0 条、清单多列的 0 条），抽查 `suggest.IndexEntry` / `suggest.Leg` / `suggest.Suggestion` 与代码逐字段一致，§2 对照表与 `apperr.KindCode` 逐条一致，§3 与 `price.bases` 一致。核对时补出 **7 个首版漏列的符号**（见 §1.1），已补入本文档。
 > 研发提交相关实现后，PM 会按新 commit 更新这份文档。
 > **它是什么**：**实现现状**的清单，不是口径。**口径一律以 `docs/spec/prd-flight-mcp.md`（PRD）为准**；本文只回答「现在代码里有什么、签名是什么、内部 kind 对外表现成什么」。
-> **快照基线**：commit `55f62c1`（= 本次刷新**开工时**的 `main` HEAD）。§1 由 `go doc -all ./internal/<包>` 机械生成。刷新时间：2026-12-06（**第三批 `58e38ea` 落地后的首次刷新**，共 15 个包，比上一版多 `internal/channelset`）；**2026-12-07 补齐刷新**（item 23 第 1 期）新增 `internal/sidecar` / `internal/qunarlist` 两节（来源 commit `1a74396`）⇒ 共 17 个包；**2026-12-07 二次刷新**（item 23）**重刷 4 个漂移小节**（`internal/apperr` / `internal/credential` / `internal/price` / `internal/qunarlist`）的代码块、**补建 `internal/cdp` 一节**、并把**全部小节的「来源 commit」行**前移 ⇒ **共 18 个包**，**基线指针前移至 `55f62c1`**（上一指针 `a71f06a` 已作废）。**2026-12-07 PM 实测：18 包逐字节一致**（`go doc -all ./internal/<包>` 与 §1 各节代码块逐字节相等，18/18 差异 0 行）。
+> **快照基线**：commit `55f62c1`（= 本次刷新**开工时工作树**的状态；该提交在 `feature/qunar-list-adapter` 上，**`main` 仍停在 `ed50bfd`**）。§1 由 `go doc -all ./internal/<包>` 机械生成。刷新时间：2026-12-06（**第三批 `58e38ea` 落地后的首次刷新**，共 15 个包，比上一版多 `internal/channelset`）；**2026-12-07 补齐刷新**（item 23 第 1 期）新增 `internal/sidecar` / `internal/qunarlist` 两节（来源 commit `1a74396`）⇒ 共 17 个包；**2026-12-07 二次刷新**（item 23）**重刷 4 个漂移小节**（`internal/apperr` / `internal/credential` / `internal/price` / `internal/qunarlist`）的代码块、**补建 `internal/cdp` 一节**、并把**全部小节的「来源 commit」行**前移 ⇒ **共 18 个包**，**基线指针前移至 `55f62c1`**（上一指针 `a71f06a` 已作废）。**2026-12-07 PM 实测：18 包逐字节一致**（`go doc -all ./internal/<包>` 与 §1 各节代码块逐字节相等，18/18 差异 0 行）。
 > ⚠️ **基线的含义**：`55f62c1` 之后 `internal/**` **若再改动**（`git log 55f62c1..HEAD -- internal/`），本文即刻过期。**2026-12-07 二次刷新**（item 23）分三步把 §1 与当前 `internal/**` 对齐：① **重刷 4 个漂移小节**（`internal/apperr` / `internal/credential` / `internal/price` / `internal/qunarlist`）的代码块（`credential` 补 `loginstate.go` 的导出符号、`price` 补含税落点三符号、`qunarlist` 补解码器导出符号）；② **补建 `internal/cdp` 一节**（§1 此前 17 节，本轮起 **18 节**）；③ **全部 18 节的「来源 commit」行**按 §5 口径（`git log -1 --format=%h -- <包> ':!*_test.go'`）前移 ⇒ **§1 全部 18 个小节的导出符号均与当前 `internal/**` 一致**。**该一致性只对 2026-12-07 这个时点负责**——**`internal/**` 一旦再动，本文即刻过期**；引用前请先确认基线 commit（复核方式见 §5）。上一版基线是 `a71f06a`（2026-12-06 刷新时的 `main` HEAD），更上一版是 `c500ec7`（第一批验收点），均已作废。
 
 ## 0. 用法
@@ -12,7 +12,7 @@
 - **测试侧 L1（渠道契约）/ L2（集成）**以 §1 的签名与 §2/§3 的对照表作引用基准——写用例时**照抄签名**，不要凭印象写参数名。
 - **测试侧 L4（golden 比对）**的基准**不是** `skills/flight-price-planner/SKILL.md`（那是**实现物**），而是规格 `docs/spec/skill-flight-price-planner.md` 的 **§3.1 / §3.3 / §6 / §7.1 / §8** 五节——基准指针、PRD 参与条件与版本号见 **§6**。
 - §1 由 `go doc -all ./internal/<包>` 机械生成（**原始输出**，任何人一条命令即可复现，见 §5），**结构体字段一并列出**；每包标注「该包非测试文件的最近改动 commit」。
-- **快照基线 = `55f62c1`**（= 本次刷新开工时的 `main` HEAD；**第三批 `58e38ea` 已落地**，2026-12-06 刷新为该批次之后的首次刷新；**2026-12-07 又补齐 `internal/sidecar` / `internal/qunarlist` 两节**；**2026-12-07 二次刷新重刷 4 个漂移小节（`apperr` / `credential` / `price` / `qunarlist`）并补建 `internal/cdp` 一节 ⇒ 共 18 个包**，**2026-12-07 PM 实测 18 包逐字节一致**，见文首「快照基线」行）。研发提交后本文会跟着变；**引用前先确认基线 commit**——与手头代码对不上时，以 `go doc` 现场输出为准（并报 PM）。
+- **快照基线 = `55f62c1`**（= 本次刷新开工时**工作树**的状态，**非 `main` HEAD**（`main` 仍停在 `ed50bfd`）；**第三批 `58e38ea` 已落地**，2026-12-06 刷新为该批次之后的首次刷新；**2026-12-07 又补齐 `internal/sidecar` / `internal/qunarlist` 两节**；**2026-12-07 二次刷新重刷 4 个漂移小节（`apperr` / `credential` / `price` / `qunarlist`）并补建 `internal/cdp` 一节 ⇒ 共 18 个包**，**2026-12-07 PM 实测 18 包逐字节一致**，见文首「快照基线」行）。研发提交后本文会跟着变；**引用前先确认基线 commit**——与手头代码对不上时，以 `go doc` 现场输出为准（并报 PM）。
 
 ---
 
@@ -3948,7 +3948,7 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 |---|---|---|
 | PRD 版本号 | **v1.14** | `docs/spec/prd-flight-mcp.md:3` → `- 文档版本：**v1.14**` |
 | 规格版本号 | **v1.11** | `docs/spec/skill-flight-price-planner.md:3` → `- 文档版本：**v1.11**` |
-| **基线 commit sha** | **`a71f06a`** | = §1 符号清单刷新**开工时**的 `main` HEAD（`git rev-parse HEAD`）。**§1 的基线仍停在这一笔**：其后 `internal/**` 已多次改动（item 23 新增 `internal/qunarlist` / `internal/sidecar`），**§1 已于 2026-12-07 补齐这两个新包的全部导出符号**（本轮只补新包，既有小节逐字不动）——**但 L4 比对只取 §3.1 / §3.3 / §6 / §7.1 / §8 五节、不取 §1 ⇒ 不影响 L4 结论** |
+| **基线 commit sha** | **`55f62c1`** | = §1 **代码快照基线**（`internal/**` 对齐到哪一笔）：2026-12-07 二次刷新后由 `a71f06a` 前移至 `55f62c1`（本分支 `feature/qunar-list-adapter` 上的提交；**`main` 仍停在 `ed50bfd`**）。⚠️ **该 sha 只表示「§1 快照基线」，不是「L4 golden 在哪一笔上跑的」**——L4 基准是**内容**（规格 v1.11 的 §3.1 / §3.3 / §6 / §7.1 / §8 五节 + 实现物 `SKILL.md`）；本轮基准物自 `784077e` 未变（实测 `git diff --name-only 784077e HEAD -- docs/spec/skill-flight-price-planner.md skills/flight-price-planner/SKILL.md` 为空）⇒ **L4 不重跑，35/0/1 仍有效** |
 | 规格文件自身 commit | `94ac67b`（**已过期**） | `git log -1 -- docs/spec/skill-flight-price-planner.md`（v1.5 落库那笔；**当前以 `git log -1` 输出为准**，现承载 v1.11） |
 | PRD 文件自身 commit | `a1b7013`（**已过期**） | `git log -1 -- docs/spec/prd-flight-mcp.md`（v1.9 澄清五条落库那笔；**当前以 `git log -1` 输出为准**，现 v1.14） |
 | 实现物（被测对象）commit | `b5f3624`（**已过期**） | `git log -1 -- skills/flight-price-planner/SKILL.md`（**实现物会继续变，不进基准**） |
@@ -3961,11 +3961,12 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 > - **2026-12-07（PRD 指针前移）**：PRD v1.11 → **v1.12**（§3.7.2 第 6 步澄清「登录成功判据**按域**」：会话 cookie 必须域覆盖去哪儿域区，外域 passport cookie 不算会话）⇒ §6.2 的 PRD 版本号与来源行一并更新。**规格版本不动（仍 v1.9）** ⇒ **L4 golden 基准仍是规格 v1.9 的五节，本次不重跑**（PRD 不是基准文件，只是 §6.1 说的**条件性第二来源**；本次 PRD 改动**不涉及**规格那五节引用的 PRD 逐字文案 —— §3.7.3 的四类失败文案一字未动）。**§1 符号清单本轮未刷新**（`internal/credential` 新增了域判定导出符号 `DomainCoversHost` / `DomainInScope` / `QunarRootDomain`，§1 相对当前实现已不完整；**L4 只取五节、不取 §1，故不影响本轮结论**）。
 > - **2026-12-07（覆盖缺口说明对齐批次：基准指针前移）**：规格 v1.9 → **v1.10**（§6.2「渠道覆盖缺口」模板去掉 `{渠道名}` 与「不覆盖」之间的空格 —— 原模板填出来带空格、与 §8.1 golden 块**自相矛盾**；§7.1 表下注补一段 `coverage` 取值口径）、PRD 指针 v1.12 → **v1.13**（§3.4 偏差表与处理列统一到「大兴/浦东/天府」、`coverage.note` 取值规则写死、追认 `data.notes[]` 双写、§7.1「渠道正常但无报价」行 coverage 列写明读法、新增 AC-5.11）⇒ §6.2 的版本号与来源行一并更新。**⇒ L4 golden 基准换规格 v1.10 的五节（§3.1 / §3.3 / §6 / §7.1 / §8）**，**§6 与 §7.1 落在基准五节内 ⇒ 按 §6.3 规则 4 需复跑**（PM 另派独立 worker；本次只交改动 + 逐字对平 + 受影响条目清单）。**§1 符号清单本轮未刷新** ⇒ §6.2 的**基线 commit sha 仍为 `a71f06a`**（**L4 只取五节、不取 §1，不影响 L4 结论**）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧同步头部指针。
 > - **2026-12-07（登录成功判据换锚批次：基准指针前移）**：规格 v1.10 → **v1.11**（§6.4 表的 `login_state_missing` 逐字跟着 PRD 改：括号里由「缺 JSESSIONID」改成「**缺登录态标志**」）、PRD 指针 v1.13 → **v1.14**（§3.7.2 第 6 步成功判据**换锚**：从「域合格的 `JSESSIONID` 且（曾观测到登录页 或 域合格的 `_gc_*`）」换成「`.qunar.com` 上那 8 条**登录态标志** cookie 齐备且域覆盖列表页 host」；§3.7.3 / §7.1 / §4.0 错误语义表 / §4.8 AC 表同步）⇒ §6.2 的版本号与来源行一并更新。**⇒ L4 golden 基准换规格 v1.11 的五节（§3.1 / §3.3 / §6 / §7.1 / §8）**，**§6（§6.4 落在 §6 内）落在基准五节内 ⇒ 按 §6.3 规则 4 需复跑**（PM 另派独立 worker；本次只交改动 + 逐字对平 + 受影响条目清单）。**§1 符号清单本轮未刷新**（`internal/credential` 新增 `QunarLoginStateCookieNames` / `HasQunarLoginState`，`internal/cdp` 的 `loginSucceeded` 换成单参签名）⇒ §6.2 的**基线 commit sha 仍为 `a71f06a`**（**L4 只取五节、不取 §1，不影响 L4 结论**）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧同步头部指针。
+> - **2026-12-07（§1 二次刷新：18 包逐字节一致 + 基线指针前移）**：§1 重刷 4 个漂移小节（`internal/apperr` / `internal/credential` / `internal/price` / `internal/qunarlist`）、**补建 `internal/cdp` 一节**（§1 此前 17 节 → 现 **18 节** = 仓库 `go list ./internal/...` 的 18 个包）、全部小节「来源 commit」行按 §5 口径（`:!*_test.go`）前移；PM 独立复核 **18/18 包逐字节 diff = 0 行**（worker 提交 `03226aa`，父 `55f62c1`）⇒ **§6.2 基线 sha `a71f06a` → `55f62c1`**（§6.3 规则 3：§1 基线前移 ⇒ 本节同步前移）。**规格 v1.11 / PRD v1.14 均未动 ⇒ L4 golden 基准物未变 ⇒ 不重跑**（结论 35/0/1 仍有效）。
 
 ### 6.3 使用规则
 
 1. **L4 比对只认这五节**：规格其余章节（§1 / §2 / §4 / §5 / §9 / §10 / §11）**不是**本次比对对象。
 2. **PRD 的参与是有条件的**：见 §6.1 末行 —— 规格那五节里凡标「PRD 逐字」的文案，PRD 才作为第二来源参与三方对照。
-3. **基准与符号清单同基线**：本项比的是「skill 呈现」；工具返回什么字段、签名是什么，以 **§1 + §2 + §3** 为准（基线同为 `a71f06a`）。§1 的基线若前移，**本节的基线须同步前移**并更新 §6.2 的 sha。
+3. **基准与符号清单同基线**：本项比的是「skill 呈现」；工具返回什么字段、签名是什么，以 **§1 + §2 + §3** 为准（基线同为 `55f62c1`）。§1 的基线若前移，**本节的基线须同步前移**并更新 §6.2 的 sha。**注（2026-12-07 PM 澄清）**：这里的「基线」指**代码快照基线**（§1 与当前 `internal/**` 对齐到哪一笔），**不等于「L4 golden 在哪一笔上跑的」**；L4 基准是**内容**（规格那五节 + 实现物 `SKILL.md`），**规格或 `SKILL.md` 一动才需按规则 4 重跑**（本轮二者均未动 ⇒ 不重跑）。
 4. **基准变了怎么办**：PRD / 规格任一改版本号 ⇒ **§6.2 的版本号与 sha 一并更新**，并在 §6.2 的变更记录下**追加一行**；**不要**在没更新本文的情况下重跑 L4（否则结论指向旧基准）。
 5. **发现不一致请报 PM**：由 PM 决定改实现物还是改基准——**不要在本文里改口径**（同 §5 末条）。
