@@ -489,9 +489,10 @@ func (s *cdpSession) pageURL(ctx context.Context) string {
 //
 // 判据：
 //
-//   - 抓到含 JSESSIONID 的 cookie **且**（观测到过登录页 **或** 有登录态标志 cookie）
-//     ⇒ 成功（见 loginSucceeded）。
-//   - 用户从登录页回到了业务页却仍没拿到会话 ⇒ login_state_missing。
+//   - 抓到**域合格**（落在去哪儿域区内）的 JSESSIONID **且**（观测到过登录页 **或**
+//     有**域合格**的登录态标志 cookie）⇒ 成功（见 loginSucceeded）。
+//   - 用户从登录页回到了业务页却仍没拿到**域合格的**会话 ⇒ login_state_missing
+//     （既有失败类与逐字文案，**不新造**）。
 //   - timeout 内**没有任何变化**（cookie 集合不变）⇒ login_abandoned。
 //
 // login_state_missing 的两条命中路径（任一即可，item 22 第 1 期复核 P2-1）：
@@ -534,6 +535,14 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 		cookies, err := sess.cookies(ctx)
 		if err == nil {
 			if loginSucceeded(cookies, sawLoginPage) {
+				// 判据满足 ⇒ **重新取一次** cookie 再返回：返回的快照必须包含
+				// **刚种下的**会话 cookie，而不是判据满足前的那份旧快照。
+				// 重新取的那份若仍满足判据就返回它；万一取不到（CDP 抖动）或
+				// 判据不再成立，就退回**满足判据的那份**（它必然含域合格的
+				// 会话 cookie）—— 两条路都不会返回一个「没有会话 cookie」的快照。
+				if fresh, ferr := sess.cookies(ctx); ferr == nil && loginSucceeded(fresh, sawLoginPage) {
+					return fresh, nil
+				}
 				return cookies, nil
 			}
 			if fp := credential.Fingerprint(cookies); fp != last {
@@ -582,11 +591,19 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 //
 // 真机实测（docs/item23-live-upstream-report.md §2.2）：passport.qunar.com **匿名访问**
 // 就会带 JSESSIONID ⇒ 只看 JSESSIONID 存在会把「匿名会话」当成登录成功（假成功）。
-// 成功判据 = 有 JSESSIONID（credential.HasSessionCookie）**且**
-// （轮询观测到过登录页 **或** cookie 名单里有登录态标志：_gc_usr_id_* / _gc_s_*）。
+//
+// 真机第二轮实测（docs/item23-live-verify-round2-report.md §1.3 / §6.1）：**外域
+// passport**（`mpassport.huazhu.com` / `m.huazhu.com`）也会带**同名**的
+// `JSESSIONID` 与 `_gc_usr_id_*` / `_gc_s_*` ⇒ **只看 cookie 名**同样会假成功，
+// 而且凭证里**一条去哪儿域的会话 cookie 都没有** ⇒ 上游回 `code=8`。
+//
+// ⇒ 成功判据 = **域合格**的 `JSESSIONID`（credential.HasSessionCookie，落在去哪儿
+// 域区内）**且**（轮询观测到过登录页 **或** **域合格**的登录态标志 cookie：
+// `_gc_usr_id_*` / `_gc_s_*`）。
 //
 // 依据：真机登录成功的凭证里 cookie 名单**同时**含 JSESSIONID 与 _gc_usr_id_* / _gc_s_*；
-// 匿名页面不产生后两个。
+// 匿名页面不产生后两个。域口径与 internal/credential、internal/qunarlist **共用同一套**
+// （credential.DomainInScope）。
 func loginSucceeded(cookies []credential.CookiePair, sawLoginPage bool) bool {
 	if !credential.HasSessionCookie(cookies) {
 		return false
@@ -597,11 +614,16 @@ func loginSucceeded(cookies []credential.CookiePair, sawLoginPage bool) bool {
 	return hasLoginStateCookie(cookies)
 }
 
-// hasLoginStateCookie 判断 cookie 名单里有没有登录态标志（_gc_usr_id_* / _gc_s_* 前缀）。
+// hasLoginStateCookie 判断 cookie 名单里有没有**域合格**的登录态标志
+// （_gc_usr_id_* / _gc_s_* 前缀 **且** 落在去哪儿域区内）。
 //
-// 只看**cookie 名**，不看值（值是明文凭证，不许进日志/错误）。
+// 只看**cookie 名**、不看值（值是明文凭证，不许进日志/错误）；
+// 但**必须看域** —— 外域（huazhu）的同名 cookie 不是去哪儿登录态标志。
 func hasLoginStateCookie(cookies []credential.CookiePair) bool {
 	for _, ck := range cookies {
+		if !credential.DomainInScope(ck.Domain, credential.QunarRootDomain) {
+			continue
+		}
 		if strings.HasPrefix(ck.Name, loginStateUserCookiePrefix) ||
 			strings.HasPrefix(ck.Name, loginStateSessionCookiePrefix) {
 			return true

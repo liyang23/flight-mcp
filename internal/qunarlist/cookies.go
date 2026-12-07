@@ -10,6 +10,17 @@
 // 判据与 internal/httpx 的 host 白名单同形（host 本身或其子域），方向相反：
 // httpx 问「这个 host 能不能被访问」，这里问「这个 cookie 的域能不能带上这个 host」。
 //
+// 覆盖关系由 **internal/credential 的 `DomainCoversHost`** 判定 —— 与
+// internal/credential、internal/cdp **共用同一套域判定口径**，不各写一套。
+//
+// # 空域 cookie 不注入
+//
+// 「Domain 为空 ⇒ 按列表页 URL 兜底作用域」这条兜底**已取消**：域未知的 cookie
+// 可能是**别的域**的会话（跨域 cookie 冒充去哪儿域会话的入口），按列表页 URL
+// 兜底等于把它当成去哪儿域的 cookie 注入浏览器上下文。
+// 真机实测：凭证里 25 条 cookie **全部带非空域**，但「空域 ⇒ 兜底」这条分支
+// 在别的凭证上仍是实打实的跨域入口（docs/item23-live-verify-round2-report.md §6.1）。
+//
 // # 明文纪律（C-3 / C-4）
 //
 // cookie 值只在内存与 0600 载荷文件之间流动；日志 / 错误文案 / 报告里只允许 cookie 名字。
@@ -29,9 +40,13 @@ const listPageHost = "m.flight.qunar.com"
 // scopedSignCookies 挑出**作用域覆盖列表页**的 cookie（用于注入浏览器上下文）。
 //
 // 判据：
-//   - Domain 为空 ⇒ 域未知，按列表页 URL 兜底作用域（sidecar 侧负责）；
+//   - Domain 为空 ⇒ **不注入**（域未知就是域未知：可能是跨域 cookie，
+//     兜底成列表页作用域就是让跨域 cookie 冒充去哪儿域会话）；
 //   - Domain 非空 ⇒ 必须覆盖 listPageHost（本身或其父域），否则不注入
 //     （免得把别的域的凭证带进列表页上下文）。
+//
+// 覆盖关系用 internal/credential.DomainCoversHost 判定 —— 与 internal/credential、
+// internal/cdp **共用同一套域判定口径**。
 //
 // 注入集合来自 signInput.Cookies 的**同一个凭证面**（第 1 期的凭证加载器）。
 func scopedSignCookies(cookies []credential.CookiePair) []signCookie {
@@ -41,7 +56,11 @@ func scopedSignCookies(cookies []credential.CookiePair) []signCookie {
 			continue
 		}
 		domain := strings.TrimSpace(c.Domain)
-		if domain != "" && !domainCoversHost(domain, listPageHost) {
+		if domain == "" {
+			// 域为空 ⇒ 不注入（空域兜底已取消，见文件头注释）。
+			continue
+		}
+		if !credential.DomainCoversHost(domain, listPageHost) {
 			continue
 		}
 		out = append(out, signCookie{
@@ -52,16 +71,4 @@ func scopedSignCookies(cookies []credential.CookiePair) []signCookie {
 		})
 	}
 	return out
-}
-
-// domainCoversHost 判断 cookie 的域是否覆盖 host（host 本身，或 host 的父域）。
-//
-// 前导点（".qunar.com"）按父域处理：cookie 域带不带点，浏览器都按父域下发。
-func domainCoversHost(domain, host string) bool {
-	d := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(domain), "."))
-	h := strings.ToLower(strings.TrimSpace(host))
-	if d == "" || h == "" {
-		return false
-	}
-	return d == h || strings.HasSuffix(h, "."+d)
 }

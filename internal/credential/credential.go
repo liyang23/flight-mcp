@@ -203,10 +203,19 @@ func DefaultExpiresAt(now time.Time) time.Time {
 	return now.UTC().Add(DefaultTTL)
 }
 
-// HasSessionCookie 判断 cookie 列表里是否含会话标识（JSESSIONID）。
+// HasSessionCookie 判断 cookie 列表里是否含**落在去哪儿域区**的会话标识（JSESSIONID）。
+//
+// **必须按域判定**：只看 cookie **名**会把**外域 passport cookie**
+// （`mpassport.huazhu.com` / `m.huazhu.com` / `.huazhu.com` 上的同名
+// `JSESSIONID`）当成去哪儿会话 ⇒ 登录被判成成功（**假成功**），而凭证里
+// 其实没有可用的去哪儿会话 cookie ⇒ 上游回 `code=8`。
+// 实测依据：docs/item23-live-verify-round2-report.md §1.3 / §6.1。
+//
+// 域判定的口径在 domain.go（`DomainInScope` + `QunarRootDomain`），
+// internal/cdp 与 internal/qunarlist **共用同一套**。
 func HasSessionCookie(cookies []CookiePair) bool {
 	for _, ck := range cookies {
-		if ck.Name == SessionCookieName {
+		if ck.Name == SessionCookieName && DomainInScope(ck.Domain, QunarRootDomain) {
 			return true
 		}
 	}

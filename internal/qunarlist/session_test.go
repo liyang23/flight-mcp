@@ -126,7 +126,12 @@ func readEvents(t *testing.T, path string) []map[string]any {
 
 // TestScopedSignCookies 覆盖注入集合的域作用域判定。
 //
-// 域沿用凭证面记录的 Domain：覆盖列表页 host 的才注入；域未知的按列表页 URL 兜底。
+// 域沿用凭证面记录的 Domain：覆盖列表页 host 的才注入；**域为空的不注入**
+// （「空域 ⇒ 按列表页 URL 兜底」的跨域入口已取消，见 cookies.go 的文件头注释）。
+//
+// （本用例的期望集合同步收窄：原「QN3（空域）」也在期望里，那是**空域兜底**
+// 的旧行为；派工信 docs/handoff-item23-domain-scoped-session.md §3 要求
+// 「域为空 ⇒ 不注入」，故 QN3 移出期望集合。覆盖关系与域覆盖判据未动。）
 func TestScopedSignCookies(t *testing.T) {
 	cookies := []credential.CookiePair{
 		{Name: "JSESSIONID", Value: "FAKE-A", Domain: ".qunar.com", Path: "/"},
@@ -141,7 +146,7 @@ func TestScopedSignCookies(t *testing.T) {
 	for _, c := range got {
 		names = append(names, c.Name)
 	}
-	want := []string{"JSESSIONID", "QN1", "QN2", "QN3"}
+	want := []string{"JSESSIONID", "QN1", "QN2"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Errorf("注入集合 = %v，期望 %v", names, want)
 	}
