@@ -116,6 +116,8 @@
 8. **对外字段集 / 类型 / 嵌套结构一律未变**：`coverage.note` 仍是 **string**、`data.notes` 仍是 **数组**（不新增字段、不删字段、不改字段类型）；`quotes[].note` 那句（「去哪儿为航线级聚合参考价，新机场可能偏高」）**一个字未动**；`priceBasis` / `comparable` **零改动**。
 **v1.13 澄清 ①**（李阳-项目经理 2026-12-07；**只把已落地的口径写明确** ⇒ **不动版本号**，PRD 仍 **v1.13**）—— §7.1 降级矩阵「**全部渠道无数据**」行的 coverage 列原写「空」：**字面读会被误解成「四集合全空」**，而实现形态不是那样 —— `channelsQueried` / `channelsSucceeded` **记本次查询并成功的渠道**（`internal/coverage/coverage.go:183` / `:191` 追加）、`channelsFailed` / `channelsSkipped` 无条目 ⇒ 该行改写为「**空 = 无失败/跳过条目**（`channelsFailed` / `channelsSkipped` 均无条目；本次查询并成功的渠道仍记 `channelsQueried` + `channelsSucceeded`）」，**与 v1.13「渠道正常但无报价」行同一读法**（v1.9 澄清 ① 已对「整体超时」行做过同款订正 ⇒ 三行口径现已一致）。**与「全部渠道失败」行仍可区分**：后者是 `ok=false` + `AllChannelsUnavailable` + `channelsFailed` **全列**。**对外字段集 / 类型 / 嵌套结构 / 判定语义 / 逐字话术取值一律未变**；**行数不变（仍 22 行）** ⇒ AC-5.1 的「共 22 行」不动；**skill 规格 §7.1 只承载「用户可见提示」列、不含 coverage 列** ⇒ **规格不动（仍 v1.10）** ⇒ **L4 golden 基准不变、不重跑**（PRD 不是基准文件，只是条件性第二来源）。
 
+**v1.13 澄清 ②**（李阳-项目经理 2026-12-07；**只把实测结论回填进正文预留的空洞** ⇒ **不动版本号**，PRD 仍 **v1.13**）—— ① **§3.3 各渠道口径对照表的 `qunar_list` 行**：原写「列表响应里的航班价字段（**字段名以 Step 3 抓真响应为准**）」—— 那是**预留的空洞**，本轮实测已填实 ⇒ 改为「**解码后** `data.flights[].totalPrice`（回退 `minPrice`）」（⚠️ 上游 `data` 是**去哪儿编码串**，须先按 `internal/qunarlist/decode.go` 的规则解码）；同行的「是否含税」由「**待实测确证**」回填为「**判不出来**（上游只给单值、**无税费拆分字段**）⇒ `tax_unknown`」。② **§3.3 脚注 ②** 同步补上实测结论（含税**结构上判不出来** ⇒ `priceBasis` **维持 `tax_unknown`**、`comparable = false`）。③ **V-2 开放问题关闭**（登录态下**直读**顶层 `code=0`；页面侧独立来源同样读到 `code=0`；⚠️ `data` 是编码串，解码后 `flights[]` 实测 151 条 = 直飞 125 + 中转 26），并把紧跟其后的「这两项未通过之前…」改为「**V-1** 未通过之前…」（**V-1 仍未验证**：登录态列表是否覆盖新机场 PKX/PVG/TFU 要等真机出报价后与低价库比对）。④ **AC-13.2 的 mock 形状**订正为「`data` 为去哪儿编码串」，并加一句警示：**旧形状（`data` 直接是含 `flights[]` 的对象）会让夹具永远绿、真机永远红**（实现对旧形状保留兼容分支）。**对外字段集 / 类型 / 嵌套结构 / 判定语义 / 逐字话术取值一律未变**；**`priceBasis` 仍 `tax_unknown`、`comparable` 仍 `false`**（未确证 ⇒ 按 §3.2 不得默认猜 `tax_excluded`）⇒ **skill 规格不动（仍 v1.10）** ⇒ **L4 golden 基准不变、不重跑**（PRD 不是基准文件，只是条件性第二来源）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧同步 AC-13.2 的夹具形状。
+
 9. **四处指针同步**：skill 规格「与 PRD 的分工」的 PRD 版本指针（v1.12 → **v1.13**）、skill 规格版本（v1.9 → **v1.10**，含 §6.2 模板去空格）、`skills/flight-price-planner/SKILL.md` §0 指针表、`docs/step1-symbol-inventory.md` §6.2 指针表。**⇒ L4 golden 基准换规格 v1.10 的五节，需复跑**（PM 另派独立 worker）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧同步头部指针。
 
 ---
@@ -307,7 +309,7 @@ flight-mcp（Go 服务，stdio）
 | | `cabin.buildPrice` | 元 | 航司舱位基准价（不含附加费） | 仅成人 | 同上 | ✅ |
 | | `cabin.discount` | 折扣百分比（12 = 12% 折） | — | — | — | — |
 | `qunar_lowprice` | `data.asyncResultMap[flightCode].price` | 元（**字符串**，需转 int） | **含税**（已核实：广州→西安 329 与真实列表页一致） | 仅成人 | 拿不到 | ❌ |
-| `qunar_list` | 列表响应里的航班价字段（**字段名以 Step 3 抓真响应为准**） | 元 | **待实测确证** ② | 仅成人 | 待确证 | ✅ |
+| `qunar_list` | **解码后** `data.flights[].totalPrice`（回退 `minPrice`）—— ⚠️ 上游 `data` 是**去哪儿编码串**，须先按 `internal/qunarlist/decode.go` 的规则解码 | 元（**字符串**，需转 int） | **判不出来** ②（上游只给单值、**无税费拆分字段**）⇒ `tax_unknown` | 仅成人 | 待确证 | ✅ |
 | `fliggy_intl_calendar`（**延后（不在首批）**） | `result[].price` / `result[].tax` | 元（浮点） | **分开给**（票面不含税），总价 = `price + tax` → 对外输出的总价含税（`priceBasis = tax_included`） | 仅成人 | 拿不到 | ❌ |
 | `fliggy_intl_detail`（二期） | `adultPrice`/`adultTax`/`childPrice`/`childTax` | **分**（÷100） | **分开给**（票面不含税），总价 = `adultPrice + adultTax` → 对外输出的总价含税（`priceBasis = tax_included`） | 成人 + 儿童 | ✅ | ✅ |
 
@@ -315,7 +317,7 @@ flight-mcp（Go 服务，stdio）
 
 ① **飞猪国内的含税口径至今没有实测结论**——原先写的「含税（国内票面已并入民航发展基金与燃油附加费）」是**未验证假设**，本版撤回。Step 3 抓一次真实响应后回填到 `docs/fliggy-price-basis.md`，并同步更新本表与 §3.2 的 `priceBasis`。**确证前**：该渠道 `priceBasis = "tax_unknown"`、`comparable = false`，报价照常列出但带固定 note，**不参与跨渠道 cheapest 结论**（§3.4）。
 
-② 去哪儿**登录态列表**的含税口径同样未实测确证（`priceBasis = "tax_unknown"`）。它与去哪儿低价库不是一回事：低价库是航线级聚合价（`route_min`），登录态列表是明细级（`flight_detail`），两者金额口径可能不同——见 §3.4 的偏差表与 §3.6.2。
+② 去哪儿**登录态列表**的含税口径**已抓真响应实测（2026-12-07 登录态）**：解码后的条目上**只有 `totalPrice` / `minPrice` 两个价格键**（纯数字字符串），**没有 `price` / `ticketPrice` / `buildPrice`，也没有任何税费拆分字段** ⇒ **结构上判不出来** ⇒ `priceBasis` **维持 `tax_unknown`**、`comparable = false`。它与去哪儿低价库不是一回事：低价库是航线级聚合价（`route_min`），登录态列表是明细级（`flight_detail`），两者金额口径可能不同——见 §3.4 的偏差表与 §3.6.2。
 
 **口径确证的回填流程（Step 3，已定，见 §11 Q10）**：抓一次真实响应（记录 `price` / `ticketPrice` / `buildPrice` 三者关系、是否含税、`totalPrice` 的计算方式）→ 结论写 `docs/fliggy-price-basis.md`（含原始响应样本）→ **price 包里该渠道的 `priceBasis` 常量从 `tax_unknown` 改成确证值，并用一条契约测试锁死该常量** → 回填本表 + §3.2 的 `priceBasis` → **同步 `reference/channel-facts.yaml` 的 `price_normalization` 与 `meta.comparable_formula`** → `comparable` **由公式自动得出，不手改任何渠道的 comparable 值** → 更新 AC-2.3 / AC-2.6 的期望值，**该渠道的固定 `note` 文案随之切换**。**在回填之前，测试不得断言含税、不得断言跨渠道语义等价。**
 
@@ -493,9 +495,9 @@ flight-mcp（Go 服务，stdio）
 | # | 待验证 | 为什么重要 | 怎么验 |
 |---|---|---|---|
 | V-1 | 登录态列表是否覆盖**新机场**（PKX/PVG/TFU） | 若覆盖 → 登录态渠道可修正低价库的系统性偏高，这是纳入它的核心业务价值；若不覆盖 → 它的增量只剩「第二个明细渠道」 | 用有效 cookie 查一次北京→杭州，比对 `PKX_HGH` 与真实列表页最低价 |
-| V-2 | 有效 cookie 下 `touchInnerList` 是否真的返回 `code=0` + 完整 `flights` | 目前只有「code=8（签名通过）」的实测记录，`code=0` 的记录不可复现 | 用用户提供的 cookie 跑一次真实查询，记录响应码与字段 |
+| ~~V-2~~ **（2026-12-07 已关闭）** | 有效 cookie 下 `touchInnerList` 是否真的返回 `code=0` + 完整 `flights` | **已确证：是** —— 登录态下**直读**顶层 `code=0`（页面侧独立来源同样读到 `code=0`）；⚠️ 但 `data` **不是** `flights` 数组，而是**去哪儿编码串**，解码后才有 `flights[]`（实测 151 条 = 直飞 125 + 中转 26） | ✅ 已完成（`docs/handoff-item23-live-verify-round4-report.md` + `docs/handoff-item23-qunarlist-data-decode.md`） |
 
-**这两项未通过之前，B 类渠道只能作为「试点开关」存在，不得默认开启。**
+**V-1 未通过之前，B 类渠道只能作为「试点开关」存在，不得默认开启。**（V-2 已于 2026-12-07 关闭；**V-1 仍未验证** —— 登录态列表是否覆盖新机场 PKX/PVG/TFU，要等 `qunar_list` 真机出报价后与低价库比对。）
 
 ---
 
@@ -1495,7 +1497,7 @@ flight-mcp（Go 服务，stdio）
 > 测试侧的 **TC-AC13-1..13** 是本组的等价实现（其中 TC-AC13-1 的断言位置按 v1.2 的 coverage 四集合同步到 `channelsSkipped`）。
 
 - AC-13.1　凭证缺失 → `search_flights_multi_source` 的 `ok == true`，该渠道进 **`coverage.channelsSkipped`**（`{channel:"qunar_list", reason:"no_credential"}`，**不进 `channelsFailed`**），其他渠道报价完整（不因缺凭证丢数据）。
-- AC-13.2　凭证有效（mock `code=0` + 完整 `flights`）→ `qunar_list` 参与排序，`quotes[]` 中出现 `channel == "qunar_list"` 且 `detailLevel == "list"`。
+- AC-13.2　凭证有效（mock `code=0` + **`data` 为去哪儿编码串**（解码后含完整 `flights[]`））→ `qunar_list` 参与排序，`quotes[]` 中出现 `channel == "qunar_list"` 且 `detailLevel == "list"`。⚠️ **该 AC 的 mock 必须是真实形态（`data` 为编码串）**：把 `data` 直接写成含 `flights[]` 的对象是**旧形状**，实现对它保留兼容分支 ⇒ 用旧形状造夹具会**永远绿、真机永远红**。
 - AC-13.3　⚠️ **哨兵值不进日志**：服务 stdout/stderr/日志文件里**不含** `SENTINEL_COOKIE_9f2a`；日志里只允许出现 `credentialFingerprint`（sha256 前 8 位）。
 - AC-13.4　⚠️ **哨兵值不进响应**：`includeRaw=true` 时，响应体（序列化后）**不含** `SENTINEL_COOKIE_9f2a`；任何 `error` 文本、`notes`、`coverage` 说明同样不含。
 - AC-13.5　⚠️ **哨兵值不进缓存**：查一次后扫描缓存存储（**键与值**），不含哨兵值。
