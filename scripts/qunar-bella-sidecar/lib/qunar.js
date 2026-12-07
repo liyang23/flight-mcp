@@ -18,6 +18,14 @@ const INNER_LIST_URL = 'https://m.flight.qunar.com/flight/api/touchInnerList';
 /** 列表页（风控脚本 window.Bella 与签名相关的头都在这个页面里产生）。 */
 const LIST_PAGE = 'https://m.flight.qunar.com/ncs/page/flightlist';
 
+/**
+ * 列表页 URL 的 `from` 取值（与上游请求体里的 from 同一个常量）。
+ *
+ * 实测（探针报告 §2）：带不带 `from` 都能触发列表请求；带上时页面 body 里也会多一个
+ * `from` 字段 ⇒ 与 Go 侧请求体字段集一致，优先用请求体里现成的值。
+ */
+const DEFAULT_FROM = 'touch_index_search';
+
 /** 上游 UA（yaml headers 段登记的值）。 */
 const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -74,6 +82,58 @@ function buildBody({ dep, arr, date, startNum = 0, sort = 5, now = Date.now() })
     underageOption: '',
     st: ts,
   };
+}
+
+/**
+ * 拼 m 站列表页 URL（打开它，页面会自己发出一次 touchInnerList）。
+ *
+ * **参数名必须是 `depCity` / `arrCity` / `goDate`** —— 实测（探针报告 §2）：
+ * 页面只认这组名字；用 `dep` / `arr` / `date` 时页面照常加载却**不发列表请求**
+ * ⇒ 采不到签名头 ⇒ 上游判签名失败。`from` 用请求体里现成的常量。
+ *
+ * 值直接取请求体里的 `depCity` / `arrCity` / `goDate`（城市名或三字码都能触发，
+ * 页面把 URL 值原样回显进请求体 ⇒ 不需要额外做城市名解析）。
+ */
+function buildListURL(body) {
+  const b = body || {};
+  const query = [
+    'depCity=' + encodeURIComponent(b.depCity || ''),
+    'arrCity=' + encodeURIComponent(b.arrCity || ''),
+    'goDate=' + encodeURIComponent(b.goDate || ''),
+    'from=' + encodeURIComponent(b.from || DEFAULT_FROM),
+  ];
+  return LIST_PAGE + '?' + query.join('&');
+}
+
+/**
+ * 把凭证 cookie 列表转成 Playwright 的 cookie 结构（供 context.addCookies 用）。
+ *
+ * - **域以凭证面记录的 Domain 为准**（internal/credential 把 cookie 连同它的域一起带出来；
+ *   sidecar 不另立一套域判定）；
+ * - Domain 为空 ⇒ 域未知，用列表页 URL 兜底作用域（正好是列表页那个 host）；
+ * - Path 为空 ⇒ 补 "/"。
+ *
+ * **明文纪律**：cookie 值只在内存里流转，不得进日志 / 报告（只允许名字与指纹）。
+ */
+function toPlaywrightCookies(cookies) {
+  if (!Array.isArray(cookies)) return [];
+  const out = [];
+  for (const c of cookies) {
+    if (!c || !c.name) continue;
+    const item = {
+      name: String(c.name),
+      value: c.value === undefined || c.value === null ? '' : String(c.value),
+    };
+    const domain = c.domain ? String(c.domain) : '';
+    if (domain) {
+      item.domain = domain;
+    } else {
+      item.url = LIST_PAGE;
+    }
+    item.path = c.path ? String(c.path) : '/';
+    out.push(item);
+  }
+  return out;
 }
 
 /** 判断一个头名是不是「随机名 token 头」（6 位小写 hex，如 09c061 / 3f1e02 / cc7519）。 */
@@ -187,12 +247,15 @@ function fingerprint(value) {
 module.exports = {
   INNER_LIST_URL,
   LIST_PAGE,
+  DEFAULT_FROM,
   USER_AGENT,
   KEEP_HEADERS,
   buildBody,
+  buildListURL,
   staticHeaders,
   pickHeaders,
   isTokenHeaderName,
+  toPlaywrightCookies,
   intOf,
   classify,
   pick,

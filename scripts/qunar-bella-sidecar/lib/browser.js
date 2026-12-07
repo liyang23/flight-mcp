@@ -34,18 +34,43 @@ async function launchBrowser() {
 }
 
 /**
+ * 把凭证 cookie 注入浏览器上下文。
+ *
+ * **会话一致性**：采集会话（算 Bella / 采头）必须与发请求会话（Go 侧带登录 cookie）
+ * **同源** ⇒ cookie 必须在**打开列表页之前**注入同一个 context。
+ *
+ * 没有可用 cookie ⇒ **直接失败**：不造一个匿名会话硬跑（那样采到的头与发请求的会话不同源）。
+ *
+ * @param {object} context Playwright 的 BrowserContext。
+ * @param {Array} cookies 凭证 cookie 列表（**明文只在内存里流转**）。
+ * @returns {Promise<Array>} 实际注入的 cookie 结构（不含明文日志）。
+ */
+async function injectSessionCookies(context, cookies) {
+  const list = qunar.toPlaywrightCookies(cookies);
+  if (list.length === 0) {
+    throw new Error('没有可用的凭证 cookie：拒绝以匿名会话采集签名头');
+  }
+  await context.addCookies(list);
+  return list;
+}
+
+/**
  * 算出 Bella 签名与签名相关的请求头。
  *
  * 流程照 Python 参考实现（reference/python/qunar_flight/qunar_session.py）的行为规格：
- *   1. 打开列表页（带出发地 / 目的地 / 日期，页面会自己发一次 touchInnerList）；
- *   2. 从这次请求里抓 `pre` / `csht` / `wps` / 随机名 token 头；
- *   3. 等风控脚本就位（window.Bella 是函数），在**页面上下文内**算 Bella。
+ *   1. **先注入凭证 cookie**（会话与发请求的会话同源）；
+ *   2. 打开列表页（带出发地 / 目的地 / 日期，页面会自己发一次 touchInnerList）；
+ *   3. 从这次请求里抓 `pre` / `csht` / `wps` / 随机名 token 头；
+ *   4. 等风控脚本就位（window.Bella 是函数），在**页面上下文内**算 Bella。
  *
  * @param {object} body 上游请求体（不含 Bella）。
+ * @param {Array} cookies 凭证 cookie 列表（明文只在内存里流转，不得进日志）。
+ * @param {Function} launch 浏览器启动函数（默认 launchBrowser；离线自检注入假实现）。
  * @returns {Promise<{bella: string, headers: object}>}
  */
-async function signRequest(body) {
-  const browser = await launchBrowser();
+async function signRequest(body, cookies, launch) {
+  const startBrowser = launch || launchBrowser;
+  const browser = await startBrowser();
   try {
     const context = await browser.newContext({
       userAgent: qunar.USER_AGENT,
@@ -54,6 +79,9 @@ async function signRequest(body) {
       timezoneId: 'Asia/Shanghai',
       ignoreHTTPSErrors: true,
     });
+    // 会话一致性：**先注入 cookie，再打开列表页**（顺序是硬要求）。
+    await injectSessionCookies(context, cookies);
+
     const page = await context.newPage();
 
     let capturedPromise = null;
@@ -70,14 +98,8 @@ async function signRequest(body) {
     };
     page.on('request', onRequest);
 
-    const url =
-      qunar.LIST_PAGE +
-      '?dep=' +
-      encodeURIComponent(body.depCity || '') +
-      '&arr=' +
-      encodeURIComponent(body.arrCity || '') +
-      '&date=' +
-      encodeURIComponent(body.goDate || '');
+    // 参数名必须是 depCity / arrCity / goDate（用 dep / arr / date 页面不会发列表请求）。
+    const url = qunar.buildListURL(body);
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 90000 });
     // 风控脚本是异步注入的：等 window.Bella 就位。
     await page.waitForFunction('() => typeof window.Bella === "function"', { timeout: 30000 });
@@ -128,4 +150,4 @@ async function postList(body, bella, headers, cookie) {
   return { status: response.status, bodyText: text };
 }
 
-module.exports = { launchBrowser, signRequest, postList };
+module.exports = { launchBrowser, signRequest, injectSessionCookies, postList };

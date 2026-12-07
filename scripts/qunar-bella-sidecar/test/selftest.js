@@ -182,5 +182,133 @@ check('未知方法回错误对象，且不泄露明文', () => {
   assert.strictEqual(reply.error.code, -32601);
 });
 
+// ---------------------------------------------------------------- 列表页 URL
+
+check('列表页 URL 用 depCity / arrCity / goDate / from（参数名不能是 dep / arr / date）', () => {
+  const url = qunar.buildListURL({
+    depCity: '北京',
+    arrCity: '杭州',
+    goDate: '2026-12-20',
+    from: 'touch_index_search',
+  });
+  const parsed = new URL(url);
+  assert.strictEqual(parsed.origin + parsed.pathname, qunar.LIST_PAGE);
+  assert.strictEqual(parsed.searchParams.get('depCity'), '北京');
+  assert.strictEqual(parsed.searchParams.get('arrCity'), '杭州');
+  assert.strictEqual(parsed.searchParams.get('goDate'), '2026-12-20');
+  assert.strictEqual(parsed.searchParams.get('from'), 'touch_index_search');
+  const keys = Array.from(parsed.searchParams.keys()).sort();
+  assert.deepStrictEqual(keys, ['arrCity', 'depCity', 'from', 'goDate']);
+});
+
+check('列表页 URL：body 里没有 from 时按 touch_index_search 兜底', () => {
+  const url = qunar.buildListURL({ depCity: 'PEK', arrCity: 'HGH', goDate: '2026-12-20' });
+  const parsed = new URL(url);
+  assert.strictEqual(parsed.searchParams.get('from'), 'touch_index_search');
+  assert.strictEqual(parsed.searchParams.get('depCity'), 'PEK');
+  assert.strictEqual(parsed.searchParams.get('arrCity'), 'HGH');
+});
+
+// ---------------------------------------------------------------- cookie 转换
+
+check('cookie 转换：域沿用凭证面记录的 Domain，域空则按列表页 URL 兜底', () => {
+  const list = qunar.toPlaywrightCookies([
+    { name: 'JSESSIONID', value: 'FAKE-A', domain: '.qunar.com', path: '/' },
+    { name: 'QN1', value: 'FAKE-B', domain: '', path: '' },
+    { name: '', value: 'FAKE-C', domain: '.qunar.com' },
+  ]);
+  assert.strictEqual(list.length, 2);
+  assert.strictEqual(list[0].name, 'JSESSIONID');
+  assert.strictEqual(list[0].domain, '.qunar.com');
+  assert.strictEqual(list[0].path, '/');
+  assert.strictEqual(list[0].url, undefined);
+  assert.strictEqual(list[1].name, 'QN1');
+  assert.strictEqual(list[1].domain, undefined);
+  assert.strictEqual(list[1].url, qunar.LIST_PAGE);
+  assert.strictEqual(list[1].path, '/');
+});
+
+// ---------------------------------------------------------------- 采集会话一致性
+
+check('cookie 注入发生在打开列表页之前，且采集头保留空值头 csht', () => {
+  // 探针脚本跑在子进程里（不触网、不起真浏览器）：假浏览器只记录调用顺序与 cookie 名。
+  const browserPath = path.join(__dirname, '..', 'lib', 'browser.js');
+  const probe = `
+const browser = require(${JSON.stringify(browserPath)});
+const events = [];
+const page = {
+  handlers: [],
+  on(event, handler) { if (event === 'request') this.handlers.push(handler); },
+  removeListener(event, handler) { this.handlers = this.handlers.filter((h) => h !== handler); },
+  async goto(url) {
+    events.push('goto');
+    const request = {
+      url: () => 'https://m.flight.qunar.com/flight/api/touchInnerList',
+      allHeaders: () => Promise.resolve({
+        pre: 'FAKE-PRE-VALUE',
+        csht: '',
+        wps: '21',
+        '971383': 'FAKE-TOKEN-VALUE',
+      }),
+    };
+    for (const handler of this.handlers.slice()) handler(request);
+  },
+  async waitForFunction() {},
+  async waitForTimeout() {},
+  async evaluate() { return 'FAKE-BELLA-VALUE'; },
+};
+const context = {
+  async addCookies(list) {
+    events.push('addCookies:' + (list || []).map((c) => c.name).join(','));
+  },
+  async newPage() { return page; },
+};
+const fakeBrowser = {
+  async newContext() { return context; },
+  async close() {},
+};
+(async () => {
+  const out = await browser.signRequest(
+    { depCity: '北京', arrCity: '杭州', goDate: '2026-12-20' },
+    [{ name: 'JSESSIONID', value: 'FAKE-SESSION-VALUE', domain: '.qunar.com', path: '/' }],
+    async () => fakeBrowser,
+  );
+  if (events.join('|') !== 'addCookies:JSESSIONID|goto') {
+    throw new Error('注入顺序不对：' + events.join('|'));
+  }
+  if (!('csht' in out.headers)) {
+    throw new Error('空值头 csht 丢了');
+  }
+  if (out.headers.csht !== '') {
+    throw new Error('空值头 csht 的值不对：' + JSON.stringify(out.headers.csht));
+  }
+  if (out.headers['971383'] !== 'FAKE-TOKEN-VALUE') {
+    throw new Error('随机名 token 头丢了');
+  }
+  process.stdout.write('ok');
+})().catch((err) => {
+  process.stderr.write(String((err && err.message) || err));
+  process.exit(1);
+});
+`;
+  const child = spawnSync(process.execPath, ['-e', probe], { encoding: 'utf8', timeout: 20000 });
+  assert.strictEqual(child.status, 0, '注入顺序探针失败：' + String(child.stderr || ''));
+  assert.strictEqual(String(child.stdout || '').trim(), 'ok');
+});
+
+check('没有可用 cookie 时如实失败（不造匿名会话硬跑）', () => {
+  const browserPath = path.join(__dirname, '..', 'lib', 'browser.js');
+  const probe = `
+const browser = require(${JSON.stringify(browserPath)});
+const fakeBrowser = { async newContext() { return { async addCookies() {} }; }, async close() {} };
+browser.signRequest({ depCity: '北京' }, [], async () => fakeBrowser)
+  .then(() => { process.stderr.write('应当失败却成功了'); process.exit(1); })
+  .catch((err) => { process.stdout.write(String(err && err.message ? 'failed' : 'failed')); });
+`;
+  const child = spawnSync(process.execPath, ['-e', probe], { encoding: 'utf8', timeout: 20000 });
+  assert.strictEqual(child.status, 0, '无 cookie 时应当失败：' + String(child.stderr || ''));
+  assert.strictEqual(String(child.stdout || '').trim(), 'failed');
+});
+
 process.stderr.write('selftest: ' + checks + ' 项通过\n');
 process.stdout.write('ok\n');

@@ -10,6 +10,10 @@
  *   成功：{"jsonrpc":"2.0","id":1,"result":{"ok":true,"fingerprint":"ab12cd34"}}
  *   失败：{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"…"}}
  *
+ * 输入载荷文件（0600，**内部协议**：不对外暴露、不进 MCP 契约）：
+ *   {"body":{…上游请求体…},"cookies":[{"name":"…","value":"…","domain":"…","path":"…"}]}
+ *   cookies 来自 Go 侧的凭证面（signInput.Cookies）⇒ 采集会话与发请求会话同源。
+ *
  * 方法：
  *   ping   —— 离线握手（不碰浏览器、不触网）。
  *   sign   —— 算 Bella + 签名相关的头，写进 outputPath（0600）。
@@ -95,7 +99,9 @@ function cookieHeader(cookies) {
 /** 处理 sign：算签名，把载荷写进 outputPath。 */
 async function handleSign(params) {
   const input = readJSON(params.inputPath);
-  const signed = await browser.signRequest(input.body || {});
+  // cookies 走**内部协议**的输入载荷（不是对外 MCP 契约）：sidecar 用它把采集会话
+  // 与 Go 侧发请求的会话对齐（同一个登录 cookie 面）。
+  const signed = await browser.signRequest(input.body || {}, input.cookies || []);
   if (!signed.bella) {
     throw new Error('签名计算失败：上游风控脚本没有产出 Bella');
   }
@@ -106,7 +112,7 @@ async function handleSign(params) {
 /** 处理 search：算签名 + 发列表请求，把响应写进 outputPath。 */
 async function handleSearch(params) {
   const input = readJSON(params.inputPath);
-  const signed = await browser.signRequest(input.body || {});
+  const signed = await browser.signRequest(input.body || {}, input.cookies || []);
   if (!signed.bella) {
     throw new Error('签名计算失败：上游风控脚本没有产出 Bella');
   }

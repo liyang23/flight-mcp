@@ -220,7 +220,14 @@ func (a *Adapter) fetch(ctx context.Context, body map[string]any, cred *credenti
 	inputPath := filepath.Join(dir, "input.json")
 	outputPath := filepath.Join(dir, "output.json")
 
-	input := signInput{Body: body, Cookies: toSignCookies(cred.Cookies)}
+	// 注入集合 = 凭证面里**作用域覆盖列表页**的 cookie（域判定见 cookies.go）。
+	// 采集会话必须与发请求会话同源 ⇒ 没有可用 cookie 时**如实失败**，
+	// 不造一个匿名会话硬跑（那样采到的头与发请求的会话不同源）。
+	input := signInput{Body: body, Cookies: scopedSignCookies(cred.Cookies)}
+	if len(input.Cookies) == 0 {
+		return nil, apperr.New(apperr.ErrNoCredential, apperr.ClassAuthRequired,
+			channelid.QunarList.String(), opQuery, "本地凭证里没有可用于列表页的会话 cookie")
+	}
 	if err := sidecar.WriteFile(inputPath, input); err != nil {
 		return nil, apperr.New(apperr.ErrChannelUnavailable, apperr.ClassNetwork,
 			channelid.QunarList.String(), opSign, "写签名输入载荷失败").WithCause(err)
