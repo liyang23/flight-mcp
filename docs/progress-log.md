@@ -504,6 +504,27 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 3. 落地页残留边界（见上）**留真机验证轮再看**，不提前改 `DefaultLoginURL`。
 4. 两项**未确证**（跨会话采集是否真被拒、`wps` 恒为 21 是否敏感）**PM 不猜** —— 随 cookie 注入一起在真机验证轮实测。
 
+### 6.27 sidecar 采集两处修正已入库（`70aa859`）—— PM 独立复核通过 + 真机验证第二轮已派
+
+**一、worker 交付**（`ctx_48b9ca5dc6f7`，spec `docs/handoff-item23-sidecar-params-fix.md`，报告 `docs/handoff-item23-sidecar-params-fix-report.md` 209 行）：8 个文件 —— sidecar（`lib/qunar.js` +63- / `lib/browser.js` +50- / `main.js` +10- / `test/selftest.js` +128-）+ Go 侧（`internal/qunarlist/cookies.go` **新增** 67 行 / `adapter.go` +9- / `session_test.go` **新增** 415 行）+ 报告；模型 31 次 / 工具 56 次（预算内）。
+
+**二、PM 独立复核（通过）**：
+
+- **改动面**：PRD / 规格 / `SKILL.md` / 台账 / `internal/price` / `internal/redact` / `internal/apperr` / `internal/cdp` **零改动** ⇒ 对外字段集、固定文案、`priceBasis` / `comparable` 未动；PRD 仍 **v1.11**、规格仍 **v1.9**。
+- **逻辑核对**：① 列表页 URL 改为 `?depCity=&arrCity=&goDate=&from=touch_index_search`（新增纯函数 `buildListURL`，**既有函数语义一字未改**）；② 打开列表页**之前** `context.addCookies` 注入凭证 cookie（`injectSessionCookies` + `toPlaywrightCookies`），**没有可用 cookie ⇒ 如实失败**（不造匿名会话硬跑）；③ Go 侧 `scopedSignCookies` 把注入集合收成「作用域覆盖列表页」的子集，为空 ⇒ `ErrNoCredential`（class=auth_required）如实失败；④ **协议未新增字段**（`signInput.Cookies` 本来就在内部协议里，本轮第一次被真正用起来）；⑤ 上一笔 worker 的 `allHeaders()` await **未被重复改、未被回退**；⑥ `pickHeaders` 白名单本就覆盖 `pre` / `csht` / `wps` / 6 位 hex token 头四类（**语义未改**）。
+- **PM 自跑**：`go build ./...` / `go vet ./...` / `gofmt -l .` **零输出**；`go test ./... -count=1` **0 FAIL**（含 `internal/qunarlist` / `internal/sidecar` / `internal/mcpserver`）；`npm run selftest` **16/16**（既有 11 项未删改，新增 5 项：URL 参数名 / `from` 兜底 / cookie 域兜底 / 注入顺序 + 空值头 `csht` / 无 cookie 如实失败）。
+- **明文纪律**：新增代码只落 cookie **名字**与**结构**，无明文打印（`console.log` / `fmt.Print` 扫描 0 命中）；明文纪律写在 `internal/qunarlist/cookies.go` 文件头注释。
+
+**三、PM 裁定与修正**：
+
+1. **域判定口径**（worker 提出、PM 复核）：`internal/credential` **确实没有** cookie 域判定函数（只有 `CookiePair.Domain` 与渠道分桶）⇒ worker 的做法（**沿用凭证面记录的 Domain**，只补「cookie 域是否覆盖列表页 host」的覆盖关系判断）**成立**，不另立一套域清单。但注释有一处笔误：`domainCoversHost` 的文档注释写「host 本身或它的**子域**」，实现是「host 本身或 host 的**父域**」⇒ **PM 已改正注释（只改注释，逻辑一行未动）**。
+2. 五项**未确证**（跨会话是否真被拒 / `wps` 恒 21 是否敏感 / 注入后页面是否仍发列表请求且头仍在 / `csht` 空值头在真实 `allHeaders()` 里是否保留 / 登录态是否改变上游返回码分布）**原样留到真机轮实测 —— 不猜**。
+3. **PRD 成功判据澄清（v1.11 → v1.12）排在真机轮之后**：若真机轮再暴露登录流要改，PRD 口径跟着改，避免连升两版。
+
+**四、下一轮派工**：`docs/handoff-item23-live-verify-round2.md`（真机验证第二轮，**唯一写入者**；任务 A `qunar_list` 出真实报价 / B 三渠道同跑 / C 上游码实测 / D 五项未确证 / E 登录流修复真机复验，隔离凭证目录、需 owner 配合一次）。边界：每渠道 ≤2 次、遇风控即停、真实载荷不入库、明文不回显、**不改代码**（要改就停下报告）。
+
+**五、owner 侧**：凭证 +24h 有效 ⇒ 任务 A / B / C **不需要重新登录**；只有任务 E（隔离目录里、用**默认落地页**的登录流复验）需要 owner 在弹出的 Chrome 窗口里配合一次。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |

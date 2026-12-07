@@ -54,7 +54,7 @@ func scopedSignCookies(cookies []credential.CookiePair) []signCookie {
 	return out
 }
 
-// domainCoversHost 判断 cookie 的域是否覆盖 host（host 本身或它的子域）。
+// domainCoversHost 判断 cookie 的域是否覆盖 host（host 本身，或 host 的父域）。
 //
 // 前导点（".qunar.com"）按父域处理：cookie 域带不带点，浏览器都按父域下发。
 func domainCoversHost(domain, host string) bool {
