@@ -467,6 +467,20 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 4. **本轮提交序列（全部 docs-only，PRD / 规格 / `SKILL.md` / 用例集零改动）**：`02de7ae`（台账 §6.8 订正 + §6.23 + 指针前移）→ `a3d872f`（8 份派工信与报告入库）→ `3ba9781` + `3f32c12`（符号清单对齐 + 报告追加）→ `4224898`（两处尾部空行）⇒ 分支 HEAD `4224898`。
 5. **仍未做**：**真实上游一次没跑**（Bella 是否被上游接受、签名头真实取值都只是静态推演）⇒ 需 owner 本人登录一次（item 22 的 needs-you 与 item 23 的共同前置）。**合并未授权**（三支线 `main` / `feature` / `feature-qunar-list-adapter`，merge-base `ac6038b`，两边都改了台账 ⇒ 合并会有内容冲突，冲突点已列在 §6.23）。
 
+### 6.25 真机登录 + 真实上游一轮（2026-12-07）：结果、PM 裁定与派工
+
+**本轮**：owner 2026-12-07 授权「跑一次真机登录」。worker `ctx_b03361f9adcf` 跑任务 A–F，报告 `docs/item23-live-upstream-report.md`（`81e81ce`）。**本轮零代码改动** ⇒ PRD 仍 v1.11、skill 规格仍 v1.9、`SKILL.md` 未动；对外字段集 / 固定文案 / `priceBasis` / `comparable` 一字未改。
+
+1. **任务 A（sidecar 起浏览器）**：**系统 Google Chrome 158.0.8127.89**（`lib/browser.js:30` 的 `channel:'chrome'` 命中，非自带 Chromium）；签名链路 **7 秒**跑通；stdout **71 字节** / stderr **0 字节**；`JSESSIONID` / `Bella` / `pre` / `Cookie` 四类明文命中数 **0**；载荷落仓库外 0600 文件。
+2. **任务 B（真机登录）**：第一次 **2 秒**即误判 `login_state_missing` —— **不是风控、不是 owner 操作问题**：匿名打开 `https://flight.qunar.com/` 被去哪儿 **302 到 `https://www.qunar.com/`**（t+0.0s / t+1.0s 两帧），`internal/cdp/cdp.go` `waitLogin` **路径②**把「URL 变了」当「登录页走完了」⇒ **默认落地页下登录流程不可用**。改用仓库外 wrapper 换落地页（`https://m.flight.qunar.com/ncs/page/flightlist`，URL 全程逐字不变、匿名访问不发 `JSESSIONID`）后，**65 秒登录成功**（owner 本人手机号 + 滑块 + 短信验证码；服务不代填、不代解滑块、不读短信；全程无账号密码明文记录）。凭证落仓库外 `~/.config/flight-mcp/credentials.json`（目录 **0700** / 文件 **0600**），响应**只回显指纹与过期时间**（+24h）。
+3. **任务 C（`qunar_list` 真实报价）**：**未达成（0 条）**。三渠道都真发起了查询、`coverage.channelsSkipped` 为空（有凭证即启用），但 `qunar_list` 报 `errorType=ChannelUnavailable` / `class=upstream` / 「上游签名校验失败（signature_failed）」⇒ **done-means ③ 未达成**。两条 sidecar 缺陷已实测确证：`lib/browser.js:63` **缺 `await`** ⇒ `pickHeaders` 恒得 `{}`（实测落盘 `headers` 字段数 = 0）；m 站列表页用现参数**不发 `touchInnerList`**（命中数 = 0）。
+4. **任务 D（首批三渠道同跑）**：`data.quotes` **30 条**，**按 `totalPrice` 升序**（程序化断言成立），min 450 / max 670 / spread 220；`cheapest` = `null`（无 `comparable=true` 报价）、`cheapestAny` = `qunar_lowprice` / 450 / `comparable=false`；`note` = 「本次比价基于 2 个渠道，1 个渠道失败」、`partial=true`；`kind`：`qunar_lowprice` = `route_min`、`fliggy_domestic` = `flight_detail`；**账号级 QPS 限流未触发**；每渠道 ≤2 次。
+5. **任务 E（`credential_store_unwritable` 真机触发）**：**达成**。手法 = 目录 `chmod 0500` **且** `chflags uchg`（单纯 chmod 会被实现自愈：`internal/credential/credential.go:118` 在写入**之前**先 `os.Chmod(dir, 0700)`）；对外 `errorType` 与文案**与 PRD §3.7.3 逐字一致**，失败体带 `data` 且**只装 `coverage`**；**C-12 旧凭证未被清空 / 覆盖**（sha256 前 16 位 / 权限 / 字节数 / mtime 四项与基线一致）；验完权限已恢复（0700 / 0600）。
+6. **PM 裁定七条**：① `waitLogin` 路径② 改为「基线 URL 连续观测 ≥2 次才记 + URL 差异连续 ≥2 次才算」⇒ **派修**（路径① `sawLoginPage` 不许回归）；② 成功判据加严 = `JSESSIONID` **且**（曾观测到登录页 **或** 有 `_gc_usr_id_*` / `_gc_s_*` 登录态 cookie）⇒ **派修**（匿名 passport 页也带 `JSESSIONID`，有假成功风险）；③ sidecar `browser.js:63` 缺 `await` ⇒ **直接修**（sidecar 自身缺陷，不涉对外契约）；④ 签名上下文采集方式 ⇒ **派只读调查**（哪个页面 / 参数能触发带 `pre`/`csht`/`wps` 的列表请求），方案未定前**不改** `internal/qunarlist`；⑤ `fliggy_domestic` 的 `priceBasis` 实测 `tax_unknown` ⇒ **不是缺陷**，是 V2 未授权的既定口径，**不改**（记录在案）；⑥ `credential.Save` 先 `chmod 0700` 与「把目录 chmod 不可写」这一验收手法的落差 ⇒ **改验收手法（用 `uchg`）、不改实现**，并 handoff 测试侧同步用例集；⑦ 两处偏离（登录落地页 wrapper、仓库外一次性 stdio 驱动 `reauth_channel`）**登记**，仓库零改动。
+7. **派工**：`docs/handoff-item23-login-flow-fix.md`（① + ② + ③，**唯一写入者**）+ `docs/handoff-item23-signature-context-probe.md`（④，**只读**，报告落 `/tmp` 不入库）⇒ 同一工作树同一时间只有一个写入者。
+8. **仍未达成**：`qunar_list` 出真实报价并进比价（③）；完整三渠道同跑（④ 的「三渠道」部分）；上游码 → `errorType` 完整映射（`code=8` / `7` / `10004` / `-50` / `0` 均未实测）；账号级 QPS 限流的触发形态（只验证了「不触发」）；含税口径 V2（未授权，维持 `tax_unknown` / `comparable=false`）。
+9. **owner 侧**：本轮登录已完成、凭证 +24h 有效 ⇒ **不需要再登一次**；登录流修好后需 owner 再配合一次端到端验证（与下一轮真实上游验证合并做）。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
