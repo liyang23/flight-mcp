@@ -605,6 +605,15 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 8. **已派**：`ctx_03d2a76c4771` **第 3 轮真机验证**（任务书 `docs/handoff-item23-live-verify-round3.md` + 执行说明；凭证走 `FLIGHT_MCP_QUNAR_CREDENTIALS_PATH` 只放路径；**报告落 /tmp 由 PM 入库**，避免两个写入者）；`ctx_c0570b838944` **符号清单 §1 的 `internal/credential` 小节刷新**（补 `DomainCoversHost` / `DomainInScope` / `QunarRootDomain` + 来源 commit 行 `ac6038b` → 实际那笔）。
 9. **测试侧交接**（`msg_2235e172c581`）：分支 `feature/qunar-list-adapter`、commit **`784d7fb`**（`5ab44cb` 只改报告文字）、改动文件 5 个清单、**脱敏 ⊆ 发送的断言方式**（4 条新用例，其中 `TestCookieValuesNeverLeakIntoErrorText` 落在**真实出站路径**的假 RoundTripper 上）+ 其额外三点的逐条答复（域判定走 `credential.DomainCoversHost`、未复制第二份；断言在出站路径；空域/外域各断一次；**「只剩外域 cookie ⇒ 不得当成有会话」这条判据本轮根本没碰** —— `internal/credential` 与 `internal/cdp` 不在改动文件清单里）。
 
+**十一、符号清单 §1 的 `internal/credential` 小节已刷新（`03165a3`）—— PM 独立复核逐字节一致 ⇒ §1 缺口闭合**
+
+1. worker `ctx_c0570b838944`：**只改 `docs/step1-symbol-inventory.md`**（1 file / **+55 / −3**；显式路径 `git add` + `git commit -- <path>`，**未用 `git add -A`**）；父提交 `ec4acba`（并发推进后按**最新 HEAD** 重跑 `go doc` 与校验，未 rebase / 未回退）。
+2. 补齐 **3 个导出符号**：`DomainCoversHost` / `DomainInScope` / `QunarRootDomain`（该小节导出符号 **19 → 22**，与实现一致）；「来源 commit」行 `ac6038b` → **`285f344`**（依据 `git log -1 -- 'internal/credential/*.go' ':(exclude)internal/credential/*_test.go'` = `285f344`，且 `git log 285f344..HEAD -- internal/credential` **为空** ⇒ 其后未再改）。
+3. **PM 独立复核（自己重跑，不采信 worker 自报）**：把 §1 该小节的**围栏代码块整段抽出**与 `go doc -all internal/credential` 做**字节级**比对 ⇒ **两侧同为 5275 字节、sha256 `2f982f1b…748c1`、全等 True**；改动 hunk **全部落在 §1 该小节行区间（1318–1502）**；**§6.2 指针表 / 基线行 / PRD 与规格版本指针一字未动**；被删的 3 行 = 旧「来源 commit」行 + 两处随 `go doc` 重刷的注释行（`HasSessionCookie` / `Credential.HasSession`）。
+4. worker 自报：`gofmt -l .` / `go build ./...` / `go vet ./...` **零输出**；`go test ./... -count=1` **0 FAIL**（顶层 391 / 子用例 176 = **567 PASS**，SKIP 0；15 ok / 4 无测试文件 / 0 FAIL）；提交前后两次运行的**用例名与判定逐条一致**（diff 仅耗时抖动）；调用 **19 模型 / 34 工具**；零触网、零登录、未打印凭证明文。
+5. **偏离登记**：① 代码块除 `go doc` 文本外含包文档前言与两处注释更新，**一并按 `go doc` 实际输出重刷**（未手改）；② 提交信息用裸 `docs:`（该文件历史惯例；仓库的 `docs(spec)` 专指 `docs/spec/` 下两份规格文件，不适用）并保留 `Co-Authored-By` trailer。
+6. **结论**：§1 相对当前 `internal/**` 的**最后一处缺口已闭合**；**§1 是文档基线、不参与 L4 golden**（L4 只取规格五节）⇒ **不触发 L4 重跑**，不动 PRD / 规格 / `SKILL.md` 版本号。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
