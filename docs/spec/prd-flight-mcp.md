@@ -114,6 +114,8 @@
 6. **新增 AC-5.11**：钉住 `coverage.note` 与 `data.notes[]` 这两个字段的**取值与落位**（此前**没有任何 AC 钉它们** ⇒ 本次漂移得以复发的机制缺口）。
 7. **§5.5 的 skill 输出层那句逐字未动**（「- 去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高。」）——它是 **skill 输出层**文案，与本次改的是 **MCP 字段层**，两层不是同一处。
 8. **对外字段集 / 类型 / 嵌套结构一律未变**：`coverage.note` 仍是 **string**、`data.notes` 仍是 **数组**（不新增字段、不删字段、不改字段类型）；`quotes[].note` 那句（「去哪儿为航线级聚合参考价，新机场可能偏高」）**一个字未动**；`priceBasis` / `comparable` **零改动**。
+**v1.13 澄清 ①**（李阳-项目经理 2026-12-07；**只把已落地的口径写明确** ⇒ **不动版本号**，PRD 仍 **v1.13**）—— §7.1 降级矩阵「**全部渠道无数据**」行的 coverage 列原写「空」：**字面读会被误解成「四集合全空」**，而实现形态不是那样 —— `channelsQueried` / `channelsSucceeded` **记本次查询并成功的渠道**（`internal/coverage/coverage.go:183` / `:191` 追加）、`channelsFailed` / `channelsSkipped` 无条目 ⇒ 该行改写为「**空 = 无失败/跳过条目**（`channelsFailed` / `channelsSkipped` 均无条目；本次查询并成功的渠道仍记 `channelsQueried` + `channelsSucceeded`）」，**与 v1.13「渠道正常但无报价」行同一读法**（v1.9 澄清 ① 已对「整体超时」行做过同款订正 ⇒ 三行口径现已一致）。**与「全部渠道失败」行仍可区分**：后者是 `ok=false` + `AllChannelsUnavailable` + `channelsFailed` **全列**。**对外字段集 / 类型 / 嵌套结构 / 判定语义 / 逐字话术取值一律未变**；**行数不变（仍 22 行）** ⇒ AC-5.1 的「共 22 行」不动；**skill 规格 §7.1 只承载「用户可见提示」列、不含 coverage 列** ⇒ **规格不动（仍 v1.10）** ⇒ **L4 golden 基准不变、不重跑**（PRD 不是基准文件，只是条件性第二来源）。
+
 9. **四处指针同步**：skill 规格「与 PRD 的分工」的 PRD 版本指针（v1.12 → **v1.13**）、skill 规格版本（v1.9 → **v1.10**，含 §6.2 模板去空格）、`skills/flight-price-planner/SKILL.md` §0 指针表、`docs/step1-symbol-inventory.md` §6.2 指针表。**⇒ L4 golden 基准换规格 v1.10 的五节，需复跑**（PM 另派独立 worker）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧同步头部指针。
 
 ---
@@ -1193,7 +1195,7 @@ flight-mcp（Go 服务，stdio）
 | **国际线只有日期级数据**（首批） | `true` | 无 | 无 | `totalDurationMin=null`、`durationKnown=false` | 「国际线目前是日期级比价：能看到哪天更便宜，看不到具体航班与时刻。」 |
 | 渠道正常但无报价 | `true` | 无 | 空 = 无失败/跳过条目（该渠道仍记 `channelsQueried` + `channelsSucceeded`） | `dataEmpty=true`，`quotes=[]` | 「该航线暂无可查报价」——**不是错误** |
 | 全部渠道失败 | `false` | `AllChannelsUnavailable` | 全部 | 空 | 「所有渠道都没取到数据，请稍后重试」 |
-| 全部渠道无数据 | `true` | 无 | 空 | `dataEmpty=true` | 「查不到该航线/日期的价格」 |
+| 全部渠道无数据 | `true` | 无 | 空 = 无失败/跳过条目（`channelsFailed` / `channelsSkipped` 均无条目；本次查询并成功的渠道仍记 `channelsQueried` + `channelsSucceeded`） | `dataEmpty=true` | 「查不到该航线/日期的价格」 |
 | 参数非法 | `false` | `InvalidArgument` | — | 空 | 直接回显 `error` |
 | 整体超时（工具级 15 秒墙钟耗尽，**未取得任何渠道结论**：既无成功结论、也无失败结论） | `false` | `Timeout` | **被整体预算掐断的渠道进 `channelsFailed`**（它们「未完成」：尝试过但没给出结论）；其余集合无条目时是 `[]` | 空 | 「查询超时，请稍后重试」 |
 
