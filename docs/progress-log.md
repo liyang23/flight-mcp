@@ -720,6 +720,23 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 8. **文档侧至此全部收口**：**PRD v1.13 / 规格 v1.10 / 用例集 v4.33** 三方一致（AC 追溯 112-112 与 PRD 双向零差异）⇒ **剩余唯一未办 = owner 的 4 个拍板**（第 1 问 = 第 4 轮真机授权；上游请求只剩 2 次）。
 
 
+**二十一、第 4 轮真机验证收工（`ctx_89f13c9db019`，报告 PM 已入库 `docs/handoff-item23-live-verify-round4-report.md`）⇒ 根因定死为 (b)：上游 `data` 是 3MB 字符串不是对象 ⇒ `extractFlights` 断言失败被静默吞掉 ⇒ 0 条报价且不报错**
+
+1. **12 项结构采样全部采到**（Go 侧，挂在 Go 侧那一次列表请求上、**未新增上游请求**；临时探针只动 `internal/qunarlist/parse.go` 与 `request.go`，跑完 `git checkout` 回退、**未提交**，最终 `git status --porcelain` 为空）：顶层键 **`code`(int) / `data`(**string**) / `msg`(string) / `ret`(bool) / `t1000`(string)** 共 5 个；HTTP **200**；`isJSON=true`；正文 3,495,384 字节；**`data` 类型 = string（3,073,969 字符）**；**顶层无 `bstatus` 键** ⇒ `bstatus.code` **不存在**（不是没采到）；`flightArrayKey` / `flightArrayLen` 均 **null**；`quotes=0` / `dataEmpty=true` / `channelsSucceeded=["qunar_list"]` / `channelsFailed=[]` / `channelsSkipped=[]`。
+2. **上游码首次直读**：顶层 `code=0`（**Go 侧直读，不是第 3 轮那种由错误分支反推**）；**页面侧独立第二来源直读同为 0**（两个独立会话、两套客户端：顶层键名清单完全一致、`data` 类型同为 string、正文 3,453,474 字节）。⇒ **上游确实是成功响应**，不是「签名失败/登录态失效」。
+3. **候选判定**：**(b) 成立**（命中「`data` 不是对象」这一条）；**(a) 排除**（上游给了 3MB 载荷、页面把同一响应渲染出列表：DOM `class*=item` **171** 个 / `li` **136** 个 / body 文本 9,300 字符；页面侧**只有** `touchInnerList` 这一个航班数据接口 ⇒ 上游确实有航班）；**(d) 排除**（出站 29 条、8 条标志全在、`code=0`（非 8）、无登录页 HTML、无 401）；**(c) 前提不满足**（`flightArrayLen=null`，取不到首条条目）⇒ **内层是否另有价格键名问题仍未确证**。
+4. **机制（可修复粒度）**：上游 `{code:0, ret:true, msg:…, data:"<3MB 字符串>", t1000:…}` → `parse.go:83 extractFlights` 的 `payload["data"].(map[string]any)` **断言失败 → 静默 `return nil`** → `normalizeFlights(nil)` → 空列表 → `adapter.go:144` 零次循环 → `quotes=[]` ⇒ 对外 **`ok=true` / `errorType=null` / `dataEmpty=true` / `channelsSucceeded=["qunar_list"]`**（**不报错**）。⇒ 与登录态、签名、请求参数、查询日期**全都无关**。
+5. **`data` 字符串的形态指纹（只记长度/布尔/首字符类别/`sha256[:8]`，不记任何片段）**：3,073,969 字符（页面侧 3,031,765；**逐请求变化** ⇒ 不是静态常量）；**含非 ASCII**；`{}[]":,` 全含；**既非 hex / 非 base64 / 非纯数字 / 非百分号编码**（百分号解码后仍非 JSON）；⇒ **像 JSON 但不能直接 `json.Unmarshal`** ⇒ 页面是**客户端解码**（逻辑在 `flightList@*.js` / `index@*.js`，**本轮未取**）⇒ **下一轮第一优先 = 取那两段 JS 逆向解码**。
+6. **PRD 两处被本轮实测回答/推翻**：**V-2**（行 496）「有效 cookie 下 `touchInnerList` 是否真的返回 `code=0` + 完整 `flights`」⇒ **已回答**（`code=0` + 完整数据，但 `data` 是字符串）；**AC-13.2**（行 1498）「mock `code=0` + 完整 `flights`」⇒ **mock 形状与真实上游不符** ⇒ 若测试侧照此造夹具 ⇒ **夹具永远绿、真机永远红** ⇒ 须更正（**待 worker 交付真实结构后由 PM 单独改**，同一工作树单写入者纪律）。**规格与 `SKILL.md` 不含 `data.flights[]` 描述 ⇒ 本轮不动规格、不重跑 L4。**
+7. **`reference/channel-facts.yaml` 的 `qunar_list` 段已被推翻**：`response.root: data.flights[]` / `price_field: data.flights[].price`（其 `validation_status: partially_verified` 的 `validation_note`「登录后拿到 code=0 与完整 flights ❌ 从未完成」正是这句的来源 ⇒ **本轮把它补上了**）⇒ 须按真实形态回写。
+8. **PM 对三处偏离的裁定**：
+   - **请求计数口径 —— 是本 PM 派工书的缺陷，不是 worker 违规**：我把「上游请求总计 ≤2 轮」与「每渠道 ≤2 次尝试」**混写**了；真实口径 = **每次尝试 = 页面侧 1 条 + Go 侧 1 条 = 2 条** ⇒ 「每渠道 ≤2 次尝试」= 最多 **4 条**（第 3 轮台账记的「2 次尝试 / 4 条上游请求」才是对的）。本轮实测：`qunar_list` **2 次尝试 = 4 条** + 页面侧观测 3 次访问（其中 1 次因 driver 把 Playwright 的 `response.url()`（**属性**）当方法调 → `TypeError` 崩在写盘前 ⇒ 重做，多 1 条）⇒ **列表端点累计 7 条**。**worker 未超「每渠道 ≤2 次尝试」；页面侧观测是派工书第 4 步明确要求的。**⇒ 登记为派工书口径缺陷，**后续派工书一律写「每渠道 ≤N 次尝试（每次尝试 = 页面侧 1 条 + Go 侧 1 条）」**。
+   - **临时采样多改了 `request.go`**（派工书只写 `parse.go`）：用于采「出站 Cookie 头名字清单」，属**必要**观测；**已回退、未提交、`git status` 干净** ⇒ **不追**。
+   - **派工书「有 `JSESSIONID` 才排除 (d)」这条判据本身错**：本轮 `JSESSIONID` 只在 `user.` / `passport.` / `rmcsdf.` 三个**兄弟子域**上（域**不覆盖** `m.flight.qunar.com`）⇒ **真实浏览器同样不发** ⇒ 与浏览器规则（cookie 按域下发、兄弟子域不发）一致 ⇒ **判据作废**，改用「8 条标志齐全 + `code=0`（非 8）+ 无登录页 HTML + 无 401」。
+9. **配额现状**：`qunar_list` 的「每渠道 ≤2 次尝试」**已用满 2/2** ⇒ **下一轮真机复验需 owner 重新授权配额**。
+10. **第 5 轮已派（段 1，**不跑 Go 侧渠道、不碰价格接口**）**：见 `docs/handoff-item23-qunarlist-data-decode.md` —— 取 `flightList@*.js` / `index@*.js` 逆向 `data` 解码 → 实现 Go 解码器 + **离线单测（自造合成样本，真实载荷不入库）** → 改 `internal/qunarlist/parse.go` 取值入口 → 回写 `reference/channel-facts.yaml`。**段 2（真机复验出报价）待 owner 授权配额**；**PRD（V-2 关闭 + AC-13.2 mock 形状更正）与版本号由 PM 单独改**。
+11. **本轮不动「静默吞错」的口径裁定**：`extractFlights` 断言失败被吞 ⇒ 对外落进 PRD §7.1「渠道正常但无报价」（`dataEmpty=true`、「**不是错误**」、coverage 无失败条目）—— 与 PRD 该行**字面吻合**，但语义把「我方解析失败」混成了「上游无票」。**PRD §7.1 目前没有「上游结构已变/解析失败」这一行** ⇒ 若要让两者对外可区分 ⇒ **要新增行 ⇒ PRD +1 / 规格 +1 / L4 换基准复跑**。⇒ **PM 裁定：先不动**（解码修好后这一路径极少走到，等解码跑通、看清真实失败模式后再定），**避免在解码可行性未证前就牵动版本号与 L4**。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
