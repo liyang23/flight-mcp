@@ -22,13 +22,14 @@ type flight struct {
 	FlightNo string
 	// Airline 是航司名。
 	Airline string
-	// DepAirport 是出发机场（上游给的是名称，**不是**三字码 —— 未实测）。
+	// DepAirport 是出发机场（实测 2026-12-07：上游给的是**名称**，如「首都」/「北京大兴」；
+	// 中转条目另有一侧给的是三字码，本字段一律取名称侧）。
 	DepAirport string
 	// DepTerminal 是出发航站楼。
 	DepTerminal string
 	// DepTime 是出发时刻原文。
 	DepTime string
-	// ArrAirport 是到达机场（上游给的是名称，**不是**三字码 —— 未实测）。
+	// ArrAirport 是到达机场（实测 2026-12-07：上游给的是**名称**，如「萧山」）。
 	ArrAirport string
 	// ArrTerminal 是到达航站楼。
 	ArrTerminal string
@@ -45,7 +46,8 @@ type flight struct {
 	// PriceSource 说明 Price 取自哪个键（**内部可观测量，不进对外出参**）。
 	//
 	// 取值：top.price / top.ticketPrice / nested.<块名>.price /
-	// nested.<块名>.ticketPrice / missing（候选键都不存在） /
+	// nested.<块名>.ticketPrice / top.totalPrice / top.minPrice（解码形态专用，
+	// 见 pickDecodedPrice）/ missing（候选键都不存在） /
 	// invalid（候选键存在但值都不是数字）。
 	//
 	// json 标签是 "-"：**永不**随 flight 结构序列化出去。
@@ -80,7 +82,40 @@ func parseResponse(raw []byte) ([]flight, error) {
 		return nil, e
 	}
 
+	// 上游实测（2026-12-07 登录态列表）：`data` **不是对象，是被编码过的字符串**
+	// ⇒ 先解开再取航班数组（解码规则见 internal/qunarlist/decode.go）。
+	//
+	// 解不开 ⇒ 报「上游结构变更」（**不静默吞掉**：老实现是断言失败后 return nil，
+	// 对外还显示 ok=true / dataEmpty=true —— 那条由 PM 单独裁，本轮不动）。
+	if err := expandEncodedData(payload); err != nil {
+		return nil, apperr.New(apperr.ErrUpstreamChanged, apperr.ClassParse,
+			channelid.QunarList.String(), opParse, "上游 data 字段解码失败，结构可能已变").WithCause(err)
+	}
+
 	return normalizeFlights(extractFlights(payload)), nil
+}
+
+// expandEncodedData 把 `data` 字段里的编码串解开，原地换成解码后的对象。
+//
+// 实测（2026-12-07 登录态列表）：上游响应的 `data` 是**字符串**（3MB 量级的编码串），
+// 不是对象 ⇒ 老实现 `payload["data"].(map[string]any)` 断言失败 ⇒ 静默 0 条。
+//
+// `data` 已经是对象（兼容分支）⇒ 原样不动。
+func expandEncodedData(payload map[string]any) error {
+	encoded, ok := payload["data"].(string)
+	if !ok {
+		return nil
+	}
+	decoded, err := decodeData(encoded)
+	if err != nil {
+		return err
+	}
+	obj, err := decodeJSON(decoded)
+	if err != nil {
+		return err
+	}
+	payload["data"] = obj
+	return nil
 }
 
 // decodeJSON 解析上游 JSON（用 json.Number 保留整数精度）。
@@ -124,22 +159,121 @@ func extractFlights(payload map[string]any) []map[string]any {
 func normalizeFlights(raw []map[string]any) []flight {
 	out := make([]flight, 0, len(raw))
 	for _, item := range raw {
-		priceValue, priceSource := pickPrice(item)
+		view, decoded := decodedFlightView(item)
+		priceValue, priceSource := pickPrice(view)
+		if decoded && priceSource == priceSourceMissing {
+			// 解码形态：上游条目上**只有** totalPrice / minPrice（实测），
+			// 老口径的 price / ticketPrice 在本渠道根本不存在 ⇒ 走解码形态的取价。
+			priceValue, priceSource = pickDecodedPrice(view)
+		}
 		out = append(out, flight{
-			FlightNo:    pickString(item, "flightCode", "flightNo", "flightNumber"),
-			Airline:     pickString(item, "airlineName", "airline"),
-			DepAirport:  pickString(item, "depAirportName", "depAirport"),
-			DepTerminal: pickString(item, "depTerminal", "depTerm"),
-			DepTime:     pickString(item, "depTime"),
-			ArrAirport:  pickString(item, "arrAirportName", "arrAirport"),
-			ArrTerminal: pickString(item, "arrTerminal", "arrTerm"),
-			ArrTime:     pickString(item, "arrTime"),
-			Duration:    pickString(item, "duration", "flyTime"),
-			Stops:       pickString(item, "stop", "stops"),
-			Aircraft:    pickString(item, "planeType", "aircraft"),
+			FlightNo:    pickString(view, "flightCode", "flightNo", "flightNumber"),
+			Airline:     pickString(view, "airlineName", "airline"),
+			DepAirport:  pickString(view, "depAirportName", "depAirport"),
+			DepTerminal: pickString(view, "depTerminal", "depTerm"),
+			DepTime:     pickString(view, "depTime"),
+			ArrAirport:  pickString(view, "arrAirportName", "arrAirport"),
+			ArrTerminal: pickString(view, "arrTerminal", "arrTerm"),
+			ArrTime:     pickString(view, "arrTime"),
+			Duration:    pickString(view, "duration", "flyTime"),
+			Stops:       pickString(view, "stop", "stops"),
+			Aircraft:    pickString(view, "planeType", "aircraft"),
 			Price:       priceValue,
 			PriceSource: priceSource,
 		})
+	}
+	return out
+}
+
+// decodedFlightView 把**解码形态**的上游条目摊平成既有口径的键。
+//
+// 实测结构（2026-12-07 登录态列表，151 条）：
+//
+//	直飞（125 条）：binfo（航段信息）+ flightMark（标记）+ 顶层价格
+//	中转（26 条）：binfo1（首段）+ binfo2（末段）+ 顶层价格
+//
+// 键的对应关系（实测口径）：
+//
+//	航班号   binfo.airCode[]（**数组**：中转两段）⇒ 用「/」连接
+//	航司     flightMark.carrier（直飞两字码 / 中转「CA/HO」形式）
+//	出发场   binfo.depAirport（**名称**，如「首都」；另一侧 binfo2 给的是代码）
+//	到达场   binfo2.arrAirport（**名称**，如「萧山」）
+//	航站楼   binfo.depTerminal / binfo2.arrTerminal
+//	时刻     binfo.depTime / binfo2.arrTime
+//	时长     binfo.totalDuration（「2时5分」/「26h40m」两种写法）
+//	机型     binfo.name[1]（直飞实测 125/125 非空；中转条目没有机型）
+//	经停     binfo.transCity 非空 ⇒ 中转一次
+//
+// 返回 (视图, 是否解码形态)。非解码形态（老的「data 是对象」分支）⇒ 原样返回，
+// 既有行为一点不变。
+func decodedFlightView(item map[string]any) (map[string]any, bool) {
+	first, ok := item["binfo"].(map[string]any)
+	if !ok {
+		first, ok = item["binfo1"].(map[string]any)
+	}
+	if !ok {
+		return item, false
+	}
+	view := make(map[string]any, len(item)+len(first))
+	for k, v := range item {
+		view[k] = v
+	}
+	for k, v := range first {
+		if _, exists := view[k]; !exists {
+			view[k] = v
+		}
+	}
+	// 中转条目：到达侧取末段（binfo2）。
+	//
+	// 实测 binfo1 / binfo2 的时刻、日期、航站楼**完全一致**（26/26），
+	// 差别在机场表示（binfo1 出发侧给名称、到达侧给代码；binfo2 反过来）
+	// 与城市归属（binfo1.arrCity 是经停城市，binfo2.arrCity 是目的城市）。
+	// ⇒ 出发侧用 binfo1（名称），到达侧用 binfo2（名称）。
+	if second, ok := item["binfo2"].(map[string]any); ok {
+		for _, key := range []string{"arrAirport", "arrCity", "arrTerminal", "arrTime"} {
+			if value, exists := second[key]; exists {
+				view[key] = value
+			}
+		}
+	}
+	// 航班号：airCode 是**数组**（中转条目两段）⇒ 用「/」连接。
+	view["flightCode"] = strings.Join(stringList(first["airCode"]), "/")
+	// 航司：flightMark.carrier 是航司标识（直飞两字码，中转是「CA/HO」这种多段形式）。
+	if mark, ok := item["flightMark"].(map[string]any); ok {
+		if carrier := pickString(mark, "carrier"); carrier != "" {
+			view["airlineName"] = carrier
+		}
+	}
+	// 机型：直飞条目的 binfo.name[1] 是机型描述（实测 125/125 非空）；
+	// 中转条目的 binfo1.names 是两段的「航司+航班号」，没有机型 ⇒ 留空。
+	if codes := stringList(first["airCode"]); len(codes) == 1 {
+		if names := stringList(first["name"]); len(names) >= 2 {
+			view["planeType"] = names[1]
+		}
+	}
+	// 航程时长：上游键名是 totalDuration（「2时5分」/「26h40m」）。
+	view["duration"] = pickString(first, "totalDuration")
+	// 经停次数：上游给的是**经停城市名**（transCity），空 = 直飞、非空 = 中转一次。
+	// （binfo1 里的 stop / stops 是布尔值，不能直接当次数用。）
+	if pickString(first, "transCity") != "" {
+		view["stop"] = "1"
+	} else {
+		view["stop"] = "0"
+	}
+	return view, true
+}
+
+// stringList 把上游的字符串数组取出来（忽略非字符串元素与空串）。
+func stringList(raw any) []string {
+	items, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		if s, ok := item.(string); ok && s != "" {
+			out = append(out, s)
+		}
 	}
 	return out
 }
@@ -208,6 +342,41 @@ func pickPrice(item map[string]any) (int64, string) {
 			if value, ok := jsonNumber(raw); ok && value > 0 {
 				return value, "nested." + block.name + "." + key
 			}
+		}
+	}
+	if sawCandidate {
+		return 0, priceSourceInvalid
+	}
+	return 0, priceSourceMissing
+}
+
+// decodedPriceKeys 是**解码形态**下的价格候选键名（顺序即回退顺序）。
+//
+// ⚠️ 口径偏离（待 PM 追认，见本轮报告 §偏离登记）：既有 pickPrice 把 totalPrice
+// 归为「含税 / 其它口径价，一律不取」—— 那是**照飞猪口径**写的（飞猪的 totalPrice
+// 是合成价）。去哪儿登录态列表的实测形态里，条目上**只有** totalPrice 与 minPrice
+// 两个价格键（151/151 条上两者取值完全相同、纯数字串），**没有** price /
+// ticketPrice / buildPrice / lowestPrice / salePrice，binfo 里也没有任何价格键
+// ⇒ 不取它就永远没价（老实现正是这样 0 条的）。
+//
+// 本轮**不改** pickPrice（老形态兼容分支与它的单测保持原样），
+// 只在解码形态上取 totalPrice ⇒ priceBasis 仍恒为 tax_unknown。
+var decodedPriceKeys = []string{"totalPrice", "minPrice"}
+
+// pickDecodedPrice 取解码形态下的价格（元）与来源标记。
+//
+// 取值顺序：totalPrice → minPrice，取第一个**能解析成正数**的。
+// 候选键都不存在 ⇒ missing；存在但值不可用 ⇒ invalid（与 pickPrice 同口径）。
+func pickDecodedPrice(item map[string]any) (int64, string) {
+	sawCandidate := false
+	for _, key := range decodedPriceKeys {
+		raw, ok := item[key]
+		if !ok {
+			continue
+		}
+		sawCandidate = true
+		if value, ok := jsonNumber(raw); ok && value > 0 {
+			return value, "top." + key
 		}
 	}
 	if sawCandidate {

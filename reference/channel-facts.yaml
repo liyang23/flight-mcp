@@ -619,31 +619,62 @@ channels:
         - {change: 改 body 里的 goDate/arrCity, result: "code=-1", inference: 服务端按 body 重算并比对签名"}
     response:
       wrapper: json
+      # ⚠️ `data` 上游给的是**字符串（编码串）**，不是对象 —— 必须先解码才拿得到下面这些结构。
+      # 第 4 轮实测：解码后 13 个顶层键、flights[] 151 条（直飞 125 + 中转 26），条目里带价格。
       root: data.flights[]
+      root_note: >
+        `data` 是被编码过的字符串（分块 + 换位），不是 JSON 对象：先按
+        internal/qunarlist/decode.go 的规则解码（分块长度 N=541、换位块基数 B=8，
+        实测 2026-12-07），解开后才拿得到 data.flights[]。
+      encoding:
+        form: "data 是编码串（字符串），不是对象"
+        chunk_size: 541
+        block_size: 8
+        decode_impl: internal/qunarlist/decode.go
+        note: >
+          编码与解码是同一个变换（若干互不相交的换位 ⇒ 对合）：上游把明文按 N 个码元切块、
+          再按「块基数 B」两两换位；页面靠响应里另带的 t1000（JS 源码）算出 N 与 B 并 eval 解码。
+          Go 侧**不执行**上游下发的代码，只复刻算法，并用「解出来必须是合法 JSON」反推参数。
       fields:
         - {path: "code", type: int}
         - {path: "ret", type: bool}
         - {path: "msg", type: "string|null"}
-        - {path: "data.flights[].flightCode", type: string}
-        - {path: "data.flights[].flightNo", type: string}
-        - {path: "data.flights[].airlineName", type: string}
-        - {path: "data.flights[].depAirportName", type: string}
-        - {path: "data.flights[].depTerminal", type: string}
-        - {path: "data.flights[].depTime", type: string}
-        - {path: "data.flights[].arrAirportName", type: string}
-        - {path: "data.flights[].arrTerminal", type: string}
-        - {path: "data.flights[].arrTime", type: string}
-        - {path: "data.flights[].duration", type: string}
-        - {path: "data.flights[].stop", type: string, desc: "未验证：国际线载荷样本缺失，类型未实测（国内线实测为数字，见 data.flight[].stop）"}
-        - {path: "data.flights[].planeType", type: string}
-        - {path: "data.flights[].price", type: int}
-      price_field: data.flights[].price
-      price_type: int
+        - {path: "t1000", type: string, desc: "上游下发的解码用 JS 源码（Go 侧不执行它）"}
+        # ↓ 以下路径都是**解码后**的形态
+        - {path: "data.flights[]", type: array, desc: "航班数组（实测 151 条）"}
+        - {path: "data.directFlights[]", type: array, desc: "直飞子集（实测 125 条）"}
+        - {path: "data.transFlights[]", type: array, desc: "中转子集（实测 26 条）"}
+        - {path: "data.flights[].totalPrice", type: string, desc: "纯数字串（3~4 位）；与 minPrice 在 151/151 上取值相同"}
+        - {path: "data.flights[].minPrice", type: string, desc: "同上"}
+        - {path: "data.flights[].binfo", type: object, desc: "直飞条目的航段信息（125/151）"}
+        - {path: "data.flights[].binfo1", type: object, desc: "中转条目的首段信息（26/151）"}
+        - {path: "data.flights[].binfo2", type: object, desc: "中转条目的末段信息（26/151）"}
+        - {path: "data.flights[].flightMark", type: object, desc: "标记（carrier / planeType / cabinTypes / freeLuggage）"}
+        - {path: "data.flights[].binfo.airCode[]", type: string, desc: "航班号数组（直飞 1 个、中转 2 个）"}
+        - {path: "data.flights[].binfo.depAirport", type: string, desc: "出发机场**名称**（中转条目取 binfo1）"}
+        - {path: "data.flights[].binfo.depTerminal", type: string}
+        - {path: "data.flights[].binfo.depTime", type: string, desc: "HH:MM"}
+        - {path: "data.flights[].binfo.arrAirport", type: string, desc: "到达机场**名称**（中转条目取 binfo2）"}
+        - {path: "data.flights[].binfo.arrTerminal", type: string}
+        - {path: "data.flights[].binfo.arrTime", type: string, desc: "HH:MM"}
+        - {path: "data.flights[].binfo.totalDuration", type: string, desc: "全程时长（「2时5分」/「26h40m」两种写法）"}
+        - {path: "data.flights[].binfo.transCity", type: string, desc: "经停城市名（空 = 直飞）"}
+        - {path: "data.flights[].binfo.name[]", type: string, desc: "直飞条目：[航司+航班号, 机型描述]"}
+      price_field: data.flights[].totalPrice
+      price_field_note: >
+        实测（2026-12-07，151 条）：条目级**只有** totalPrice 与 minPrice 两个价格键，
+        两者取值完全相同、纯数字串（3~4 位，按元推定）；**没有** price / ticketPrice /
+        buildPrice / lowestPrice / salePrice，binfo 里也没有任何价格键
+        ⇒ 取 totalPrice（minPrice 等价兜底）。
+        ⚠️ 口径偏离待追认：cross_channel.rules 里 qunar_list 的 to_final_price 仍写
+        「price 直接当作到手价」，按实测应改成 totalPrice（跨渠道段本轮未改，待 PM 裁定）。
+      price_type: string
       currency: CNY
       tax_included: true
-      airline_fields: ["data.flights[].airlineName"]
-      flight_fields: ["data.flights[].flightNo", "data.flights[].planeType"]
-      time_fields: ["data.flights[].depTime", "data.flights[].arrTime"]
+      tax_included_verified: false   # 上游只给一个总价、没有税费拆分；含税口径未实测确证（priceBasis 恒为 tax_unknown）
+      airline_fields: ["data.flights[].flightMark.carrier"]
+      flight_fields: ["data.flights[].binfo.airCode[]", "data.flights[].flightMark.planeType"]
+      time_fields: ["data.flights[].binfo.depTime", "data.flights[].binfo.arrTime"]
       normalization_fallback:
         航班号: [flightCode, flightNo, flightNumber]
         航司: [airlineName, airline]
@@ -655,6 +686,21 @@ channels:
         经停: [stop, stops]
         机型: [planeType, aircraft]
         价格: [price]
+        # ↓ 解码形态（实测 2026-12-07）：条目是**嵌套结构**，键名另有一套。
+        #   上面那组是「data 是对象」的老形态（兼容分支）—— 实测上游给的**不是**它。
+        解码形态:
+          航班号: "binfo.airCode[]（数组；中转两段用「/」连接）"
+          航司: "flightMark.carrier（直飞两字码；中转是「CA/HO」这种多段形式）"
+          出发机场: "binfo.depAirport（名称；中转取 binfo1）"
+          出发航站楼: "binfo.depTerminal（中转取 binfo1）"
+          到达机场: "binfo2.arrAirport（名称；中转取末段 binfo2）"
+          到达航站楼: "binfo2.arrTerminal（中转取末段 binfo2）"
+          出发时刻: "binfo.depTime（中转取 binfo1）"
+          到达时刻: "binfo2.arrTime（中转取末段 binfo2）"
+          航程时长: "binfo.totalDuration（全程时长）"
+          经停: "binfo.transCity 非空 ⇒ 1（上游给的是经停城市名，不是数字）"
+          机型: "binfo.name[1]（直飞；中转条目上游没给）"
+          价格: "totalPrice → minPrice（见 price_field）"
     response_codes:
       - {code: 0, meaning: 成功, condition: 签名正确且登录态有效}
       - {code: 8, meaning: 需登录, condition: 签名正确，登录态缺失/失效（前端 redirectToLogin）}
@@ -687,11 +733,21 @@ channels:
       - {signal: "bstatus.code=10004", meaning: "通用验证码校验"}
       - {signal: "body 里 Bella / pre / 随机 token 头任一缺失", meaning: "签名链路断裂，会以 code=-1 形式暴露"}
     validation_status: partially_verified
+    validation_status_note: >
+      上游链路（人工登录 + Bella 签名 + touchInnerList 请求 + data 解码）**已全通**：
+      2026-12-07 拿到 code=0 / ret=true，data 解出 151 条 flights（直飞 125 + 中转 26）与价格。
+      仍记 partially_verified 的两条理由：① Go 侧端到端真机跑**未做**（本轮配额约束；
+      解码器只用第 4 轮落盘的载荷离线验证过）；② 到手价含税口径未实测确证
+      （priceBasis 恒为 tax_unknown）。若 PM 认定浏览器端已构成端到端可用，可改
+      verified_working（待裁）。
     validation_note: >
       分环节实测：window.Bella 签名 oracle ✅；pre + 随机 token 头采集 ✅；cookie 采集 ✅；
       纯 HTTP 重放 ✅ 返回 code=8（签名校验已通过，仅缺登录态）；
-      人工完成登录后拿到 code=0 与完整 flights ❌ 从未完成（滑块+短信未走通）。
-      即：签名已攻克，卡在登录态。历史上曾有一次 code=0 记录（cookie 含 JSESSIONID），但不可复现。
+      人工完成登录后拿到 code=0 与完整 flights ✅（2026-12-07 第 4 轮实测，151 条含价格）。
+      ⚠️ 第 4 轮定死的根因：上游 `data` 是**编码串**（不是对象），Go 侧按对象断言 ⇒ 0 条。
+      第 5 轮已落地解码器（internal/qunarlist/decode.go），并用落盘载荷离线复现 151 条 / 有价。
+      ⚠️「断言失败被静默吞掉」这条本身**尚未修**（对外仍可能显示 ok=true / dataEmpty=true）——
+      由 PM 单独裁定，本轮不动。
     reference_implementation:
       - {file: reference/python/qunar_flight/qunar_session.py, line: 31, what: "INNER_LIST_URL"}
       - {file: reference/python/qunar_flight/qunar_session.py, line: 32, what: "LIST_PAGE"}
