@@ -3757,7 +3757,7 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 | PRD 版本号 | **v1.14** | `docs/spec/prd-flight-mcp.md:3` → `- 文档版本：**v1.14**` |
 | 规格版本号 | **v1.11** | `docs/spec/skill-flight-price-planner.md:3` → `- 文档版本：**v1.11**` |
 | **基线 commit sha** | **`a71f06a`** | = §1 符号清单刷新**开工时**的 `main` HEAD（`git rev-parse HEAD`）。**§1 的基线仍停在这一笔**：其后 `internal/**` 已多次改动（item 23 新增 `internal/qunarlist` / `internal/sidecar`），**§1 已于 2026-12-07 补齐这两个新包的全部导出符号**（本轮只补新包，既有小节逐字不动）——**但 L4 比对只取 §3.1 / §3.3 / §6 / §7.1 / §8 五节、不取 §1 ⇒ 不影响 L4 结论** |
-| 规格文件自身 commit | `94ac67b`（**已过期**） | `git log -1 -- docs/spec/skill-flight-price-planner.md`（v1.5 落库那笔；**当前以 `git log -1` 输出为准**，现承载 v1.10） |
+| 规格文件自身 commit | `94ac67b`（**已过期**） | `git log -1 -- docs/spec/skill-flight-price-planner.md`（v1.5 落库那笔；**当前以 `git log -1` 输出为准**，现承载 v1.11） |
 | PRD 文件自身 commit | `a1b7013`（**已过期**） | `git log -1 -- docs/spec/prd-flight-mcp.md`（v1.9 澄清五条落库那笔；**当前以 `git log -1` 输出为准**，现 v1.14） |
 | 实现物（被测对象）commit | `b5f3624`（**已过期**） | `git log -1 -- skills/flight-price-planner/SKILL.md`（**实现物会继续变，不进基准**） |
 
