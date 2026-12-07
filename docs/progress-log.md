@@ -767,6 +767,23 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 10. **验证**：`gofmt -l .` 零输出、`go build ./...` + `go vet ./...` 零输出、`go test ./... -count=1` **0 FAIL**（19 包：15 ok / 4 无测试文件 / 0 FAIL）。
 11. **已知残留**：登录态标志家族是**实测快照**（那 8 条）⇒ 上游若改标志集合 ⇒ 新判据会判「缺标志」⇒ 对外表现为 `login_state_missing`（**如实失败**，不是假成功）⇒ 风险方向可接受；「从上游动态取标志清单」列为后续增强。
 
+**二十四、去哪儿列表含税口径的**落点**建成（`docs/qunar-list-price-basis.md` + `internal/price` 钩子 + 一条契约测试）—— 对外口径零变化；含税判定本身仍卡在 V2′ 未授权（2026-12-07，研发侧补记）**
+
+1. **卡点是什么**：`qunar_list` 的含税口径**结构上判不出来**（PRD §3.3 脚注 ② 已定）⇒ `priceBasis = tax_unknown` ⇒ 按唯一公式 `comparable = (kind == flight_detail && priceBasis == tax_included)` ⇒ **`comparable = false`** ⇒ 该渠道报价**不参与跨渠道 cheapest 结论**（PRD §3.4 已有固定话术承载）。
+2. **更硬的一条事实（本轮实测确认）**：**首批三渠道全部不可比** —— `qunar_list`（flight_detail + tax_unknown → false）/ `qunar_lowprice`（route_min → **恒** false）/ `fliggy_domestic`（flight_detail + tax_unknown → false）⇒ **`price.Cheapest` 在首批恒为 `null`** ⇒ 「**最便宜航班**」这个结论**在首批结构性不可出**（不是 qunar_list 一家的问题，是首批整体；`cheapestAny` 与逐渠道升序列表照常出，§3.4 第 4 条话术承载）。**这条与 PRD §3.2 的公式 + §3.4 的「cheapest == null」话术自洽 ⇒ 不需要改口径**，但值得让 PM/owner 知道首批对外形态。
+3. **本轮做的事 = 把「落点」建好**（**不是**判定含税）：仓库存了飞猪同款的**回填判据机制**（`docs/fliggy-price-basis.md` + `internal/price` 的 `ExpectedFliggyDomesticPriceBasis()` + 一条契约测试），而**去哪儿列表这一侧当时一个落点都没有** —— `bases` 是静态表、不会因文档变化而变 ⇒ 即便日后含税被确证，也**没有一处可以写进去**。本轮补上：
+   - `docs/qunar-list-price-basis.md`（新建）：结论行 =「未知（未实测确证）」⇒ `tax_unknown`；含**判定依据**（实测结构）、**与低价库的关系**（不能拿低价库反推列表价）、**为什么本渠道没有 V1**（**没有基准价字段可对照**）、**未确证清单 F1..F5**、**验证方法 V2′/V3′**、**回填动作清单**（含逐字话术五处联动与 L4 复跑提示）。
+   - `internal/price/basis.go`：新增 `QunarListPriceBasisDocPath` + `ExpectedQunarListPriceBasis()` + `QunarListPriceBasisConfirmed()`（与飞猪同形，**只作回填判据，不参与运行时判定**）。
+   - `internal/price/basis_qunarlist_step3_test.go`（新建）：文档 ↔ 常量表 ↔ 公式三方一致、结论行可机器判定、当前档位锁死（`tax_unknown` / `taxConfirmed=false` / note 逐字 / `comparable=false`）、可比性只能由公式推出。
+4. **RED→GREEN 已实证**：把结论文档的结论行临时改成「含税」⇒ **3 条用例红**（文档推导值与常量表不一致 / 结论行不得写死 / 报价带的 `priceBasis` 对不上）；改回 ⇒ 全绿。⇒ 「改文档不改常量表」这类漂移会被测试挡住。
+5. **对外口径零变化**：`priceBasis` 仍 `tax_unknown`、`comparable` 仍 `false`、`note` 一字未动、对外字段集零变化、**PRD / 规格 / `SKILL.md` 一字未动** ⇒ **L4 golden 基准不变、不重跑**。
+6. **顺手对齐的一处 yaml 事实偏离**（`reference/channel-facts.yaml`）：`cross_channel.rules` 里 `qunar_list` 的 `to_final_price` 原写「price 直接当作到手价（含税）」—— ① `price` 是上游**不存在**的键（该渠道只有 `totalPrice` / `minPrice`）；② 「（含税）」与 `priceBasis: tax_unknown` **自相矛盾**（PRD §3.3 脚注 ② 判不出来 ⇒ 不得宣称含税）⇒ 改成「解码后 totalPrice（回退 minPrice）直接当作到手价（**含税与否未确证**；Go 侧不自行拆税）」，与 PRD §3.3 已裁定的取价字段一致。**yaml 是事实侧、不是口径权威** ⇒ 不动 PRD 版本号。渠道段 `price_field_note` 里那条「⚠️ 口径偏离待追认…待 PM 裁定」随之销账；契约测试（yaml ↔ 常量表逐条比对：kind / priceBasis / note / comparable）仍绿。
+7. **仍待 owner / PM 的两件事**（本轮推不动）：
+   - **V2′ 未授权**：`qunar_list` 的上游尝试次数已用满（每渠道 ≤2 次尝试），且 V2′ 还要人工查航司官网 / 下单页明细的「票面价 + 税费」两段 ⇒ **需 owner 重新授权配额 + 人工配合**。⇒ 在此之前 `priceBasis` 只能是 `tax_unknown`。
+   - **F3（登录态账号优惠）不因含税确证而销账**：PRD §7.1 已登记「登录态渠道的价格口径未验证（登录态是否带账号级优惠、与匿名价是否一致，均未实测）」⇒ **若 V2′ 判为含税，唯一公式会把 `comparable` 自动推成 `true`，而「登录态价 vs 匿名价」仍未验** ⇒ 这是**口径缺口**，需 PM 另裁（要么补一条 PRD 口径，要么把「登录态价 ≠ 匿名价」也纳入 `comparable` 的前置条件）。
+8. **回填动作清单（已写进结论文档，确证后一次性做完）**：结论行 → `bases`（`priceBasis` / `taxConfirmed` / `note`）→ PRD §3.2 / §3.3 / 脚注 ② → 规格 §3.3 与 `SKILL.md` §3.3 的 `note` 列（**逐字五处联动**）→ `reference/channel-facts.yaml` → 契约测试绿。⚠️ 规格 §3.3 与 `SKILL.md` §3.3 **落在 L4 golden 基准五节内** ⇒ 确证那轮要按规格 §6.3 规则 4 复跑。
+9. **验证**：`gofmt -l .` 零输出、`go build ./...` + `go vet ./...` 零输出、`go test ./... -count=1` **零 FAIL**（19 包：15 ok / 4 无测试文件）。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
