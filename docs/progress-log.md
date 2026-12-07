@@ -581,6 +581,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 **五、偏离登记**：本轮「取真凭证」的派工信落在 **`/tmp/handoff-live-login3.md`（未入库）** —— 原因：同一工作树同一时间只允许一个写入者，而当时 `internal/cdp` 有写入者；该 worker `ctx_8facf14903bf` 本轮**只取凭证、不改仓库**，报告落 `/tmp/fm-login3/`（不入库）。
 
 **六、真机轮进行中**（owner 2026-12-07 授权「现在再来一次登录」）：已派 `ctx_8facf14903bf`（Playwright + **系统 Chrome** + 隔离 profile `/tmp/fm-login3/profile`）—— 成功判据 = **域覆盖去哪儿域区**的会话 cookie（**不按 cookie 名赌**：上一轮就是错抓外域同名 cookie 才假成功），凭证落 `/tmp/fm-login3/cred/credentials.json`（0700/0600），**不覆盖** `~/.config/flight-mcp/credentials.json`（是否替换由 PM 复核后决定）；本轮**不 POST 价格接口**、不改仓库、不打印明文。
+**七、测试侧回信（2026-12-07 12:5x）**：用例集已升 **v4.29**（172 条 / 追溯 111-111 / 🔒 48），新增 **TC-G-11..16** 六条（域为空不注入 / 空域·外域不进 Cookie 头 / 外域同名 `JSESSIONID` 不算会话·不算登录态标志 / 域合格含 `.qunar.com` 前导点写法算会话 / 判据满足取当次快照 / 四类失败文案逐字未变 🔒）；**PRD 未新增子项 ⇒ 六条挂在既有行**（AC-13.9 / AC-14.1 / 14.2 / 14.3 / 14.4 / 14.6 / 14.9；附录 C 与 §19.11 **C51** 已记）；**既有 166 条的判定断言一字未动**；指针同步 6 处（PRD → **v1.12** `ca4272c`；**规格仍 v1.9**、SKILL.md 自身版本未动 ⇒ **L4 golden 不重跑**）；新增 §1.2.5 把域口径写死。**唯一未就绪项 = TC-G-12**（`internal/qunarlist/request.go` 仍按整份凭证拼 Cookie 头）⇒ 即 §6.29 三-1 在修的 `ctx_ca671916f544` ⇒ 落地后由测试侧复跑该条并把状态改为「已就绪 + 复跑结论」。**PM 不代改用例集**（全程由测试侧维护）。
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
