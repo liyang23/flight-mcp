@@ -228,6 +228,46 @@ check('cookie 转换：域沿用凭证面记录的 Domain，域空则按列表�
   assert.strictEqual(list[1].path, '/');
 });
 
+// ---------------------------------------------------------------- 反自动化护栏
+
+check('浏览器启动参数带 AutomationControlled（t1000 反自动化死循环的唯一防线）', () => {
+  const browser = require('../lib/browser');
+  const args = browser.LAUNCH_ARGS;
+  assert.ok(Array.isArray(args), 'LAUNCH_ARGS 必须是数组');
+  assert.ok(
+    args.indexOf('--disable-blink-features=AutomationControlled') >= 0,
+    '启动参数里必须有 --disable-blink-features=AutomationControlled：' + JSON.stringify(args)
+  );
+  // 少了它：上游响应里下发的 t1000 会检测到 navigator.webdriver===true ⇒ 死循环 ⇒ 渲染进程崩溃。
+  assert.ok(args.length > 0);
+});
+
+check('浏览器层不 eval 上游下发的脚本（Go 侧复刻算法，见 internal/qunarlist/decode.go）', () => {
+  // 上游响应里带一段解码 JS 源码，页面靠 eval 它解 data 字段。
+  // sidecar 只让**页面**自己 eval（那是上游页面自己的行为），sidecar 与 Go 侧都不得 eval。
+  // 断言只看**代码**（先剥掉块注释与行注释）⇒ 注释里可以写这段说明。
+  const fs = require('fs');
+  const files = [
+    path.join(__dirname, '..', 'lib', 'browser.js'),
+    path.join(__dirname, '..', 'lib', 'qunar.js'),
+    path.join(__dirname, '..', 'main.js'),
+  ];
+  for (const file of files) {
+    const code = fs
+      .readFileSync(file, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '');
+    assert.ok(
+      code.indexOf('t1000') < 0,
+      file + ' 的代码里出现了上游下发的解码脚本名 —— 不得引入对它的 eval'
+    );
+    assert.ok(
+      code.indexOf('eval(') < 0,
+      file + ' 的代码里出现了 eval( —— 不得执行上游下发的代码'
+    );
+  }
+});
+
 // ---------------------------------------------------------------- 采集会话一致性
 
 check('cookie 注入发生在打开列表页之前，且采集头保留空值头 csht', () => {

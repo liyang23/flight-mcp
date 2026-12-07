@@ -784,6 +784,18 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 8. **回填动作清单（已写进结论文档，确证后一次性做完）**：结论行 → `bases`（`priceBasis` / `taxConfirmed` / `note`）→ PRD §3.2 / §3.3 / 脚注 ② → 规格 §3.3 与 `SKILL.md` §3.3 的 `note` 列（**逐字五处联动**）→ `reference/channel-facts.yaml` → 契约测试绿。⚠️ 规格 §3.3 与 `SKILL.md` §3.3 **落在 L4 golden 基准五节内** ⇒ 确证那轮要按规格 §6.3 规则 4 复跑。
 9. **验证**：`gofmt -l .` 零输出、`go build ./...` + `go vet ./...` 零输出、`go test ./... -count=1` **零 FAIL**（19 包：15 ok / 4 无测试文件）。
 
+**二十五、侧车「反自动化死循环」风险从「潜在」落成**机器可判**的两道护栏（2026-12-07，研发侧补记）**
+
+1. **风险本体（真机实证，证据在 `docs/handoff-item23-r5-decode-report.md` §④/§6.3）**：上游在**响应里下发**一段解码 JS 源码（字段名 `t1000`），页面拿到响应后由上游自带的 `Judge.doom` 去 `eval` 它来解 `data` 字段。那段源码**检测 `navigator.webdriver === true`** ⇒ 命中就进**死循环** ⇒ **渲染进程崩溃**（Playwright 报 "Target crashed" / 渲染进程 OOM）。上游 `t1000` 算分块长度 N 时也按「是否被判定为 webdriver」分叉（非 webdriver 分支 ⇒ N=541；被判定为 ⇒ N=562）⇒ **能否解出数据直接取决于反自动化是否被识别**。
+2. **此前登记的措辞不够准（已在本段更正）**：台账此前把这条写成「**若** sidecar 将来 eval 响应里的 `t1000` 或触发页内列表抓取 ⇒ 死循环」—— 读起来像「**将来才会发生**」。**实际上这条路径在当前实现里就是活的**：`scripts/qunar-bella-sidecar/lib/browser.js` 的 `signRequest` 会 `page.goto(列表页)` ⇒ **页面自己**发出一次 `touchInnerList` ⇒ 页面拿到响应就会 eval 那段 `t1000`。**当前唯一在扛这条风险的是 `launchBrowser` 的 `--disable-blink-features=AutomationControlled`**（它让 `navigator.webdriver` 为 false ⇒ 命中非 webdriver 分支 ⇒ 实测 N=541、页面正常解码不崩）。⇒ 那个参数是**承重参数**，不是「顺手加的」。
+3. **落成两道护栏**（**都做成会红的断言**，不是只写一句提醒）：
+   - **浏览器侧**（`scripts/qunar-bella-sidecar/`）：启动参数抽成导出的常量 `LAUNCH_ARGS`（含一段说明：为什么这个参数不能删）；`test/selftest.js` 新增两条**离线**断言 —— ① `LAUNCH_ARGS` 必须含 `--disable-blink-features=AutomationControlled`；② sidecar 三个源文件**剥掉注释后**不得出现上游下发脚本名或 `eval(`（sidecar 只调 `window.Bella`，**让页面自己 eval** 那是上游页面自己的行为；sidecar 与 Go 侧都不得 eval）。
+   - **Go 侧**（`internal/qunarlist/decode_safety_test.go`，新建）：① 静态扫描本包全部 `.go` 文件（剥注释后）不得出现 `eval(` / `goja` / `otto.` / `v8go` / `quickjs`；② **行为断言** —— 同一份自造载荷，带 / 不带上游下发脚本字段时**解出的航班逐条相同**，且 `data` 解不开时**即便带着脚本字段也必须如实报错**（不得出现「有脚本就换个路子解」的旁路）。
+4. **RED → GREEN 已实证（两侧各一轮）**：浏览器侧 —— 删掉 `AutomationControlled` ⇒ 断言红（「启动参数里必须有 --disable-blink-features=AutomationControlled」）；往 `browser.js` 注入 `eval(` 与上游脚本名 ⇒ 断言红。Go 侧 —— 往 `decode.go` 注入 `eval` ⇒ **编译期就红**（Go 无 `eval` 内建，这本身是更强的防线）；注入一个含 `eval(` 的**合法** Go 字符串 ⇒ **静态扫描断言**红（「decode.go 的代码里出现了 "eval("」）。四次全部恢复后转绿。⇒ 这四道断言**真的会红**，不是空跑。
+5. **纪律不变**：Go 侧**只复刻算法**（`internal/qunarlist/decode.go`），**不解析、不 eval 上游下发的代码**（那是执行远端代码）；**任何**真实上游载荷与真实脚本源码**不进任何 `_test.go` / 夹具 / 报告** —— 本轮新增的夹具全是自造的 `FAKE-*` 假串。
+6. **验证**：`gofmt -l .` 零输出、`go build ./...` + `go vet ./...` 零输出、`go test ./... -count=1` **零 FAIL**（19 包：15 ok / 4 无测试文件）；`node scripts/qunar-bella-sidecar/test/selftest.js` **18 项通过**（原 16 项 + 本轮 2 项新断言），**全程离线**（不触网、不起浏览器）。
+7. **未动**：对外字段集 / `priceBasis` / `comparable` / PRD / 规格 / `SKILL.md` **一字未动** ⇒ **L4 golden 基准不变、不重跑**。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
@@ -793,6 +805,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 | 国际 poller sidecar 20 秒 vs 工具级 15 秒 | 二期 sidecar 落地时要定边界：sidecar 启动/抓取超时应 ≤ 工具级预算，否则**整体先中止 → 整体 `Timeout`**，而不是渠道级 `ChannelUnavailable` | 记在案，sidecar 开工时定；**不写进 PRD** |
 | ~~工作区当前是红的~~ | **已解除**（`20244a3`）：测试侧两处旧映射已修（207 / 418 行 → `KindTimeout`，418 行文案改为「整体超时的第 13 个内部 kind；渠道级仍是 network，两者不得同值」）；8 个未跟踪用例文件已由 PM 统一入库。**注意那次复验只证明「已跟踪内容自洽」（第一批实现尚未入库），不是「第一批实现绿」**——见 §6.5 ① | **Go 会编译未跟踪的 `*_test.go`**——「文件不在主干里所以主干绿」这个推理不成立，别拿「主干绿」当信号。改完记得在干净 clone 里重跑该验证 |
 | `Timeout` 成为死枚举 | 只要**渠道级兜底预算不低于**工具级 15 秒即可避免（见第三节第 6 条） | 已写进研发实现约束 |
+| **侧车反自动化死循环 ⇒ 渲染进程崩溃** | 上游在响应里下发解码 JS 源码（`t1000`），页面 eval 它来解 `data`；那段源码检测 `navigator.webdriver === true` ⇒ 进**死循环** ⇒ 渲染进程崩溃（"Target crashed" / OOM）。**这条路径在当前实现里就是活的**：`signRequest` 的 `page.goto(列表页)` 会让页面自己 eval 它。**唯一防线** = 启动参数 `--disable-blink-features=AutomationControlled`（让 `navigator.webdriver` 为 false ⇒ 命中非 webdriver 分支 ⇒ 实测 N=541、不崩） | **已落成两道会红的断言**（2026-12-07，§6.29 二十五）：浏览器侧 `scripts/qunar-bella-sidecar/test/selftest.js` 钉住该启动参数 + 禁止 sidecar eval 上游脚本；Go 侧 `internal/qunarlist/decode_safety_test.go` 静态扫描禁止 eval + 行为断言「带 / 不带脚本字段解出的结果逐条相同、解不开时如实报错」。**该参数不得删**；上游若改反自动化识别方式，需重新实测 N 与 B |
 
 ## 八、token 消耗纪律（2026-12-05 首版；2026-12-06 按本轮实测升级）
 

@@ -16,6 +16,27 @@
 const qunar = require('./qunar');
 
 /**
+ * 浏览器启动参数 —— 里面的抗自动化开关是**承重参数**，不是可选项。
+ *
+ * ⚠️ `--disable-blink-features=AutomationControlled` 让 `navigator.webdriver` 为 false。
+ * 上游在**响应里下发**一段 `t1000` 解码 JS 源码，页面拿到响应后由上游自带的
+ * `Judge.doom` 去 `eval` 它；那段源码**检测 `navigator.webdriver === true`**，
+ * 命中就进入**死循环** ⇒ 渲染进程崩溃（Playwright 报 "Target crashed" / 渲染进程 OOM）。
+ *
+ * ⚠️ 这条崩溃路径在**当前实现里就是活的**：`signRequest` 的 `page.goto(列表页)`
+ * 会让**页面自己**发一次列表请求，页面就会 eval 那段 `t1000`。
+ * 实测（2026-12-07 真机，见 docs/handoff-item23-r5-decode-report.md §④）：
+ * 带本参数时命中 `t1000` 的**非 webdriver 分支**（N=541）⇒ 页面正常解码、不崩。
+ *
+ * ⇒ **删掉这个参数 = 让渲染进程崩**（不是「签名算不出来」，是浏览器进程挂掉）。
+ * test/selftest.js 有一条**离线**断言钉住它，别靠口口相传。
+ */
+const LAUNCH_ARGS = [
+  '--disable-blink-features=AutomationControlled',
+  '--ignore-certificate-errors',
+];
+
+/**
  * 启动浏览器：优先用系统 Chrome（与 scripts/fliggy-intl-playwright 同款），
  * 没有就回落到 Playwright 自带的 Chromium。
  */
@@ -24,7 +45,7 @@ async function launchBrowser() {
   const { chromium } = require('playwright');
   const base = {
     headless: true,
-    args: ['--disable-blink-features=AutomationControlled', '--ignore-certificate-errors'],
+    args: LAUNCH_ARGS.slice(),
   };
   try {
     return await chromium.launch(Object.assign({ channel: 'chrome' }, base));
@@ -150,4 +171,4 @@ async function postList(body, bella, headers, cookie) {
   return { status: response.status, bodyText: text };
 }
 
-module.exports = { launchBrowser, signRequest, injectSessionCookies, postList };
+module.exports = { launchBrowser, signRequest, injectSessionCookies, postList, LAUNCH_ARGS };
