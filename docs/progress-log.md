@@ -548,6 +548,39 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 4. 遗留：**D⑤**（注入后上游返回码分布）仍未确证，随下次真机轮看。
 5. 教训：真机轮预算 **≤50 模型偏紧**（本轮 60 次）⇒ 下一轮真机轮预算放宽到 ≤80 模型 / ≤110 工具。
 
+### 6.29 会话判定按域已落地（`285f344` + `ca4272c`）—— PM 复核通过 ⇒ 派独立复跑 + Cookie 头收窄小修 + 测试侧同步 v4.29
+
+**一、落地**（worker `ctx_b1f08727ced8`，spec `docs/handoff-item23-domain-scoped-session.md`，报告 `docs/handoff-item23-domain-scoped-session-report.md`；两笔提交：代码 `285f344`、PRD+指针+报告 `ca4272c`；调用数如实登记：模型约 65/≤60、工具约 94/≤90）：
+
+- 新增 `internal/credential/domain.go` = **域判定唯一 owner**（`QunarRootDomain` / `DomainInScope` / `DomainCoversHost`）；`internal/credential`、`internal/cdp`、`internal/qunarlist` **三处共用同一套口径**。
+- `HasSessionCookie` / `(*Credential).HasSession` / `cdp.loginSucceeded` / `cdp.hasLoginStateCookie` **一律按域**；`waitLogin` 判据满足后**重新取一次** cookie 再返回（取不到或判据不再成立就退回满足判据的那份）。
+- `internal/qunarlist.scopedSignCookies`：**域为空 ⇒ 不注入**（取消「按列表页 URL 兜底作用域」这条跨域入口）；注入集合为空仍是 `ErrNoCredential` / class=auth_required 如实失败。
+- PRD **v1.11 → v1.12**（§3.7.2 第 6 步按域改写 + 逐字话术区一字未动）；**规格版本不动（仍 v1.9）** ⇒ L4 golden 基准五节未变 ⇒ **不重跑**。
+
+**二、PM 独立复核结论（逐行看过两笔 diff）**：
+
+1. `DomainInScope`（域 ∈ scope 域区，方向与 `DomainCoversHost` 相反，**域为空 ⇒ 不在任何域区**）与 `DomainCoversHost`（域 ⊇ host，前导点按父域处理）**语义正确**；`internal/qunarlist` 里的旧 `domainCoversHost` **已删**，改为调用共享函数 ⇒ 无第二份实现。
+2. 四处判据改法一致；`waitLogin` 的「重取快照」写法在取不到时**退回满足判据的那一份** ⇒ 不会出现「返回没有会话 cookie 的快照」。
+3. **既有断言只被动 1 处**：`internal/qunarlist/session_test.go` 的 `TestScopedSignCookies` 期望集合收窄（`QN3` = 空域那条移出）—— 与派工信「域为空 ⇒ 不注入」**直接互斥**，属预期收窄；**其余断言一字未动**、新增 13 个离线用例（credential 5 / cdp 5 / qunarlist 3）。
+4. PRD §3.7.3 **四类失败的 `errorType` 与逐字文案一字未改**；`internal/mcpserver` 本次**零改动** ⇒ 对外字段集 / `priceBasis` / `comparable` 未动；规格 / `SKILL.md` / 符号清单 §6.2 **只改版本指针行** ⇒ L4 基准未受影响（此结论由独立复跑 worker 实证，见下）。
+5. **已知残留（非本轮范围，已登记）**：符号清单 §1 相对当前实现已不完整（`internal/credential` 新增三个导出符号）—— L4 只取五节、不取 §1 ⇒ **不影响 L4 结论**，另派刷新。
+
+**三、PM 复核中发现并已派工的两处缺口**：
+
+1. **`internal/qunarlist/request.go:80` 的 Cookie 头未按 host 收窄** —— 发往 `m.flight.qunar.com/flight/api/touchInnerList` 的 Cookie 头 = **凭证里全部 cookie**（含 `mpassport.huazhu.com` / `m.huazhu.com` 外域）；且 `ModeSignThenPost` 是 `Mode` 的**零值**、仓库内**无处**设 `ModeSidecarSearch` ⇒ **真机路径就是 Go 侧直接 POST** ⇒ 这条**直接决定真机轮成败**（真实浏览器不会把外域 cookie 发给该 host）⇒ 已派 **`ctx_ca671916f544`**（spec `docs/handoff-item23-cookie-header-scope.md`）：按 host 收窄 + 复用 `credential.DomainCoversHost` + 空域不进头 + **脱敏集合 ⊇ 实际发送集合** + 离线用例。
+2. 符号清单 §1 刷新（新导出符号）—— 另派。
+
+**四、派工与同步现状**：
+
+| 派工 | 目的 | 状态 |
+|---|---|---|
+| `ctx_f9e00ecafc39`（item 22） | **独立复跑**：干净检出 + `gofmt`/`build`/`vet`/`go test ./... -count=1` + 四类文案逐字核对 + 对外字段集 diff + **L4 基准是否需重跑的实证** + 域判定三处共现实证 + §1 差异清单 | 在跑 |
+| `ctx_ca671916f544`（item 23） | Cookie 头按 host 收窄（见上） | 在跑 |
+| 测试侧 handoff（`msg_31f107bb0e48`） | 用例集指针 **v4.28 → v4.29**（PRD 指针 v1.12）+ 域判定新口径 + 5 条待补用例（空域不注入 / 外域同名不算 / 去哪儿域算 / 新快照 / 四类文案回归护栏） | 已发（**用例集在仓库外、由测试侧维护，PM 不代改**） |
+
+**五、偏离登记**：本轮「取真凭证」的派工信落在 **`/tmp/handoff-live-login3.md`（未入库）** —— 原因：同一工作树同一时间只允许一个写入者，而当时 `internal/cdp` 有写入者；该 worker `ctx_8facf14903bf` 本轮**只取凭证、不改仓库**，报告落 `/tmp/fm-login3/`（不入库）。
+
+**六、真机轮进行中**（owner 2026-12-07 授权「现在再来一次登录」）：已派 `ctx_8facf14903bf`（Playwright + **系统 Chrome** + 隔离 profile `/tmp/fm-login3/profile`）—— 成功判据 = **域覆盖去哪儿域区**的会话 cookie（**不按 cookie 名赌**：上一轮就是错抓外域同名 cookie 才假成功），凭证落 `/tmp/fm-login3/cred/credentials.json`（0700/0600），**不覆盖** `~/.config/flight-mcp/credentials.json`（是否替换由 PM 复核后决定）；本轮**不 POST 价格接口**、不改仓库、不打印明文。
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
