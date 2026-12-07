@@ -3754,11 +3754,11 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 
 | 项 | 值 | 来源（`grep -n` 实测，非凭印象） |
 |---|---|---|
-| PRD 版本号 | **v1.12** | `docs/spec/prd-flight-mcp.md:3` → `- 文档版本：**v1.12**` |
-| 规格版本号 | **v1.9** | `docs/spec/skill-flight-price-planner.md:3` → `- 文档版本：**v1.9**` |
+| PRD 版本号 | **v1.13** | `docs/spec/prd-flight-mcp.md:3` → `- 文档版本：**v1.13**` |
+| 规格版本号 | **v1.10** | `docs/spec/skill-flight-price-planner.md:3` → `- 文档版本：**v1.10**` |
 | **基线 commit sha** | **`a71f06a`** | = §1 符号清单刷新**开工时**的 `main` HEAD（`git rev-parse HEAD`）。**§1 的基线仍停在这一笔**：其后 `internal/**` 已多次改动（item 23 新增 `internal/qunarlist` / `internal/sidecar`），**§1 已于 2026-12-07 补齐这两个新包的全部导出符号**（本轮只补新包，既有小节逐字不动）——**但 L4 比对只取 §3.1 / §3.3 / §6 / §7.1 / §8 五节、不取 §1 ⇒ 不影响 L4 结论** |
-| 规格文件自身 commit | `94ac67b`（**已过期**） | `git log -1 -- docs/spec/skill-flight-price-planner.md`（v1.5 落库那笔；**当前以 `git log -1` 输出为准**，现承载 v1.9） |
-| PRD 文件自身 commit | `a1b7013`（**已过期**） | `git log -1 -- docs/spec/prd-flight-mcp.md`（v1.9 澄清五条落库那笔；**当前以 `git log -1` 输出为准**，现 v1.12） |
+| 规格文件自身 commit | `94ac67b`（**已过期**） | `git log -1 -- docs/spec/skill-flight-price-planner.md`（v1.5 落库那笔；**当前以 `git log -1` 输出为准**，现承载 v1.10） |
+| PRD 文件自身 commit | `a1b7013`（**已过期**） | `git log -1 -- docs/spec/prd-flight-mcp.md`（v1.9 澄清五条落库那笔；**当前以 `git log -1` 输出为准**，现 v1.13） |
 | 实现物（被测对象）commit | `b5f3624`（**已过期**） | `git log -1 -- skills/flight-price-planner/SKILL.md`（**实现物会继续变，不进基准**） |
 
 > **变更记录**
@@ -3767,6 +3767,7 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 > - **2026-12-07（§1 符号清单补齐）**：§1 符号清单补齐 `internal/sidecar` / `internal/qunarlist`；§6.2 指针不变。（本轮**只补两个新包**，既有小节逐字不动；`a71f06a` 之后其余导出符号变动——`internal/credential` 的 `DefaultTTL`、`internal/mcpserver` 的 `Reason` 字段——**不在本轮范围**，另派工补。）
 > - **2026-12-07（§1 五个既有小节与当前 `internal/**` 对齐）**：§1 五个既有小节（`internal/channel` / `internal/channelid` / `internal/channelset` / `internal/credential` / `internal/mcpserver`）的代码块与「来源 commit」行**整体重刷为当前 `internal/**` 状态**（`credential` 补 `DefaultTTL` / `FileVersion`、`mcpserver` 补 `ChannelFailed.Reason`、三处注释文字同步）；**§6.2 指针不变**（基线仍为 `a71f06a`，PRD v1.11 / 规格 v1.9）。
 > - **2026-12-07（PRD 指针前移）**：PRD v1.11 → **v1.12**（§3.7.2 第 6 步澄清「登录成功判据**按域**」：会话 cookie 必须域覆盖去哪儿域区，外域 passport cookie 不算会话）⇒ §6.2 的 PRD 版本号与来源行一并更新。**规格版本不动（仍 v1.9）** ⇒ **L4 golden 基准仍是规格 v1.9 的五节，本次不重跑**（PRD 不是基准文件，只是 §6.1 说的**条件性第二来源**；本次 PRD 改动**不涉及**规格那五节引用的 PRD 逐字文案 —— §3.7.3 的四类失败文案一字未动）。**§1 符号清单本轮未刷新**（`internal/credential` 新增了域判定导出符号 `DomainCoversHost` / `DomainInScope` / `QunarRootDomain`，§1 相对当前实现已不完整；**L4 只取五节、不取 §1，故不影响本轮结论**）。
+> - **2026-12-07（覆盖缺口说明对齐批次：基准指针前移）**：规格 v1.9 → **v1.10**（§6.2「渠道覆盖缺口」模板去掉 `{渠道名}` 与「不覆盖」之间的空格 —— 原模板填出来带空格、与 §8.1 golden 块**自相矛盾**；§7.1 表下注补一段 `coverage` 取值口径）、PRD 指针 v1.12 → **v1.13**（§3.4 偏差表与处理列统一到「大兴/浦东/天府」、`coverage.note` 取值规则写死、追认 `data.notes[]` 双写、§7.1「渠道正常但无报价」行 coverage 列写明读法、新增 AC-5.11）⇒ §6.2 的版本号与来源行一并更新。**⇒ L4 golden 基准换规格 v1.10 的五节（§3.1 / §3.3 / §6 / §7.1 / §8）**，**§6 与 §7.1 落在基准五节内 ⇒ 按 §6.3 规则 4 需复跑**（PM 另派独立 worker；本次只交改动 + 逐字对平 + 受影响条目清单）。**§1 符号清单本轮未刷新** ⇒ §6.2 的**基线 commit sha 仍为 `a71f06a`**（**L4 只取五节、不取 §1，不影响 L4 结论**）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧同步头部指针。
 
 ### 6.3 使用规则
 

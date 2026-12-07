@@ -31,7 +31,6 @@ package mcpserver
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -58,7 +57,10 @@ const (
 	fixedNote = "价格为查询时刻报价，不保证可出票"
 
 	// qunarPartialNote 是去哪儿低价库的固定说明（PRD §7.5 第一条）。
-	qunarPartialNote = "去哪儿低价库不覆盖新机场，该渠道价格可能偏高"
+	//
+	// 逐字以 PRD §3.4 / §4.1 为准（PRD v1.13 收口）：机场写法统一成
+	// 「大兴/浦东/天府」，不再写「新机场」。
+	qunarPartialNote = "去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高"
 )
 
 // defaultChannels 是默认参与比价的渠道（PRD §3.1 / §4.1：首批只做国内线 ——
@@ -138,8 +140,13 @@ type aggResult struct {
 	// DepAirports / ArrAirports 是本次实际查过的机场码（合并去重、顺序稳定）。
 	DepAirports []string
 	ArrAirports []string
-	// Partial 表示本次覆盖不完整（有渠道失败 / 被截断 / 用了不覆盖新机场的低价库）。
+	// Partial 表示本次覆盖不完整（有渠道失败 / 被截断 / 用了不覆盖大兴/浦东/天府的低价库）。
 	Partial bool
+	// CoverageGap 表示本次存在**覆盖缺口**（去哪儿低价库参与了比价，且本次有成功渠道）。
+	//
+	// 它决定 `coverage.note` 的取值（PRD §3.4 / §4.1）：**有缺口** ⇒ 逐字承载
+	// qunarPartialNote；**无缺口** ⇒ 空字符串。同一句在 `data.notes[]` 同步双写。
+	CoverageGap bool
 	// Notes 是面向用户的说明。
 	Notes []string
 	// NotFound 是因城市解析不到而未参与的渠道（不进任何集合，边界清单第 22 行）。
@@ -286,9 +293,13 @@ func (a *aggregator) query(ctx context.Context, ids []channelid.ID, routes []rou
 		// 全部尝试的渠道都失败：整体结论由 verdict 给出。
 		res.Partial = true
 	}
-	// 去哪儿低价库不覆盖新机场 ⇒ 必须带上说明（PRD §7.5 第一条）。
+	// 去哪儿低价库不覆盖大兴/浦东/天府 ⇒ 必须带上说明（PRD §7.5 第一条）。
+	//
+	// 同一句**双写**：进 `data.notes[]`（逐条列表），并由 CoverageGap 决定
+	// `coverage.note`（单值摘要）的取值（PRD §3.4 / §4.1）。
 	if containsChannel(ids, channelid.QunarLowprice) && len(cov.ChannelsSucceeded) > 0 {
 		res.Partial = true
+		res.CoverageGap = true
 		res.Notes = append(res.Notes, qunarPartialNote)
 	}
 	if len(cov.ChannelsFailed) > 0 {
@@ -613,22 +624,18 @@ func coverageDTO(res aggResult) Coverage {
 	return out
 }
 
-// CoverageNote 汇总本次覆盖情况的一句话说明（PRD §7.5）。
+// CoverageNote 承载本次覆盖缺口的说明（PRD §3.4 / §4.1）。
+//
+// **有覆盖缺口时**逐字承载「去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高」；
+// **无覆盖缺口时为空字符串**。同一句在 `data.notes[]` 同步双写（PRD §4.1 追认）。
+//
+// 「本次比价基于 N 个渠道」**不进 MCP 字段** —— 它是 skill 输出层的逐字话术
+// （PRD §7.5 / 规格 §6.2），skill 从 `coverage.channelsSucceeded` 自算 N。
 func (r aggResult) CoverageNote() string {
-	parts := make([]string, 0, 3)
-	if len(r.Coverage.ChannelsSucceeded) > 0 {
-		parts = append(parts, "本次比价基于 "+strconv.Itoa(len(r.Coverage.ChannelsSucceeded))+" 个渠道")
+	if !r.CoverageGap {
+		return ""
 	}
-	if len(r.Coverage.ChannelsFailed) > 0 {
-		parts = append(parts, strconv.Itoa(len(r.Coverage.ChannelsFailed))+" 个渠道失败")
-	}
-	if len(r.Coverage.ChannelsSkipped) > 0 {
-		parts = append(parts, strconv.Itoa(len(r.Coverage.ChannelsSkipped))+" 个渠道未参与")
-	}
-	if len(parts) == 0 {
-		return "本次没有渠道参与查询"
-	}
-	return strings.Join(parts, "，")
+	return qunarPartialNote
 }
 
 // containsChannel 判断渠道集合里有没有某个渠道。

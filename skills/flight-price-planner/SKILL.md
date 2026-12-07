@@ -11,8 +11,8 @@ description: 机票比价与行程票价建议。跨渠道比价、找更便宜�
 
 | 事项 | 权威 |
 |---|---|
-| 判定口径（阈值 R-1..R-10、报价模型、价格口径、错误语义、工具契约、首批渠道范围） | `docs/spec/prd-flight-mcp.md`（PRD，当前 v1.12） |
-| skill 侧怎么用这些口径（调用什么、拿什么字段、怎么呈现、逐字话术） | `docs/spec/skill-flight-price-planner.md`（规格，当前 v1.9） |
+| 判定口径（阈值 R-1..R-10、报价模型、价格口径、错误语义、工具契约、首批渠道范围） | `docs/spec/prd-flight-mcp.md`（PRD，当前 v1.13） |
+| skill 侧怎么用这些口径（调用什么、拿什么字段、怎么呈现、逐字话术） | `docs/spec/skill-flight-price-planner.md`（规格，当前 v1.10） |
 | 渠道事实（`kind` / `priceBasis` / `comparable` / `note` / `detailLevel`） | `reference/channel-facts.yaml`，与 PRD §3.2 对齐 |
 
 **冲突处理**：口径一律以 PRD 为准。唯一以本 skill 规格为准的是**逐字话术**（§6）与**职责边界**（§1）。
@@ -290,7 +290,7 @@ owner 的示例②「上海-首尔-釜山-上海 → 上海-釜山-首尔-上海
 | 价格波动 | 「同一航线同一日期多次查询波动在 ±10% 量级，建议文案用「约 X 元」而非「X 元」。」 | PRD §6.3 逐字 |
 | 用了缓存 | 「XX 渠道用的是 X 分钟前的缓存价。」 | PRD §7.4 逐字 |
 | 起飞时间提示 | 「起飞前 21 天以上通常已进入价格低位区间，临近起飞（<7 天）价格大概率上涨。」 | PRD §6.3 逐字 |
-| 渠道覆盖缺口 | 「{渠道名} 不覆盖{机场列表}，该渠道价格可能偏高。」 | PRD §5.5 示例 |
+| 渠道覆盖缺口 | 「{渠道名}不覆盖{机场列表}，该渠道价格可能偏高。」 | PRD §5.5 示例 |
 
 ### 6.3 国际线
 
@@ -368,6 +368,8 @@ owner 的示例②「上海-首尔-釜山-上海 → 上海-釜山-首尔-上海
 | `InvalidArgument` / `NotFound` | 直接回显工具 `error` | 否 | 否 | 否 |
 
 > ⚠️ **`CredentialExpired` 不做细分**：上游同时给出风控信号与失效信号时**按风控算**（→ `ChallengeRequired`），skill 侧不用区分这两者谁先到，直接按工具给的 `errorType` 走对应行。
+>
+> **`coverage` 的两处读法（PRD §7.1 / §4.1 逐字同步，v1.10 补）**：① **「渠道正常但无报价」行的 coverage 集合 = 空** —— 空指 **`channelsFailed` 与 `channelsSkipped` 均无条目**；该渠道**仍记 `channelsQueried` + `channelsSucceeded`**（成功但无价仍是成功）。② **`coverage.note` 有覆盖缺口时逐字承载**「去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高」，**无覆盖缺口时为空字符串**；同一句在 **`data.notes[]` 同步双写**（§6.2「工具返回的 `notes[]`」逐条带出）。skill 侧**从 `coverage.channelsSucceeded` 自算渠道数**、**不从 `coverage.note` 反推** —— 「本次比价基于 N 个渠道」（§6.2「渠道缺席」行）是 **skill 输出层**的话术，**不是 MCP 字段的取值**。
 
 ### 7.2 登录引导流程
 
