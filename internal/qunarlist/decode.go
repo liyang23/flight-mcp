@@ -22,14 +22,19 @@ import (
 // 设 N = 分块长度、B = 换位块基数：
 //
 //  1. 若 `data` 的长度 ≤ N ⇒ 不分块，整个串就是明文 JSON；
-//  2. 否则按 N（**UTF-16 码元**，与浏览器 JS 的字符串切片语义一致）把 `data` 切成块，
-//     末块可以不足 N；
+//  2. 否则按 N（**UTF-16 码元**，与浏览器 JS 的字符串切片语义一致）把 `data` 切成
+//     **整块**；末尾不足 N 的**残段不进块数组**（上游用 `data.match(/[\w\W]{N}/g)`，
+//     正则只吐整块），残段另由 `RegExp["$'"]` 取出；
 //  3. k = N mod B；
-//  4. 对每个 m（从 0 起）：若 m*(k+1)+k < 块数，则**交换**第 m*(k+1) 块与第 m*(k+1)+k 块；
-//  5. 按块数组顺序拼起来 = 明文 JSON。
+//  4. 对每个 m（从 0 起）：若 m*(k+1)+k < 块数，则**交换**第 m*(k+1) 块与第 m*(k+1)+k 块
+//     （**只换整块**，残段不参与换位）；
+//  5. 整块数组顺序拼起来，**再把残段原样接回串尾** = 明文 JSON。
 //
 // 第 4 步是若干个**互不相交的两两交换** ⇒ 是**对合**变换（自己施加两次等于恒等）
 // ⇒ **编码与解码是同一个变换**（上游怎么编码的，客户端就怎么解）。
+//
+// ⚠ 第 2/5 步的残段规则是**硬约束**：把残段也塞进块数组，它就会被第 4 步搬走，
+// 还原出的不是原文（实测 3MB 载荷上必现）。
 //
 // # 参数
 //
@@ -38,9 +43,12 @@ import (
 // 而是**用「解出来必须是合法 JSON」当判据反推参数**：先试实测值，
 // 不中再按候选集扫（见 decodeData）。
 const (
-	// decodeChunkSize 是实测的**分块长度** N。
+	// decodeChunkSize 是**候选**分块长度 N（实测样本值）。
+	//
+	// ⚠ N 由上游下发的 `t1000` 源码算出，**每次响应都可能不同**
+	// （实测样本：541 与 578 各出现过）⇒ 它只是快路径，命中不了就靠 decodeData 扫。
 	decodeChunkSize = 541
-	// decodeBlockSize 是实测的**换位块基数** B。
+	// decodeBlockSize 是**候选**换位块基数 B。
 	//
 	// 上游按页面 `meta` 标记的 content 长度在 8 / 3 里二选一（content 长度为 6 ⇒ 8）。
 	decodeBlockSize = 8
@@ -125,9 +133,11 @@ func decodeDataWith(encoded string, chunk, block int) ([]byte, error) {
 	if chunk <= 0 || block <= 0 {
 		return nil, fmt.Errorf("分块参数非法：chunk=%d block=%d", chunk, block)
 	}
-	chunks := splitChunks(encoded, chunk)
+	// 末尾残段不进块数组（上游 `match(/[\w\W]{N}/g)` 的行为），
+	// 换位只作用于整块，残段最后**原样接回**。
+	chunks, tail := splitChunks(encoded, chunk)
 	unrotateChunks(chunks, chunk%block)
-	out := strings.Join(chunks, "")
+	out := strings.Join(chunks, "") + tail
 	if !isJSONContainer(out) {
 		return nil, errors.New("换位还原后不是合法的 JSON 对象 / 数组")
 	}
@@ -149,32 +159,43 @@ func isJSONContainer(s string) bool {
 	return json.Valid([]byte(trimmed))
 }
 
-// splitChunks 按 UTF-16 码元把字符串切成块（末块可短）。
+// splitChunks 按 UTF-16 码元把字符串切成**整块** + 末尾**残段**。
+//
+// 与上游 `data.match(/[\w\W]{N}/g)` **完全等价**：正则只返回**整块**，
+// 末尾不足 N 的残段**不在块数组里**（上游另用 `RegExp["$'"]` 把它取出来）。
+//
+// 残段**不参与换位**，由调用方原样接回串尾（见 decodeDataWith）。
 //
 // **必须按码元而不是字节**：上游是在浏览器里切的（JS 字符串按 UTF-16 码元索引），
 // 按字节切会在多字节字符上错位 ⇒ 还原出来的不是原文。
-func splitChunks(s string, units int) []string {
+func splitChunks(s string, units int) (chunks []string, tail string) {
 	if units <= 0 {
-		return []string{s}
+		return []string{s}, ""
 	}
-	chunks := make([]string, 0, len(s)/units+1)
+	chunks = make([]string, 0, len(s)/units+1)
 	var buf strings.Builder
 	count := 0
+	flush := func() {
+		chunks = append(chunks, buf.String())
+		buf.Reset()
+		count = 0
+	}
 	for _, r := range s {
 		width := 1
 		if r > 0xFFFF {
 			width = 2
 		}
 		if buf.Len() > 0 && count+width > units {
-			chunks = append(chunks, buf.String())
-			buf.Reset()
-			count = 0
+			flush()
 		}
 		buf.WriteRune(r)
 		count += width
 	}
-	chunks = append(chunks, buf.String())
-	return chunks
+	if count == units {
+		flush() // 刚好一整块 ⇒ 也是整块
+		return chunks, ""
+	}
+	return chunks, buf.String() // 末尾残段（可能为空串）
 }
 
 // unrotateChunks 把块数组按上游的换位规则换回来。
