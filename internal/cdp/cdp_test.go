@@ -283,24 +283,25 @@ func argValue(args string, key string) string {
 	return ""
 }
 
-// TestRunSuccess 覆盖登录成功：抓到含 JSESSIONID **且**登录态标志 cookie 就返回。
+// TestRunSuccess 覆盖登录成功：抓到**齐备的登录态标志 cookie**（8 条家族，
+// 域覆盖列表页 host）就返回。
 //
-// （成功判据加严：只有 JSESSIONID 而没有 _gc_usr_id_* / _gc_s_*、也没观测到登录页时
-// **不算成功**——passport.qunar.com 匿名访问就会带 JSESSIONID，见 loginSucceeded。）
+// （成功判据锚在**真·登录态标志**上：匿名访问 passport.qunar.com 就会带一条
+// **域内**的 `JSESSIONID`，拿它当判据会把匿名会话判成登录成功 ⇒ 假成功，
+// 见 loginSucceeded。）
 func TestRunSuccess(t *testing.T) {
 	parent := t.TempDir()
-	cookies := []map[string]any{
+	cookies := append([]map[string]any{
 		fakeCookie("JSESSIONID", "FAKE-JSESSIONID-0001"),
 		fakeCookie("qfuid", "FAKE-QFUID-0002"),
-		fakeCookie("_gc_usr_id_1234", "FAKE-LOGIN-STATE-0003"),
-	}
+	}, fakeLoginStateCookies(".qunar.com")...)
 	r, _, launched := newTestRunner(t, cookies, []string{"https://flight.qunar.com/"}, parent)
 	got, err := r.Run(context.Background(), channelid.QunarList)
 	if err != nil {
 		t.Fatalf("登录应当成功：%v", err)
 	}
-	if !credential.HasSessionCookie(got) {
-		t.Fatalf("返回的 cookie 里应当有 JSESSIONID，实际 = %d 条", len(got))
+	if !credential.HasQunarLoginState(got, listPageHost) {
+		t.Fatalf("返回的 cookie 里应当有齐备的登录态标志，实际 = %d 条", len(got))
 	}
 	if len(*launched) != 1 {
 		t.Fatalf("浏览器应当只被启动一次，实际 = %d 次", len(*launched))
@@ -407,9 +408,9 @@ func TestRunTransientRedirectNotStateMissing(t *testing.T) {
 		{
 			fakeCookie("qfuid", "FAKE-QFUID-0002"),
 			fakeCookie("JSESSIONID", "FAKE-JSESSIONID-0001"),
-			fakeCookie("_gc_usr_id_1234", "FAKE-LOGIN-STATE-0003"),
 		},
 	}
+	cookieSeq[3] = append(cookieSeq[3], fakeLoginStateCookies(".qunar.com")...)
 	// URL 时间线：落地页只存活一轮就被 302 走，之后稳定在重定向目标上。
 	pageURLs := []string{
 		"https://flight.qunar.com/",
@@ -422,8 +423,8 @@ func TestRunTransientRedirectNotStateMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("瞬态重定向不该判失败，流程应当继续等到人工登录成功：%v", err)
 	}
-	if !credential.HasSessionCookie(got) {
-		t.Fatalf("返回的 cookie 里应当有 JSESSIONID，实际 = %d 条", len(got))
+	if !credential.HasQunarLoginState(got, listPageHost) {
+		t.Fatalf("返回的 cookie 里应当有齐备的登录态标志，实际 = %d 条", len(got))
 	}
 }
 
@@ -449,7 +450,7 @@ func TestRunLoginStateMissingAfterSawLoginPage(t *testing.T) {
 }
 
 // TestRunAnonymousSessionIsNotSuccess 覆盖缺陷 2：只有 JSESSIONID、没有登录态标志
-// cookie（_gc_usr_id_* / _gc_s_*）、且**从未**观测到登录页 ⇒ **不判成功**
+// cookie、且**从未**观测到登录页 ⇒ **不判成功**
 // （passport.qunar.com 匿名访问就会带 JSESSIONID，否则会拿到「匿名会话」的假成功）。
 func TestRunAnonymousSessionIsNotSuccess(t *testing.T) {
 	parent := t.TempDir()
@@ -478,44 +479,52 @@ func TestRunAnonymousSessionIsNotSuccess(t *testing.T) {
 	}
 }
 
-// TestRunSuccessWithLoginStateCookie 覆盖缺陷 2 的另一半：JSESSIONID **且**有登录态
-// 标志 cookie（_gc_usr_id_*）⇒ 判成功（哪怕从没观测到登录页）。
-func TestRunSuccessWithLoginStateCookie(t *testing.T) {
+// TestRunSuccessWithRealLoginState 覆盖：标志家族**齐备**⇒ 判成功
+// （哪怕从没观测到登录页 —— 标志本身就是登录态的证据）。
+func TestRunSuccessWithRealLoginState(t *testing.T) {
 	parent := t.TempDir()
 	r, _, _ := newTestRunnerSeq(t,
-		[][]map[string]any{{
+		[][]map[string]any{append([]map[string]any{
 			fakeCookie("JSESSIONID", "FAKE-JSESSIONID-0001"),
-			fakeCookie("_gc_usr_id_1234", "FAKE-LOGIN-STATE-0003"),
-		}},
+		}, fakeLoginStateCookies(".qunar.com")...)},
 		[]string{"https://flight.qunar.com/"}, parent)
 	got, err := r.Run(context.Background(), channelid.QunarList)
 	if err != nil {
-		t.Fatalf("JSESSIONID + 登录态标志 cookie 应当判成功：%v", err)
+		t.Fatalf("齐备的登录态标志 cookie 应当判成功：%v", err)
 	}
-	if !credential.HasSessionCookie(got) {
-		t.Fatalf("返回的 cookie 里应当有 JSESSIONID，实际 = %d 条", len(got))
+	if !credential.HasQunarLoginState(got, listPageHost) {
+		t.Fatalf("返回的 cookie 里应当有齐备的登录态标志，实际 = %d 条", len(got))
 	}
 }
 
-// TestRunSuccessAfterSawLoginPage 覆盖缺陷 2 的另一半：JSESSIONID **且**轮询观测到过
-// 登录页 ⇒ 判成功（登录页被观测到就说明走过登录流程）。
-func TestRunSuccessAfterSawLoginPage(t *testing.T) {
+// TestRunSawLoginPageWithAnonymousSessionIsNotSuccess 覆盖**假成功**的另一种形态：
+//
+// 轮询观测到过登录页（用户打开过 passport）**且** 有一条**域内**的 `JSESSIONID`
+// ⇒ 旧判据会判「登录成功」，但用户其实**没登成**（passport 匿名访问就带这条
+// `JSESSIONID`）⇒ 返回的凭证上游不认 ⇒ `code=8`。
+//
+// 现在必须**如实失败**（login_state_missing），不许把匿名会话当成登录成功。
+func TestRunSawLoginPageWithAnonymousSessionIsNotSuccess(t *testing.T) {
 	parent := t.TempDir()
 	r, _, _ := newTestRunnerSeq(t,
 		[][]map[string]any{{
-			fakeCookie("JSESSIONID", "FAKE-JSESSIONID-0001"),
+			fakeCookieInDomain("JSESSIONID", "FAKE-JSESSIONID-ANON", "passport.qunar.com"),
 			fakeCookie("qfuid", "FAKE-QFUID-0002"),
 		}},
 		[]string{
 			"https://passport.qunar.com/",
+			"https://passport.qunar.com/",
 			"https://flight.qunar.com/",
 		}, parent)
 	got, err := r.Run(context.Background(), channelid.QunarList)
-	if err != nil {
-		t.Fatalf("观测到过登录页 + 有 JSESSIONID 应当判成功：%v", err)
+	if err == nil {
+		t.Fatalf("观测到登录页 + 匿名 JSESSIONID 不该判成功，实际返回了 %d 条 cookie", len(got))
 	}
-	if !credential.HasSessionCookie(got) {
-		t.Fatalf("返回的 cookie 里应当有 JSESSIONID，实际 = %d 条", len(got))
+	if !errors.Is(err, apperr.ErrLoginStateMissing) {
+		t.Fatalf("应当是 login_state_missing，实际 = %v", err)
+	}
+	if got := apperr.KindCode(err); got != "login_state_missing" {
+		t.Fatalf("errorType = %q，期望 login_state_missing", got)
 	}
 }
 

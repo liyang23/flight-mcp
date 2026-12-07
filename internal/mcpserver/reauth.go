@@ -35,7 +35,12 @@ const (
 	// msgLoginAbandoned 对应 PRD §3.7.3 的 login_abandoned 行。
 	msgLoginAbandoned = "去哪儿登录没有完成，本次比价未包含去哪儿列表渠道。其他渠道的结果不受影响。"
 	// msgLoginStateMissing 对应 PRD §3.7.3 的 login_state_missing 行。
-	msgLoginStateMissing = "去哪儿登录看起来成功了，但没拿到登录态（缺 JSESSIONID），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。"
+	//
+	// ⚠️ 括号里说的是**登录态标志**（`.qunar.com` 上那 8 条 cookie），不是
+	// `JSESSIONID` —— 成功判据锚在标志家族上（internal/credential/loginstate.go），
+	// 失败时最常见的情形恰恰是「**有** `JSESSIONID`（passport 匿名访问带的）
+	// 但**没有**标志」⇒ 写「缺 JSESSIONID」会与真实原因对不上。
+	msgLoginStateMissing = "去哪儿登录看起来成功了，但没拿到登录态（缺登录态标志），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。"
 	// msgCredentialStoreUnwritable 对应 PRD §3.7.3 的 credential_store_unwritable 行。
 	msgCredentialStoreUnwritable = "登录成功了，但凭证没能保存到本地（无法写入 ~/.config/flight-mcp/credentials.json）。本次去哪儿渠道未启用，请检查该目录权限。"
 )

@@ -54,10 +54,12 @@ const (
 	// 落地页只存活约 1 秒（t+0.0s 是 flight、t+1.0s 已是 www）⇒ 落地页往往
 	// 来不及「稳定」；而人工登录后的停留是十几秒 ⇒ 稳定判定能把二者区分开。
 	stableObservations = 2
-	// loginStateUserCookiePrefix 是登录态标志 cookie 的前缀之一（_gc_usr_id_*）。
-	loginStateUserCookiePrefix = "_gc_usr_id_"
-	// loginStateSessionCookiePrefix 是登录态标志 cookie 的前缀之一（_gc_s_*）。
-	loginStateSessionCookiePrefix = "_gc_s_"
+	// listPageHost 是去哪儿列表页的 host —— 「这条 cookie 会不会真被发往
+	// 列表请求」的判据目标。
+	//
+	// 与 internal/qunarlist 的 listPageHost 同值（那边是包内私有常量）。
+	// 两边都用 internal/credential.DomainCoversHost 判定覆盖关系。
+	listPageHost = "m.flight.qunar.com"
 )
 
 // Options 是一次 CDP 登录的运行参数。
@@ -489,9 +491,9 @@ func (s *cdpSession) pageURL(ctx context.Context) string {
 //
 // 判据：
 //
-//   - 抓到**域合格**（落在去哪儿域区内）的 JSESSIONID **且**（观测到过登录页 **或**
-//     有**域合格**的登录态标志 cookie）⇒ 成功（见 loginSucceeded）。
-//   - 用户从登录页回到了业务页却仍没拿到**域合格的**会话 ⇒ login_state_missing
+//   - 抓到**齐备的登录态标志 cookie**（8 条家族，每条的域都覆盖列表页 host）
+//     ⇒ 成功（见 loginSucceeded）。
+//   - 用户从登录页回到了业务页却仍没拿到**登录态标志** ⇒ login_state_missing
 //     （既有失败类与逐字文案，**不新造**）。
 //   - timeout 内**没有任何变化**（cookie 集合不变）⇒ login_abandoned。
 //
@@ -499,6 +501,8 @@ func (s *cdpSession) pageURL(ctx context.Context) string {
 //
 // ① sawLoginPage：轮询**观测到过**登录页 URL（passport.qunar.com / 含 login 的路径），
 // 现在落在含 qunar.com 的业务页 —— 登录页确实走完了。
+// （命中前会**再取一次 cookie** 重判：标志 cookie 可能比页面跳转晚一步落进
+// cookie 列表 ⇒ 只看循环开头那份快照会把「刚登成」误判成失败。）
 // ② 当前页 URL 与**基线 URL** 不同、且当前页连续稳定 ≥ stableObservations 次 ——
 // 默认打开的 https://flight.qunar.com/ **不含 "login"**，用户跳转快、1 秒轮询没抓到
 // 中间那帧 passport 页时路径① 恒不成立，会被误判成 login_abandoned；路径② 兜住
@@ -534,13 +538,13 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 	for {
 		cookies, err := sess.cookies(ctx)
 		if err == nil {
-			if loginSucceeded(cookies, sawLoginPage) {
+			if loginSucceeded(cookies) {
 				// 判据满足 ⇒ **重新取一次** cookie 再返回：返回的快照必须包含
-				// **刚种下的**会话 cookie，而不是判据满足前的那份旧快照。
+				// **刚种下的**标志 cookie，而不是判据满足前的那份旧快照。
 				// 重新取的那份若仍满足判据就返回它；万一取不到（CDP 抖动）或
-				// 判据不再成立，就退回**满足判据的那份**（它必然含域合格的
-				// 会话 cookie）—— 两条路都不会返回一个「没有会话 cookie」的快照。
-				if fresh, ferr := sess.cookies(ctx); ferr == nil && loginSucceeded(fresh, sawLoginPage) {
+				// 判据不再成立，就退回**满足判据的那份**（它必然含齐备的
+				// 登录态标志）—— 两条路都不会返回一个「没有登录态标志」的快照。
+				if fresh, ferr := sess.cookies(ctx); ferr == nil && loginSucceeded(fresh) {
 					return fresh, nil
 				}
 				return cookies, nil
@@ -568,11 +572,17 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 				}
 				// 路径①：观测到过登录页，现在落在业务页 ⇒ 登录页确实走完了。
 				if sawLoginPage {
-					return nil, cdpErr(apperr.ErrLoginStateMissing, "登录页已离开但没拿到 JSESSIONID")
+					// **再取一次 cookie 并重判**：登录成功后浏览器会跳到业务页，
+					// 而标志 cookie 可能比这一帧的跳转晚一步进 cookie 列表
+					// ⇒ 只看循环开头那份快照会把「刚登成」误判成「没拿到登录态」。
+					if fresh, ferr := sess.cookies(ctx); ferr == nil && loginSucceeded(fresh) {
+						return fresh, nil
+					}
+					return nil, cdpErr(apperr.ErrLoginStateMissing, "登录页已离开但没拿到登录态标志")
 				}
 				// 路径②：当前 URL 与基线不同 **且** 连续稳定 ≥ stableObservations 次。
 				if initialURL != "" && !sameURL(pageURL, initialURL) && runCount >= stableObservations {
-					return nil, cdpErr(apperr.ErrLoginStateMissing, "登录页已离开但没拿到 JSESSIONID")
+					return nil, cdpErr(apperr.ErrLoginStateMissing, "登录页已离开但没拿到登录态标志")
 				}
 			}
 		}
@@ -589,47 +599,34 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 
 // loginSucceeded 判断是否登录成功。
 //
-// 真机实测（docs/item23-live-upstream-report.md §2.2）：passport.qunar.com **匿名访问**
-// 就会带 JSESSIONID ⇒ 只看 JSESSIONID 存在会把「匿名会话」当成登录成功（假成功）。
+// 判据 = **登录态标志 cookie 齐备**（8 条家族，每条的域都覆盖列表页 host），
+// 口径与定义都在 internal/credential（`HasQunarLoginState` /
+// `QunarLoginStateCookieNames`）。
 //
-// 真机第二轮实测（docs/item23-live-verify-round2-report.md §1.3 / §6.1）：**外域
-// passport**（`mpassport.huazhu.com` / `m.huazhu.com`）也会带**同名**的
-// `JSESSIONID` 与 `_gc_usr_id_*` / `_gc_s_*` ⇒ **只看 cookie 名**同样会假成功，
-// 而且凭证里**一条去哪儿域的会话 cookie 都没有** ⇒ 上游回 `code=8`。
+// # 为什么不再看 `JSESSIONID`
 //
-// ⇒ 成功判据 = **域合格**的 `JSESSIONID`（credential.HasSessionCookie，落在去哪儿
-// 域区内）**且**（轮询观测到过登录页 **或** **域合格**的登录态标志 cookie：
-// `_gc_usr_id_*` / `_gc_s_*`）。
+// 真机实测的三组名单（见 internal/credential/loginstate.go 的文件头）：
 //
-// 依据：真机登录成功的凭证里 cookie 名单**同时**含 JSESSIONID 与 _gc_usr_id_* / _gc_s_*；
-// 匿名页面不产生后两个。域口径与 internal/credential、internal/qunarlist **共用同一套**
-// （credential.DomainInScope）。
-func loginSucceeded(cookies []credential.CookiePair, sawLoginPage bool) bool {
-	if !credential.HasSessionCookie(cookies) {
-		return false
-	}
-	if sawLoginPage {
-		return true
-	}
-	return hasLoginStateCookie(cookies)
-}
-
-// hasLoginStateCookie 判断 cookie 名单里有没有**域合格**的登录态标志
-// （_gc_usr_id_* / _gc_s_* 前缀 **且** 落在去哪儿域区内）。
+//   - **匿名**访问 passport.qunar.com 就会带一条**匿名** `JSESSIONID`
+//     （docs/item23-live-upstream-report.md §2.2），而它的域
+//     （`passport.qunar.com`）**落在去哪儿域区内** ⇒ 旧判据
+//     「域合格的 JSESSIONID 且曾观测到登录页」在**用户只是打开过登录页、
+//     并没有登成**时就成立 ⇒ **假成功** ⇒ 返回的凭证里没有上游认的登录态
+//     ⇒ 上游回 `code=8`。
+//   - **真登录成功**时，`JSESSIONID` 落在 `user.qunar.com` /
+//     `passport.qunar.com` / `rmcsdf.qunar.com`（**兄弟子域**，不覆盖列表页
+//     host，round4 §5.3）—— 上游认的**不是**它，是那 8 条标志。
 //
-// 只看**cookie 名**、不看值（值是明文凭证，不许进日志/错误）；
-// 但**必须看域** —— 外域（huazhu）的同名 cookie 不是去哪儿登录态标志。
-func hasLoginStateCookie(cookies []credential.CookiePair) bool {
-	for _, ck := range cookies {
-		if !credential.DomainInScope(ck.Domain, credential.QunarRootDomain) {
-			continue
-		}
-		if strings.HasPrefix(ck.Name, loginStateUserCookiePrefix) ||
-			strings.HasPrefix(ck.Name, loginStateSessionCookiePrefix) {
-			return true
-		}
-	}
-	return false
+// ⇒ 判据锚在标志家族上：真会话 8/8 齐备 ⇒ 必判成功；匿名态 / 登录失败态
+// 0 条 ⇒ 必判失败。
+//
+// # 为什么不再看 `_gc_usr_id_*` / `_gc_s_*`
+//
+// 那两个前缀是**外域华住**（`m.huazhu.com` / `mpassport.huazhu.com`）的登录态
+// 标志（round2 §6.1 第 18/19 条），**真去哪儿会话里一条都没有** ⇒
+// 拿它当判据 ⇒ 真成功被判失败。
+func loginSucceeded(cookies []credential.CookiePair) bool {
+	return credential.HasQunarLoginState(cookies, listPageHost)
 }
 
 // isLoginURL 判断是不是登录页（去哪儿 passport / 通用 login 路径）。

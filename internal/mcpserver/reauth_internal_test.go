@@ -110,7 +110,7 @@ func TestReauthFourFailureBranches(t *testing.T) {
 			name:      "login_state_missing",
 			sentinel:  apperr.ErrLoginStateMissing,
 			errorType: "login_state_missing",
-			text:      "去哪儿登录看起来成功了，但没拿到登录态（缺 JSESSIONID），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。",
+			text:      "去哪儿登录看起来成功了，但没拿到登录态（缺登录态标志），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。",
 		},
 		{
 			name:      "credential_store_unwritable",

@@ -83,7 +83,8 @@ var (
 	ErrUpstreamChanged = errors.New("upstream changed")
 	// ErrLoginAbandoned CDP 登录流程中用户放弃或超时。
 	ErrLoginAbandoned = errors.New("login abandoned")
-	// ErrLoginStateMissing 登录完成但没取到含 JSESSIONID 的 cookie。
+	// ErrLoginStateMissing 登录完成但没取到**登录态标志** cookie
+	// （PRD §3.7.2 第 6 步：`.qunar.com` 上那 8 条标志不齐，或它们的域不覆盖列表页 host）。
 	ErrLoginStateMissing = errors.New("login state missing")
 	// ErrBrowserUnavailable 本机没有可用浏览器或调试端口起不来。
 	ErrBrowserUnavailable = errors.New("browser unavailable")
