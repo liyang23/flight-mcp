@@ -591,6 +591,8 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 5. **域判定三处共用的实证**：`internal/credential/credential.go:218`（`DomainInScope` + `QunarRootDomain`）、`internal/cdp/cdp.go:624`、`internal/qunarlist/cookies.go:63`（`DomainCoversHost`）；全仓定义只有 `internal/credential/domain.go:39` 与 `:55` 两处，`internal/qunarlist` 的 11 个 Go 文件**零域判定逻辑** ⇒ **无第二份实现**（`cdp.go:564` 的 `strings.Contains(pageURL,"qunar.com")` 属页面 URL 判定，不是 cookie 域判定）。
 6. **符号清单 §1 仍不完整（已知缺口，待刷新）**：缺失恰好 3 个导出符号 —— `DomainCoversHost` / `DomainInScope` / `QunarRootDomain`（现状 22 个导出符号 vs §1 的 19 个，反向多列为 0）；且 §1 该节「来源 commit」仍写 `ac6038b`（实际已到 `285f344`）⇒ 另派刷新（**只改 §1 的 `internal/credential` 小节 + 来源 commit 行，不动 §6.2 指针、不动五节**）。
 7. **未确证 / 偏离**：假成功根因是否消除**必须真机轮次验证**（本轮不触网、不登录）；L4 无现成自动比对工具（以脚本字节级比对替代）；SKILL.md §3.1 与规格 §3.1 的 D-02 差异是既有漂移、两 commit 间未变化（非本轮引入）；报告原落 /tmp，**PM 已入库**。
+**九、第 3 轮真机验证派工信已备好**（`docs/handoff-item23-live-verify-round3.md`，提交 `8a0ec28`）：用**真登录凭证**（`/tmp/fm-login3/cred/credentials.json`，37 条 cookie / 29 条域覆盖 `m.flight.qunar.com` / `fingerprint 701e1b21`，经 `FLIGHT_MCP_QUNAR_CREDENTIALS_PATH` 只放路径）验 `qunar_list` 能否出真实报价并进比价；任务 A（单渠道出报价 + 升序核对 + `priceBasis`/`comparable` 取值）/ B（首批三渠道同跑）/ C（上游码 + 对外 `errorType` 与 PRD §7.1 逐字核对）/ **D（实际出站 Cookie 头里出现了哪些 cookie 名字 —— 必须只含域覆盖 `m.flight.qunar.com` 的那批，`user.qunar.com`/`passport.qunar.com` 等兄弟子域的**不得**出现，`.qunar.com` 的 `_s`/`_t`/`_v` 等登录态标志**应当**出现）**/ E（风控与登录态失效即停）/ F（sidecar 签名头仍可采）；边界：每渠道 ≤2 次、真实响应体不入库只记派生观察、明文不回显、不改仓库实现文件；预算 ≤80 模型 / ≤110 工具。**开跑前置**：Cookie 头收窄小修落地（`ctx_ca671916f544`）+ owner 授权（item 22 已挂问）。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
