@@ -796,6 +796,18 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 6. **验证**：`gofmt -l .` 零输出、`go build ./...` + `go vet ./...` 零输出、`go test ./... -count=1` **零 FAIL**（19 包：15 ok / 4 无测试文件）；`node scripts/qunar-bella-sidecar/test/selftest.js` **18 项通过**（原 16 项 + 本轮 2 项新断言），**全程离线**（不触网、不起浏览器）。
 7. **未动**：对外字段集 / `priceBasis` / `comparable` / PRD / 规格 / `SKILL.md` **一字未动** ⇒ **L4 golden 基准不变、不重跑**。
 
+**二十六、第 5 轮段 2 真机已开跑（owner 授权 `qunar_list` 1 次上游尝试）⇒ 同批补派 L4 换基准复跑（2026-12-07，PM 记）**
+
+1. **owner 授权**：`qunar_list` 本轮 **1 次尝试**（口径 = 页面侧 1 条 + Go 侧 1 条 = 2 条 HTTP）⇒ **不得重试、不得补跑**；步骤 0「同 profile 零成本复验登录态」**不发上游请求**、不计入配额（owner 配合仍是兜底）；`qunar_lowprice` / `fliggy_domestic` 沿用各自既有额度、**失败一律不重试**；遇**风控 / 登录态失效 / 渲染进程崩溃** ⇒ **立即停**并如实报形态。
+2. **段 2 worker `ctx_55e785e017da`**（任务 `task_700b11433991`）：派工信 `docs/handoff-item23-live-verify-round5-seg2.md`（commit `b181d6a`）；工作树 sandperch / 分支 `feature/qunar-list-adapter` / **基线 `90c184d`**；**本段只跑批、仓库零改动**，报告落 `/tmp/fm-item23-r5-seg2-report.md`，**由 PM 入库**。
+3. **六项事实清单**（第 ⑥ 项 = 测试侧 **AC-13.2 的判定依据**）：① `qunar_list` 报价**条数**与**价格区间** ② **价格升序是否成立**（**程序化断言**，不人工目测）③ `priceBasis` / `comparable` **实测值** ④ 首批三渠道同跑（各渠道条数/区间 + `channelsSucceeded`/`channelsSkipped`/`channelsFailed` 逐项）⑤ **V-1**：`PKX`/`PVG`/`TFU` 是否出现在结果里 + `qunar_lowprice` 同航线同日期是否缺席/无价 + `coverage.note`/`partial` 实际值 ⑥ **形状比对**：解码后顶层 **13 键** / 条目 **26 键** / 价格键**只有 `totalPrice`·`minPrice`** / **无税费拆分字段** —— 与自造样本的键名事实是否一致。
+4. **同批补派 L4 换基准复跑 `ctx_623b9b3ffd52`**（任务 `task_c252e1cef9eb`，**只读**）：规格 v1.10 → **v1.11**（§6.4 落在基准五节内）⇒ 按规格 §6.3 规则 4 **必须复跑**；基准 = 规格 v1.11 五节 vs `SKILL.md`，36 条判定，重点复核 D-13（§6.2 模板空格仍「真一致」）与 §6.4 `login_state_missing` 逐字；报告落 `/tmp/fm-item23-l4-v111-report.md`，**由 PM 入库**（不自行提交进仓库 —— 同工作树另有真机轮在跑）。
+5. ⚠️ **派工前发现工作树已被研发侧推进 6 个提交**（`5eeddd2` 解码尾块修复 / `ade1c7b`+`e40253e` 登录判据换锚 PRD v1.14·规格 v1.11 / `35c68cd`+`bfd3c46` 含税落点 / `90c184d` 侧车护栏）⇒ **段 2 派工按实际 HEAD `90c184d` 重写**，不是按 PM 记忆里的段 1 状态 ⇒ **教训延续：写派工依据前必须先核实际 HEAD，不凭印象**。
+6. **两项新事实已写进段 2 首查项**：① **侧车 `--disable-blink-features=AutomationControlled` 是承重参数**（上游在响应里下发解码 JS `t1000`、页面自己 eval；该源码检测 `navigator.webdriver === true` ⇒ 死循环 ⇒ **渲染进程崩溃**；且上游算分块长度 **N 按「是否被判定为 webdriver」分叉** ⇒ 非 **541** 即 **562** ⇒ 缺该参数会**同时**导致渲染崩溃与数据解不开）；② **首批三渠道全部不可比 ⇒ `price.Cheapest` 结构性恒为 `null`**（`qunar_list`/`fliggy_domestic` = flight_detail + tax_unknown ⇒ comparable=false；`qunar_lowprice` = route_min ⇒ **恒** false）⇒ `cheapestAny` 与逐渠道升序列表照常出（PRD §3.4 第 4 条话术承载）—— **既定口径，不是缺陷**。
+7. **测试侧已同步**（`msg_f10d26a1de70`）：PRD **v1.14** / 规格 **v1.11** 指针、`login_state_missing` 逐字（括号由「缺 JSESSIONID」改「**缺登录态标志**」）、触发条件措辞（§4.0 / §4.8 / AC-14.3）、新登录判据口径（`.qunar.com` 上 8 条标志齐备且每条域覆盖 `m.flight.qunar.com`）；**两条判定问题（登录成功判据是否要改、`cheapest` 期望是否要改）交测试侧先回报 PM 再裁** —— 判定断言原则上一个字不动。**用例集版本号建议升 v4.34**（PRD 版本号已动 ⇒ 指针变），待测试侧回话确认。
+8. **item 23 现挂 4 问**（needs-you）：三支线合并授权 / sidecar 形态追认 Node·Playwright / **V2′ 含税口径（建议维持暂不授权** —— 条目只有 `totalPrice`+`minPrice` 单值、无税费拆分字段 ⇒ 结构上判不出来）/ **429 配额提额（建议提额** —— 测试侧与研发侧 worker 各被 429 打断过一次，产物未丢但回信断档）。
+9. **V-1 关闭**依赖段 2 第 ⑤ 项；**F3 口径缺口**（登录态账号优惠 vs 匿名价未验）待另裁。**台账由 PM 单独改**（本节即由 PM 追加）。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
