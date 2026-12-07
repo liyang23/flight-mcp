@@ -11,8 +11,8 @@ description: 机票比价与行程票价建议。跨渠道比价、找更便宜�
 
 | 事项 | 权威 |
 |---|---|
-| 判定口径（阈值 R-1..R-10、报价模型、价格口径、错误语义、工具契约、首批渠道范围） | `docs/spec/prd-flight-mcp.md`（PRD，当前 v1.13） |
-| skill 侧怎么用这些口径（调用什么、拿什么字段、怎么呈现、逐字话术） | `docs/spec/skill-flight-price-planner.md`（规格，当前 v1.10） |
+| 判定口径（阈值 R-1..R-10、报价模型、价格口径、错误语义、工具契约、首批渠道范围） | `docs/spec/prd-flight-mcp.md`（PRD，当前 v1.14） |
+| skill 侧怎么用这些口径（调用什么、拿什么字段、怎么呈现、逐字话术） | `docs/spec/skill-flight-price-planner.md`（规格，当前 v1.11） |
 | 渠道事实（`kind` / `priceBasis` / `comparable` / `note` / `detailLevel`） | `reference/channel-facts.yaml`，与 PRD §3.2 对齐 |
 
 **冲突处理**：口径一律以 PRD 为准。唯一以本 skill 规格为准的是**逐字话术**（§6）与**职责边界**（§1）。
@@ -317,7 +317,7 @@ owner 的示例②「上海-首尔-釜山-上海 → 上海-釜山-首尔-上海
 | 凭证即将过期 | 「凭证快过期了，可一键重新登录。」 | skill 自撰 |
 | `browser_unavailable` | 「没能拉起本地浏览器，无法完成去哪儿登录。请手动安装/允许 Chrome 后重试，或先看其他渠道的结果。」 | PRD §7.1 逐字 |
 | `login_abandoned` | 「去哪儿登录没有完成，本次比价未包含去哪儿列表渠道。其他渠道的结果不受影响。」 | PRD §7.1 逐字 |
-| `login_state_missing` | 「去哪儿登录看起来成功了，但没拿到登录态（缺 JSESSIONID），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。」 | PRD §7.1 逐字 |
+| `login_state_missing` | 「去哪儿登录看起来成功了，但没拿到登录态（缺登录态标志），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。」 | PRD §7.1 逐字 |
 | `credential_store_unwritable` | 「登录成功了，但凭证没能保存到本地（无法写入 ~/.config/flight-mcp/credentials.json）。本次去哪儿渠道未启用，请检查该目录权限。」 | PRD §7.1 逐字 |
 
 ### 6.5 失败与无数据

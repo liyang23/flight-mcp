@@ -750,6 +750,23 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 9. **本轮未做**：**Go 侧端到端真机跑未做**（`qunar_list` 的「每渠道 ≤2 次尝试」已用满 2/2 ⇒ **需 owner 重新授权配额**）；`t1000` 的 JS 源码本身没取回（只记了它的存在与性质）。
 10. **下一步**：① 等 owner 授权配额 ⇒ 派第 5 轮段 2（真机复验：出真报价 + 升序 + `priceBasis` 口径 + 三渠道同跑 + **V-1 覆盖新机场比对**）；② 等测试侧同步 AC-13.2 夹具形状；③ V-1 关闭需要段 2 的报价数据。
 
+**二十三、登录成功判据换锚（PRD **v1.13 → v1.14** / 规格 **v1.10 → v1.11**）—— 假成功与假失败两条同时堵住；`login_state_missing` 的逐字话术五处同步（2026-12-07，研发侧补记）**
+
+1. **缺陷（`internal/cdp/cdp.go` 的 `loginSucceeded`）**：v1.12 的判据 = 「域合格的 `JSESSIONID` 且（曾观测到登录页 **或** 域合格的 `_gc_*`）」⇒ **两个方向都错**：
+   - **假成功**：**匿名**访问 `passport.qunar.com` 就会带一条**域在去哪儿域区内**的 `JSESSIONID` ⇒ 用户只是打开过登录页、**并没有登成**也被判成功 ⇒ 返回的凭证上游不认 ⇒ 上游 `code=8`。
+   - **假失败**：`_gc_usr_id_*` / `_gc_s_*` 是**外域华住**（`m.huazhu.com` / `mpassport.huazhu.com`）的标志，**真去哪儿会话里一条都没有** ⇒ 没观测到登录页时，**真成功**被判失败。
+   - 这两条**不是推测**：仓库里早有登记 —— `docs/handoff-item23-login-flow-fix-report.md:252` 写明「`login_state_missing` 文案仍写『缺 JSESSIONID』… **口径对齐留给 PM 那轮（改文案要走 PRD）**」⇒ 本轮就是那一轮。
+2. **新锚点（真机实测对照）**：`.qunar.com` 上 8 条 `_s` / `_t` / `_v` / `_q` / `_i` / `_vi` / `csrfToken` / `fid` —— **真登录会话 8/8 齐备**、**匿名态 0/8**、**登录失败态 0/8**（证据：`docs/handoff-item23-live-verify-round4-report.md` §5.1/§5.2、`docs/item23-live-verify-round2-report.md` §5.3/§6.1）。判定 = **8 条齐备 且 每条的域都覆盖列表页 host `m.flight.qunar.com`**（盖不到列表页的标志上游收不到，等于没有）⇒ 取「**全部**满足」而非「任一满足」，免得匿名态的零星 `_q`/`_i` 蒙混过关。
+3. **实现**：新增 `internal/credential/loginstate.go`（`QunarLoginStateCookieNames` + `HasQunarLoginState(cookies, host)`，**复用** `credential.DomainCoversHost`，**不另写第二份域判定**）；`internal/cdp/cdp.go` 的 `loginSucceeded` 改成**单参**调用它、`hasLoginStateCookie` 删除；`waitLogin` 的路径 ① 改成**再取一次 cookie 再判**（登录成功后浏览器会跳到业务页，标志 cookie 可能比这一帧的跳转**晚一步**进 cookie 列表 ⇒ 只看循环开头那份快照会把「刚登成」误判成「没拿到登录态」）。
+4. **RED → GREEN 已实证**：把判据体临时换回 v1.12 语义（`credential.HasSessionCookie`）⇒ `internal/cdp` **5 个用例函数红**（含 3 个子用例）；换回新判据 ⇒ 全绿。`internal/credential` 侧同样先红（缺 `loginstate.go` ⇒ 编译失败 = 预期 RED）。
+5. **逐字话术五处同步**（`login_state_missing` 一行，括号里由「缺 JSESSIONID」改成「**缺登录态标志**」）：PRD §3.7.3（行 571）/ PRD §7.1（行 1208）/ 规格 §6.4（行 327）/ `SKILL.md` §6.4（行 320）/ `internal/mcpserver/reauth.go` 的 `msgLoginStateMissing`（行 43）—— **脚本全等比较：5/5 字节级零差异（各 57 字）**。**四类失败的 `errorType` 一字未动**。
+6. **PRD 两处触发条件也一并改**（§4.0 错误语义表行 630、§4.8 `reauth_channel` 的 AC 表行 999）—— 这两处原本也写「登录完成但没取到含 `JSESSIONID` 的 cookie」，留着就与新判据**自相矛盾** ⇒ 改成「登录完成但没取到**登录态标志** cookie」；AC-14.3（行 1533）同步。⇒ PRD **v1.13 → v1.14**（判定口径变更 ⇒ 版本号 +1）。
+7. **指针同步**：规格 **v1.10 → v1.11**（「与 PRD 的分工」的 PRD 指针 + §6.4 一行）；`SKILL.md` §0 指针表（PRD v1.14 / 规格 v1.11）+ §6.4 一行；`docs/step1-symbol-inventory.md` §6.2 指针表 + 变更记录追加一行。
+8. **L4 golden**：规格 §6.4 **落在基准五节内** ⇒ **基准换规格 v1.11** ⇒ 按 §6.3 规则 4 **需复跑**（PM 另派独立 worker；**用例集在仓库外** ⇒ 由测试侧同步指针与 §6.4 的逐字）。
+9. **本轮未动**：`priceBasis` / `comparable` / 对外字段集 / 类型 / 嵌套结构 / 判定语义 / 逐字话术的其余各行**零变化**；`internal/qunarlist` 的 `cred.HasSession()`（凭证有效性闸门）**未动** —— 它判的是「会话 cookie 在去哪儿域区内」（`DomainInScope`），与「登录态标志」是**两件事**：真会话的 `JSESSIONID` 落在 `user.` / `passport.` / `rmcsdf.` 三个**兄弟子域**上，仍属域区内 ⇒ 闸门照常通过（真机 `code=0` 已佐证）。
+10. **验证**：`gofmt -l .` 零输出、`go build ./...` + `go vet ./...` 零输出、`go test ./... -count=1` **0 FAIL**（19 包：15 ok / 4 无测试文件 / 0 FAIL）。
+11. **已知残留**：登录态标志家族是**实测快照**（那 8 条）⇒ 上游若改标志集合 ⇒ 新判据会判「缺标志」⇒ 对外表现为 `login_state_missing`（**如实失败**，不是假成功）⇒ 风险方向可接受；「从上游动态取标志清单」列为后续增强。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |

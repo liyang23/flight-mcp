@@ -1,7 +1,7 @@
 # 细化需求说明：flight-mcp —— Go 版多渠道比价 MCP 服务 + 行程票价建议 skill
 
-- 文档版本：**v1.13**
-- 日期：2026-12-07（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 于 2026-12-05 同日增补；v1.9 / v1.10 / v1.11 于 2026-12-06；v1.12 / v1.13 于 2026-12-07）
+- 文档版本：**v1.14**
+- 日期：2026-12-07（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 于 2026-12-05 同日增补；v1.9 / v1.10 / v1.11 于 2026-12-06；v1.12 / v1.13 / v1.14 于 2026-12-07）
 - 作者：老四-产品（v1.3 的改动由 大姐夫-研发 按 李阳-项目经理 的裁定代改，老四-产品复核并补全 §11 Q10 及相关条目）
 - 需求方：李阳-项目经理（转 owner 2026-12-05 两句话需求 + 三条追加决定）
 - 实施： 大姐夫-研发　　测试： 老大-测试
@@ -103,6 +103,17 @@
 4. **依据**：真机验证第二轮实测（`docs/item23-live-verify-round2-report.md` §1.3 / §6.1）—— 上一轮那次「登录成功」是**假成功**（只看 cookie 名、不看域 ⇒ 外域 passport 的 `JSESSIONID` 一出现就判成功、提前返回 ⇒ 凭证里没有一条去哪儿域的会话 cookie ⇒ 上游 `code=8`）。
 5. **四类失败的 `errorType` 与逐字文案一字未动**（§3.7.3）；**对外字段集 / 类型 / 嵌套结构 / 判定语义 / `priceBasis` / `comparable` 一律未变**（本次只澄清**登录成功判据**的域口径）。
 6. **三处指针同步**（**只改版本指针**）：skill 规格「与 PRD 的分工」的 PRD 版本指针、SKILL.md §0 指针表、`docs/step1-symbol-inventory.md` §6.2 指针表（PRD 指针行 + 变更记录追加一行）。**skill 规格版本不动（仍 v1.9）** ⇒ **L4 golden 基准仍 = 规格 v1.9 的五节，不重跑**（PRD 不是基准文件，只是条件性第二来源；本次改动不涉及规格那五节引用的 PRD 逐字文案）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧把指针从 v4.28 同步到 v4.29。
+
+**v1.14 变更**（李阳-项目经理 2026-12-07 裁定；**登录成功判据换锚 = 判定口径变更** ⇒ 版本号 +1）—— 只动**登录成功判据**与**它那条失败分支的逐字文案**；`priceBasis`、`comparable`、对外字段集与类型**一律不动**：
+
+1. **成功判据换锚：锚在「登录态标志 cookie」上** —— `.qunar.com` 上的 8 条：`_s` / `_t` / `_v` / `_q` / `_i` / `_vi` / `csrfToken` / `fid`，且每条的域都**覆盖列表页 host**（`m.flight.qunar.com`）；盖不到列表页的标志上游收不到，等于没有。
+2. **v1.12 的判据为何不能用（真机证据）**：① **`JSESSIONID` 会假成功** —— **匿名**访问 `passport.qunar.com` 就带一条**域内**的 `JSESSIONID`，而 v1.12 的判据是「域合格的 `JSESSIONID` 且（曾观测到登录页 或 域合格的 `_gc_*`）」⇒ **用户只是打开过登录页、并没有登成**也会被判成功 ⇒ 返回的凭证上游不认 ⇒ `code=8`；② **`_gc_usr_id_*` / `_gc_s_*` 会假失败** —— 那两条是**外域华住**（`m.huazhu.com` / `mpassport.huazhu.com`）的标志，**真去哪儿会话里一条都没有** ⇒ 没观测到登录页时真成功被判失败。③ 实测对照：真登录会话 8 条**齐备**（`docs/handoff-item23-live-verify-round4-report.md` §5.1/§5.2）、**匿名态一条都没有**（`docs/item23-live-verify-round2-report.md` §5.3）、**登录失败态一条都没有**（同文 §6.1）。
+3. **`login_state_missing` 的逐字文案跟着改**（PRD §3.7.3 / PRD §7.1 / 规格 §6.4 / `SKILL.md` §6.4 / 实现侧 `internal/mcpserver/reauth.go` **五处逐字同步**）：括号里由「缺 JSESSIONID」改成「**缺登录态标志**」—— 新判据下最常见的失败情形恰恰是「**有** `JSESSIONID`（passport 匿名访问带的）但**没有**标志」，写「缺 JSESSIONID」会与真实原因对不上。
+4. **六处联动**：§3.7.2 第 6 步伪码、§3.7.3 失败表、§7.1 降级矩阵行、AC-14.3 同步；另 §2 渠道表的「判定依据（实测）」列与 §3.6.5 / §3.7 流程里的「抓取 `.qunar.com` 域 cookie」措辞同步（「含 `JSESSIONID`」→「含**登录态标志** cookie」）；**§4.0 错误语义表的 `login_state_missing` 行与 §4.8 `reauth_channel` 的 AC 表该行**的触发条件同步（「登录完成但没取到含 `JSESSIONID` 的 cookie」→「登录完成但没取到**登录态标志** cookie」——这两处的**触发条件**原本也锚在 `JSESSIONID` 上，留着就与新判据自相矛盾）。
+5. **实现侧同步**：`internal/credential/loginstate.go`（新增：标志家族 + `HasQunarLoginState`）+ `internal/cdp/cdp.go`（`loginSucceeded` 换锚）+ `internal/mcpserver/reauth.go`（逐字文案）。
+6. **对外字段集 / 类型 / 嵌套结构 / 判定语义 / `priceBasis` / `comparable` 一律未变**；四类失败的 `errorType` **一字未动**（只有 `login_state_missing` 的**文案**随真实原因改）。
+7. **三处指针同步**（**只改版本指针**）：skill 规格「与 PRD 的分工」的 PRD 版本指针、SKILL.md §0 指针表、`docs/step1-symbol-inventory.md` §6.2 指针表（PRD 指针行 + 变更记录追加一行）。
+8. **skill 规格版本 v1.10 → v1.11**（§6.4 的 `login_state_missing` 逐字跟着 PRD 改）⇒ **L4 golden 基准换 v1.11**（基准仍＝规格 §3.1 / §3.3 / §6 / §7.1 / §8 五节）⇒ **§6.4 落在基准五节内 ⇒ 影响 L4 golden 判定条目，需按规格 §6.3 规则 4 复跑（PM 另派独立 worker）**。**用例集在仓库外**（测试侧维护）⇒ 由测试侧把指针同步到下一版。
 
 **v1.13 变更**（李阳-项目经理 2026-12-07 裁定；**覆盖缺口说明的落位口径变更 + 追认双写 = 字段级规定变更** ⇒ 版本号 +1）—— 只动**「去哪儿低价库不覆盖…」这一条固定文案**的**落位与逐字**，`quotes[].note` 那句、`priceBasis`、`comparable`、对外字段集与类型**一律不动**：
 
@@ -365,7 +376,7 @@ flight-mcp（Go 服务，stdio）
 
 | 渠道 | 分类 | 判定依据（实测） | 首批状态 |
 |---|---|---|---|
-| `qunar_list`（去哪儿登录态列表） | **B 类·鉴权类** | 服务端在下发列表数据前要求有效会话：签名完全正确但匿名会话只返回 `code=8`；历史 `code=0` 的记录里 cookie 含 `JSESSIONID`。登录态实测有效期约数十分钟到数小时 | ✅ 纳入首批，凭证就绪即启用 |
+| `qunar_list`（去哪儿登录态列表） | **B 类·鉴权类** | 服务端在下发列表数据前要求有效会话：签名完全正确但匿名会话只返回 `code=8`；实测承载登录态的是 `.qunar.com` 上的 8 条**登录态标志** cookie（`_s`/`_t`/`_v`/`_q`/`_i`/`_vi`/`csrfToken`/`fid`）—— `JSESSIONID` 只落在 `user.` / `passport.` / `rmcsdf.` 兄弟子域，**不发往列表页 host**。登录态实测有效期约数十分钟到数小时 | ✅ 纳入首批，凭证就绪即启用 |
 | `fliggy_intl_detail`（飞猪国际 poller） | C 类·人机验证类 | 实测：该接口对未登录用户强制 x5 滑块，**带真实 cookie 仍被拦**，与请求方式、指纹、参数完整性、Cookie 均无关 | ❌ 二期 sidecar（**不因凭证决定纳入**） |
 | `fliggy_domestic` / `qunar_lowprice` / `fliggy_intl_calendar` | A 类·免凭证 | 免签名免登录；国际低价日历实测免登录、免签名、免人机验证 | `fliggy_domestic` / `qunar_lowprice` ✅ 首批，默认全开；`fliggy_intl_calendar` ❌ **延后（不在首批）**（A 类是准入属性，首批只做国内线） |
 
@@ -392,7 +403,7 @@ flight-mcp（Go 服务，stdio）
 
 **来源（v1.2 修订：owner 已拍板「凭证由 skill 引导 CDP 登录抓取」，完整流程见 §3.7；交付形式的对比与最终结论见 §3.6.5）**
 
-1. **主路径·CDP 登录抓取**：由 skill 调用 `reauth_channel(channel="qunar_list")` → 服务拉起独立 profile 浏览器 → 打开去哪儿登录页 → 用户登录 → 服务抓取 `.qunar.com` 域 cookie（含 `JSESSIONID`）→ 写入仓库外的 `~/.config/flight-mcp/credentials.json`（目录 `700`、文件 `600`）。**用户不再手贴 cookie**（§3.7）。
+1. **主路径·CDP 登录抓取**：由 skill 调用 `reauth_channel(channel="qunar_list")` → 服务拉起独立 profile 浏览器 → 打开去哪儿登录页 → 用户登录 → 服务抓取 `.qunar.com` 域 cookie（含**登录态标志** cookie）→ 写入仓库外的 `~/.config/flight-mcp/credentials.json`（目录 `700`、文件 `600`）。**用户不再手贴 cookie**（§3.7）。
 2. **兜底·本地凭证文件**：`~/.config/flight-mcp/credentials.json`（`600`，目录 `700`，仓库外）——也是 CDP 抓取后的**唯一持久化落点**。
 3. **兜底·环境变量只放路径**：`FLIGHT_MCP_QUNAR_CREDENTIALS_PATH`（指向上面的文件）。**不再支持环境变量直接放 cookie 明文**（明文进环境变量是三条候选里最容易随编排文件外泄的一种，见 §3.6.5）。
 4. **MCP 工具参数临时传入**：**默认关闭**（泄露面见 §3.6.5）；仅在显式开关打开时作为一次性临时覆盖，用后即弃、不落盘、不回显。
@@ -403,7 +414,7 @@ flight-mcp（Go 服务，stdio）
 用户（无需手贴 cookie）
    → skill 调 reauth_channel(qunar_list) → 服务拉起 CDP 浏览器（独立 profile、仅绑 127.0.0.1）
    → 用户在打开的登录页完成登录（手机号 + 滑块 + 短信验证码）
-   → 服务在浏览器上下文中抓取 .qunar.com cookie（含 JSESSIONID）
+   → 服务在浏览器上下文中抓取 .qunar.com cookie（含登录态标志 cookie）
    → 写入 ~/.config/flight-mcp/credentials.json（目录 700 / 文件 600，仓库外）
    → Go 服务读入内存（仅持有：内容 + sha256 前 8 位指纹 + 用户自填过期时间）
    → Go 调 sidecar（本机 stdio / Unix socket）时携带凭证内容
@@ -530,13 +541,17 @@ flight-mcp（Go 服务，stdio）
 5. 用户：在打开的浏览器窗口里自行完成登录
    （手机号 + 滑块 + 短信验证码，**服务不代填、不代解滑块、不读短信**）
 6. 服务：在浏览器上下文中读取 .qunar.com 域 cookie
-   ├─ **会话 cookie 必须域覆盖去哪儿域区**（`.qunar.com` 或其子域，如 `user.qunar.com` /
-   │  `flight.qunar.com` / `m.flight.qunar.com`）—— **外域 passport cookie 不算会话**
-   │  （`mpassport.huazhu.com` / `m.huazhu.com` / `.huazhu.com` 上的同名 `JSESSIONID` 一律不算）
-   ├─ **成功判据 = 域合格的 `JSESSIONID`** 且（**曾观测到登录页** 或 **域合格的登录态标志
-   │  cookie**）—— 登录态标志 cookie（`_gc_usr_id_*` / `_gc_s_*`）**同样必须同域**
+   ├─ **成功判据 = 登录态标志 cookie 齐备**（`.qunar.com` 上的 8 条：`_s` / `_t` / `_v` /
+   │  `_q` / `_i` / `_vi` / `csrfToken` / `fid`），且每条的域都**覆盖列表页 host**
+   │  （`m.flight.qunar.com`）—— 盖不到列表页的标志上游收不到，等于没有
+   ├─ **不采信 `JSESSIONID`**：真会话里它只落在 `user.qunar.com` / `passport.qunar.com` /
+   │  `rmcsdf.qunar.com`（**兄弟子域**，不覆盖列表页 host），而**匿名**访问 passport 就会带
+   │  一条**匿名** `JSESSIONID` ⇒ 拿它当判据会把「用户只是打开过登录页、并没有登成」判成
+   │  登录成功（**假成功**）⇒ 上游回 `code=8`
+   ├─ **不采信 `_gc_usr_id_*` / `_gc_s_*`**：那两条是**外域华住**（`m.huazhu.com` /
+   │  `mpassport.huazhu.com`）的登录态标志，**真去哪儿会话里一条都没有**
    ├─ 判据在等待窗口内一直不满足 → 返回 login_state_missing（§3.7.3）
-   └─ 判据满足 → 提取 JSESSIONID 等会话 cookie（取当次快照，含刚种下的会话 cookie）
+   └─ 判据满足 → 提取整份 cookie 快照（取当次快照，含刚种下的标志 cookie）
 7. 服务：写入 ~/.config/flight-mcp/credentials.json
    （目录 700 / 文件 600，仓库外；写不进去 → 返回 credential_store_unwritable）
 8. 服务：返回**指纹化**结果（不回显明文）
@@ -553,7 +568,7 @@ flight-mcp（Go 服务，stdio）
 |---|---|---|---|
 | `browser_unavailable` | 本机没有可用的 Chromium/Chrome，或 CDP 端口起不来 | 不写凭证文件 | 「没能拉起本地浏览器，无法完成去哪儿登录。请手动安装/允许 Chrome 后重试，或先看其他渠道的结果。」 |
 | `login_abandoned` | 用户在登录窗口里放弃或超时（默认 5 分钟无活动即判定放弃） | 关闭浏览器、删临时 profile | 「去哪儿登录没有完成，本次比价未包含去哪儿列表渠道。其他渠道的结果不受影响。」 |
-| `login_state_missing` | 登录页走完了，但拿不到含 `JSESSIONID` 的 cookie | 不写凭证文件 | 「去哪儿登录看起来成功了，但没拿到登录态（缺 JSESSIONID），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。」 |
+| `login_state_missing` | 登录页走完了，但拿不到**登录态标志**（`.qunar.com` 上那 8 条标志不齐，或它们的域不覆盖列表页 host） | 不写凭证文件 | 「去哪儿登录看起来成功了，但没拿到登录态（缺登录态标志），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。」 |
 | `credential_store_unwritable` | 凭证目录/文件创建或写入失败（权限、磁盘、路径被占用） | 不写、**不得**降级为明文环境变量 | 「登录成功了，但凭证没能保存到本地（无法写入 ~/.config/flight-mcp/credentials.json）。本次去哪儿渠道未启用，请检查该目录权限。」 |
 
 **共同要求**：这四类**在比价场景里全部是渠道级失败**，**不得**让整次比价失败；其他渠道的报价必须完整返回；**比价场景**下 `ok` 仍为 `true`，失败渠道进 `coverage.channelsFailed[]`，原因写在该条目的 `reason` 字段。**但直接调用 `reauth_channel` 工具自身（§4.8）时，这四类失败对该次工具调用而言是工具级失败** ⇒ `ok=false`、响应体带 `data` 且只装 `coverage`（口径见 §4.0）；其 `InvalidArgument` 仍不带 `data`。**任何失败分支都不得清空或覆盖已有的凭证**（C-12）。
@@ -612,7 +627,7 @@ flight-mcp（Go 服务，stdio）
 | `ChallengeRequired` | 触发人机验证（国际 poller、去哪儿滑块） | 说明该渠道被风控拦截，本次未取到 |
 | `browser_unavailable` | CDP 登录流程：本机没有可用浏览器或调试端口起不来（§3.7.3） | 说明无法完成登录、给出检查建议；其余渠道结果照常返回 |
 | `login_abandoned` | CDP 登录流程：用户放弃或超时未完成登录 | 说明登录未完成、本渠道未启用；其余渠道结果照常返回 |
-| `login_state_missing` | CDP 登录流程：登录完成但没取到含 `JSESSIONID` 的 cookie | 说明登录态缺失、建议重试一次；其余渠道结果照常返回 |
+| `login_state_missing` | CDP 登录流程：登录完成但没取到**登录态标志** cookie（§3.7.2 第 6 步：`.qunar.com` 上那 8 条标志不齐，或它们的域不覆盖列表页 host） | 说明登录态缺失、建议重试一次；其余渠道结果照常返回 |
 | `credential_store_unwritable` | CDP 登录流程：凭证文件写不进去 | 说明保存失败、检查目录权限；**不得**降级为明文环境变量 |
 | `NoData` | 渠道正常但该查询确实无报价 | 说明「没查到价」，不是「查询失败」；**仅供内部诊断**（内部 kind `no_data`）——**不进响应体的 `errorType`**：渠道正常但无报价由 `dataEmpty=true` + `quotes=[]` 表达（AC-4.6、§7.1 两行）；枚举值保留。 |
 | `AllChannelsUnavailable` | 所有渠道都失败 | 服务不可用，建议重试 |
@@ -981,7 +996,7 @@ flight-mcp（Go 服务，stdio）
 |---|---|
 | `browser_unavailable` | 本机无可用浏览器 / CDP 端口起不来 |
 | `login_abandoned` | 用户放弃或超时（默认 5 分钟无活动） |
-| `login_state_missing` | 登录完成但没取到含 `JSESSIONID` 的 cookie |
+| `login_state_missing` | 登录完成但没取到**登录态标志** cookie（§3.7.2 第 6 步：8 条标志不齐 / 域不覆盖列表页 host） |
 | `credential_store_unwritable` | 凭证文件写不进去（**不得**降级为明文环境变量） |
 | `InvalidArgument` | `channel` 不在首批支持列表 |
 
@@ -1190,7 +1205,7 @@ flight-mcp（Go 服务，stdio）
 | 鉴权渠道**凭证格式非法**（本地判定，不触网） | 同上（`true`） | `CredentialExpired`（诊断用） | **进 `channelsSkipped`**（`reason="malformed_credential"`），**不进 channelsFailed** | 该渠道缺席，**不算错误**；其余渠道照常比价排序 | 「去哪儿列表渠道的凭证格式异常，重新登录一次就能恢复；本次比价仍基于其他渠道完成。」 |
 | **CDP 登录：浏览器起不来** | 同上 | `browser_unavailable` | 进 `channelsFailed` | 该渠道缺席 | 「没能拉起本地浏览器，无法完成去哪儿登录。请手动安装/允许 Chrome 后重试，或先看其他渠道的结果。」 |
 | **CDP 登录：用户中途放弃/超时** | 同上 | `login_abandoned` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿登录没有完成，本次比价未包含去哪儿列表渠道。其他渠道的结果不受影响。」 |
-| **CDP 登录：登录后仍无登录态**（缺 JSESSIONID） | 同上 | `login_state_missing` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿登录看起来成功了，但没拿到登录态（缺 JSESSIONID），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。」 |
+| **CDP 登录：登录后仍无登录态**（缺登录态标志） | 同上 | `login_state_missing` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿登录看起来成功了，但没拿到登录态（缺登录态标志），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。」 |
 | **CDP 登录：凭证目录不可写** | 同上 | `credential_store_unwritable` | 进 `channelsFailed` | 该渠道缺席 | 「登录成功了，但凭证没能保存到本地（无法写入 ~/.config/flight-mcp/credentials.json）。本次去哪儿渠道未启用，请检查该目录权限。」 |
 | 鉴权渠道**签名校验失败**（上游 `code=-1`/`1999`） | 同上 | `ChannelUnavailable`（细分 `signature_failed`） | 进 `channelsFailed` | 该渠道缺席，**不得**记为无数据 | 「去哪儿列表渠道返回异常（签名校验未通过），这不是『查不到价』」 |
 | 鉴权渠道**侧车不可用**（未就绪 / 启动失败 / 超时） | 同上 | `ChannelUnavailable` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿列表渠道暂时不可用（浏览器侧车未就绪）」 |
@@ -1515,7 +1530,7 @@ flight-mcp（Go 服务，stdio）
 
 - AC-14.1　**浏览器起不来**（未安装 / 调试端口起不来）→ 渠道级失败（该渠道缺席并给出原因）、其余渠道报价完整、整体 `ok == true`；**不得**报成 `NoData` 或 `AllChannelsUnavailable`。
 - AC-14.2　**用户中途放弃** → 状态 `login_abandoned`；**不写凭证文件**；**不覆盖已有凭证**（旧凭证内容与 `expiresAt` 都不变）。
-- AC-14.3　**登录后仍无登录态**（cookie 不含 `JSESSIONID`）→ 状态 `login_state_missing`；**已有凭证不被空值覆盖**；提示语说明缺的是会话标识（`JSESSIONID`），而不是笼统说「登录失败」。
+- AC-14.3　**登录后仍无登录态**（拿不到**登录态标志** cookie：`.qunar.com` 上那 8 条不齐，或它们的域不覆盖列表页 host）→ 状态 `login_state_missing`；**已有凭证不被空值覆盖**；提示语说明缺的是**登录态标志**，而不是笼统说「登录失败」。
 - AC-14.4　**凭证目录不可写** → 状态 `credential_store_unwritable`；**不得**降级为把明文写进环境变量。
 - AC-14.5　⚠️ **凭证文件权限过宽即拒绝加载**：把 `credentials.json` 置为 `0644` → **拒绝加载**、该渠道缺席、其余渠道照常；提示语必须包含 `chmod` 字样（C-11）。
 - AC-14.6　**登录成功后自动参与比价**：无需重启服务，该渠道立即参与比价；其报价 `kind == "flight_detail"`（与 `route_min` 的低价库条目可区分），`note` 能体现「明细级」与「航线级聚合价」两种口径的差别。
