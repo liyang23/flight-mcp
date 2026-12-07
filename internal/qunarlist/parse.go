@@ -3,6 +3,7 @@ package qunarlist
 import (
 	"bytes"
 	"encoding/json"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -41,6 +42,14 @@ type flight struct {
 	Aircraft string
 	// Price 是成人 1 人单程价（**元**）。
 	Price int64
+	// PriceSource 说明 Price 取自哪个键（**内部可观测量，不进对外出参**）。
+	//
+	// 取值：top.price / top.ticketPrice / nested.<块名>.price /
+	// nested.<块名>.ticketPrice / missing（候选键都不存在） /
+	// invalid（候选键存在但值都不是数字）。
+	//
+	// json 标签是 "-"：**永不**随 flight 结构序列化出去。
+	PriceSource string `json:"-"`
 }
 
 // parseResponse 解析上游响应正文。
@@ -115,7 +124,7 @@ func extractFlights(payload map[string]any) []map[string]any {
 func normalizeFlights(raw []map[string]any) []flight {
 	out := make([]flight, 0, len(raw))
 	for _, item := range raw {
-		priceValue, _ := jsonNumber(item["price"])
+		priceValue, priceSource := pickPrice(item)
 		out = append(out, flight{
 			FlightNo:    pickString(item, "flightCode", "flightNo", "flightNumber"),
 			Airline:     pickString(item, "airlineName", "airline"),
@@ -129,7 +138,116 @@ func normalizeFlights(raw []map[string]any) []flight {
 			Stops:       pickString(item, "stop", "stops"),
 			Aircraft:    pickString(item, "planeType", "aircraft"),
 			Price:       priceValue,
+			PriceSource: priceSource,
 		})
+	}
+	return out
+}
+
+// 价格取值口径（顶层两级回退 + 嵌套兜底）。
+//
+// **只精确匹配 price / ticketPrice 两个键名**：
+//
+//   - buildPrice 是航司舱位基准价（不含附加费），当对外价会让用户看到的价低于真实到手价；
+//   - totalPrice / lowestPrice / salePrice 是含税 / 其它口径价，与到手价不是一个口径。
+//
+// 这几个键名**一律不取**（与 internal/channel/fliggy 的口径同形）。
+const (
+	// priceSourceMissing 表示候选键一个都不存在（没价）。
+	priceSourceMissing = "missing"
+	// priceSourceInvalid 表示候选键存在，但值都不是数字（同样没价）。
+	priceSourceInvalid = "invalid"
+)
+
+// priceKeys 是价格候选键名；顺序即回退顺序（price → ticketPrice）。
+var priceKeys = []string{"price", "ticketPrice"}
+
+// priceBlockOrder 是嵌套兜底时块名的优先顺序（固定；其余块按字典序）。
+var priceBlockOrder = []string{"cabin", "priceInfo", "priceDetail"}
+
+// pickPrice 取这一程的价格（元）与来源标记。
+//
+// 取值顺序（与 internal/channel/fliggy 的 fallbackPrice 同形）：
+//
+//  1. 顶层两级回退：price → ticketPrice，取第一个**能解析成数字**的；
+//  2. 嵌套兜底：条目**一级子键**里的对象型子键，块序固定
+//     cabin → priceInfo → priceDetail → 其余对象型子键（字典序），
+//     块内再按 price → ticketPrice 取。
+//
+// 拿不到价时，来源区分两种：**候选键不存在**（missing）/ **候选键存在但值不是数字**
+// （invalid）—— 旧实现把两者混成同一个「没价」。
+//
+// ⚠️ 选中的价若非正（0 / 负数）⇒ 仍由 quote() 按「无价即该条目不出现」丢弃
+// （既有行为，本次未改）。
+func pickPrice(item map[string]any) (int64, string) {
+	sawCandidate := false
+	// ① 顶层两级回退。
+	for _, key := range priceKeys {
+		raw, ok := item[key]
+		if !ok {
+			continue
+		}
+		sawCandidate = true
+		if value, ok := jsonNumber(raw); ok {
+			return value, "top." + key
+		}
+	}
+	// ② 嵌套兜底（固定块序）。
+	for _, block := range priceBlocks(item) {
+		for _, key := range priceKeys {
+			raw, ok := block.value[key]
+			if !ok {
+				continue
+			}
+			sawCandidate = true
+			if value, ok := jsonNumber(raw); ok {
+				return value, "nested." + block.name + "." + key
+			}
+		}
+	}
+	if sawCandidate {
+		return 0, priceSourceInvalid
+	}
+	return 0, priceSourceMissing
+}
+
+// priceBlock 是一个候选价格块（条目一级子键里的对象型子键）。
+type priceBlock struct {
+	// name 是块名（一级子键名）。
+	name string
+	// value 是块内容。
+	value map[string]any
+}
+
+// priceBlocks 列出条目一级子键里的对象型子键，顺序固定：
+// cabin → priceInfo → priceDetail → 其余对象型子键按字典序。
+//
+// **只看一级**：块里再往下的层级不参与（真实载荷形态未定，本轮不猜）。
+func priceBlocks(item map[string]any) []priceBlock {
+	objects := make(map[string]map[string]any)
+	for name, raw := range item {
+		value, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		objects[name] = value
+	}
+	out := make([]priceBlock, 0, len(objects))
+	for _, name := range priceBlockOrder {
+		value, ok := objects[name]
+		if !ok {
+			continue
+		}
+		out = append(out, priceBlock{name: name, value: value})
+		delete(objects, name)
+	}
+	rest := make([]string, 0, len(objects))
+	for name := range objects {
+		rest = append(rest, name)
+	}
+	sort.Strings(rest)
+	for _, name := range rest {
+		out = append(out, priceBlock{name: name, value: objects[name]})
 	}
 	return out
 }
