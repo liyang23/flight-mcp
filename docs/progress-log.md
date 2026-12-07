@@ -855,6 +855,14 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 7. **测试侧已登记（用例集 v4.35）**：173 条 / 🔒48 / 追溯 112-112 不变 —— **Q1 已按 v1.14 改写**（TC-G-14 + §1.2.5 改成「8 条标志齐备且每条域覆盖 `m.flight.qunar.com`」，并写明 `JSESSIONID` 落在 `passport.`/`user.`/`rmcsdf.` 兄弟子域 ⇒ 假成功 ⇒ 上游 `code=8`；`_gc_usr_id_*`/`_gc_s_*` 外域不采信）；TC-G-3 / 13 / 15 三处措辞跟口径（§19.11 C59 续记）；**A4** 补「`cheapest` 结构性恒 null」实测锚点；**AC-13.2 = ✅（三档口径第一档）**、**C58 转「已跑通」**、**§1.2「端到端未打通」改「已打通」**；「条目 26 键 = 并集」与「真实条数 ∈ (200,263]、上限 ≥¥619」按**区间**登记；**用例集内没有「B 类渠道默认开启」类期望（已全文核查）** ⇒ PM 第六条回报条件不适用；**未动断言**：理由类别 C 标记词表与 TC-AC2-11 判定列（保持断言集完整）。
 8. **研发侧正在同工作树跑 V2′ 临时探针**：核到 4 个未跟踪文件 `internal/qunarlist/zz_tmp_v2probe*_test.go`（**自述「跑完即删、不入库」**、只从 /tmp 读载荷、结论写 /tmp ⇒ **不含真实载荷**）⇒ 不阻止，但**收尾前必须核 `git status` 无未跟踪探针**（本条登记为收尾检查项）。
 
+**三十一、符号清单 §1 刷新收工：18 包逐字节一致 + §6.2 基准指针前移（2026-12-07，PM 记）**
+
+1. **worker `ctx_807c9e74762d`**（纯文档、零触网）：提交 `03226aa`（父 `55f62c1`）⇒ **只改 `docs/step1-symbol-inventory.md` 一个文件**（+202 −10）：重刷 `apperr` / `credential` / `price` / `qunarlist` 四节代码块为 `go doc -all ./internal/<包>` 原始输出、**补建 `internal/cdp` 一节**（§1 此前 17 节 → **18 节** = 仓库 `go list ./internal/...` 的 18 个包）、全部小节「来源 commit」行按 §5 口径（`:!*_test.go`）前移（实际变化 6 行）、文首基线指针 `a71f06a` → `55f62c1`。报告落 `/tmp/fm-item23-symbol-inventory-refresh-report.md`（89 行）⇒ **PM 入库 `docs/handoff-item23-symbol-inventory-refresh-report.md`**（**敏感扫描 0 命中**：无 cookie / `Bella` / `pre` 字样）。用量约 33 模型 / 46 工具（预算 ≤40 / ≤60，未超）。
+2. **PM 独立复核（不采信自报）**：`git show --stat 03226aa` = **只有该一个文件**；**自己跑 18 包逐字节比对**（`go doc -all ./internal/<包>` vs §1 代码块，unified diff 行数）⇒ **TOTAL = 0 行、18/18 全 0** ⇒ PASS；「来源 commit」6 行变化逐条核对（`a2183f8` / `285f344` / `109cd34` / `58e38ea` / `1a74396` / `7e499ef` → `ade1c7b` / `ade1c7b` / `ade1c7b` / `35c68cd` / `5eeddd2` / `4b43523`）与口径一致。
+3. **PM 裁定（worker 留的「§6.3 规则 3 与 §6.2 锁定指针的张力」）**：**§6.2 的基线 commit sha 前移到 `55f62c1`**（§6.3 规则 3 的字面要求：§1 基线前移 ⇒ 本节同步前移），**并在同表补一句消歧**：该 sha 的含义 = 「**§1 代码快照基线**（`internal/**` 对齐到哪一笔）」，**不是**「L4 golden 复跑在哪一笔上跑的」；L4 基准是**内容**（规格 v1.11 的 §3.1 / §3.3 / §6 / §7.1 / §8 五节 + 实现物 `SKILL.md`），本轮基准物自 `784077e` 未变（实测 `git diff --name-only 784077e HEAD -- docs/spec/skill-flight-price-planner.md skills/flight-price-planner/SKILL.md` 为空）⇒ **L4 不重跑、35/0/1 仍有效**。**§6.3 规则 3 同步加同一句注**（口径不改，只消歧）。**PRD / 规格 / `SKILL.md` / 用例集 / Go 代码 / 版本号全程零改动。**
+4. **PM 另修两处措辞不准（worker 沿用旧措辞）**：文首与 §0 两处「= 本次刷新开工时的 **`main` HEAD**」**不准确** —— `git branch --contains 55f62c1` **只有 `feature/qunar-list-adapter`**，`main` 仍停在 `ed50bfd` ⇒ 改为「开工时**工作树**的状态（非 `main` HEAD）」。
+5. **收尾检查项（未完）**：研发侧在同工作树仍有未跟踪临时探针 `internal/qunarlist/zz_tmp_v2probe*_test.go`（**数量在涨**，已见 8 个）⇒ 收尾前必须核 `git status` 无未跟踪探针。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
