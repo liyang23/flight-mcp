@@ -256,6 +256,42 @@ func FliggyPriceBasisConfirmed() bool {
 	return ExpectedFliggyDomesticPriceBasis() == PriceBasisTaxIncluded
 }
 
+// QunarListPriceBasisDocPath 是去哪儿列表含税口径的实测结论文档路径（相对仓库根目录）。
+//
+// 路径相对 internal/price 目录，因此是 "../../docs/qunar-list-price-basis.md"。
+const QunarListPriceBasisDocPath = "../../docs/qunar-list-price-basis.md"
+
+// ExpectedQunarListPriceBasis 推导去哪儿列表渠道「应该」取哪个 priceBasis。
+//
+// 判定依据与 ExpectedFliggyDomesticPriceBasis 同形：读仓库根目录的
+// docs/qunar-list-price-basis.md（PRD §11 Q10 的回填流程 / §3.3 脚注 ② / AC-2.13）：
+//
+//   - 该文档不存在 → 口径未实测确证 → tax_unknown；
+//   - 该文档存在且结论为「含税」 → tax_included；
+//   - 该文档存在且结论为「不含税」 → tax_excluded；
+//   - 该文档存在但结论写不出来（写的是「未知」/「无法确证」，或压根没有结论行）→ tax_unknown。
+//
+// 保守取向同前：判不出来就是 tax_unknown，不得默认猜 tax_excluded（PRD §3.2 priceBasis 行）。
+//
+// 这个函数是「回填判据」，供契约测试与回填流程使用；comparable 仍然由公式自动推出，
+// 本函数不参与运行时判定。
+func ExpectedQunarListPriceBasis() PriceBasis {
+	raw, err := os.ReadFile(QunarListPriceBasisDocPath)
+	if err != nil {
+		// 文档不存在（含读不到的情况）：口径未确证。
+		return PriceBasisTaxUnknown
+	}
+	return parsePriceBasisConclusion(raw)
+}
+
+// QunarListPriceBasisConfirmed 报告去哪儿列表的含税口径是否已实测确证。
+//
+// 已确证（含税）时，bases 里该渠道的 priceBasis 必须是 tax_included，
+// 且 comparable 由公式自动变为 true（PRD §3.2 / AC-2.13）。
+func QunarListPriceBasisConfirmed() bool {
+	return ExpectedQunarListPriceBasis() == PriceBasisTaxIncluded
+}
+
 // NewQuote 按「渠道 + 日期 + 总价（分）」便捷构造一条已盖章的报价。
 //
 // 自动填 Currency=CNY 与 Passenger{Adult: 1}（首批口径是成人 1 人单程价）；
