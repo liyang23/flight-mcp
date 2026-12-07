@@ -56,13 +56,15 @@ async function signRequest(body) {
     });
     const page = await context.newPage();
 
-    let captured = null;
+    let capturedPromise = null;
     const onRequest = (request) => {
       if (request.url().includes('InnerList')) {
         try {
-          captured = request.allHeaders();
+          // playwright 的 allHeaders() 返回 **Promise**：这里先把 promise 存下来，
+          // 等抓头窗口结束后再 await（漏 await 会让 pickHeaders 恒得 {}）。
+          capturedPromise = request.allHeaders();
         } catch (err) {
-          captured = null;
+          capturedPromise = null;
         }
       }
     };
@@ -82,6 +84,12 @@ async function signRequest(body) {
     // 给页面自己那次列表请求留出时间（抓 pre / token 头要用）。
     await page.waitForTimeout(3000);
     page.removeListener('request', onRequest);
+
+    // 抓头窗口结束后再取结果：allHeaders() 是 Promise，此刻 await 才拿得到真头。
+    let captured = null;
+    if (capturedPromise) {
+      captured = await capturedPromise.catch(() => null);
+    }
 
     const bella = await page.evaluate((raw) => {
       const copy = Object.assign({}, raw);

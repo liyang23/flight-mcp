@@ -47,6 +47,17 @@ const (
 	DefaultLoginURL = "https://flight.qunar.com/"
 	// EnvChromePath 指定 Chrome/Chromium 可执行文件（**只放路径**，不放任何凭证）。
 	EnvChromePath = "FLIGHT_MCP_CHROME_PATH"
+	// stableObservations 是「同一个 URL 连续观测到多少次才算稳定」的阈值。
+	//
+	// 真机实测（docs/item23-live-upstream-report.md §2.1）：匿名打开落地页
+	// https://flight.qunar.com/ 会被去哪儿 302 到 https://www.qunar.com/，
+	// 落地页只存活约 1 秒（t+0.0s 是 flight、t+1.0s 已是 www）⇒ 落地页往往
+	// 来不及「稳定」；而人工登录后的停留是十几秒 ⇒ 稳定判定能把二者区分开。
+	stableObservations = 2
+	// loginStateUserCookiePrefix 是登录态标志 cookie 的前缀之一（_gc_usr_id_*）。
+	loginStateUserCookiePrefix = "_gc_usr_id_"
+	// loginStateSessionCookiePrefix 是登录态标志 cookie 的前缀之一（_gc_s_*）。
+	loginStateSessionCookiePrefix = "_gc_s_"
 )
 
 // Options 是一次 CDP 登录的运行参数。
@@ -478,18 +489,26 @@ func (s *cdpSession) pageURL(ctx context.Context) string {
 //
 // 判据：
 //
-//   - 抓到含 JSESSIONID 的 cookie ⇒ 成功。
-//   - 用户从登录页回到了业务页却仍没有 JSESSIONID ⇒ login_state_missing。
+//   - 抓到含 JSESSIONID 的 cookie **且**（观测到过登录页 **或** 有登录态标志 cookie）
+//     ⇒ 成功（见 loginSucceeded）。
+//   - 用户从登录页回到了业务页却仍没拿到会话 ⇒ login_state_missing。
 //   - timeout 内**没有任何变化**（cookie 集合不变）⇒ login_abandoned。
 //
 // login_state_missing 的两条命中路径（任一即可，item 22 第 1 期复核 P2-1）：
 //
 // ① sawLoginPage：轮询**观测到过**登录页 URL（passport.qunar.com / 含 login 的路径），
 // 现在落在含 qunar.com 的业务页 —— 登录页确实走完了。
-// ② 当前页 URL 与**打开时的初始 URL**（首个观测到的业务页 URL）不同、且当前页含
-// qunar.com —— 默认打开的 https://flight.qunar.com/ **不含 "login"**，用户跳转快、
-// 1 秒轮询没抓到中间那帧 passport 页时路径① 恒不成立，会被误判成 login_abandoned；
-// 路径② 兜住这种情况。
+// ② 当前页 URL 与**基线 URL** 不同、且当前页连续稳定 ≥ stableObservations 次 ——
+// 默认打开的 https://flight.qunar.com/ **不含 "login"**，用户跳转快、1 秒轮询没抓到
+// 中间那帧 passport 页时路径① 恒不成立，会被误判成 login_abandoned；路径② 兜住
+// 这种情况。
+//
+// **基线 URL 要「稳定后才记」**（真机登录轮暴露的缺陷 1）：只有同一个 URL 连续观测到
+// ≥ stableObservations 次才记为基线；第一次观测到的 URL 只是候选，不立刻当基线。
+// 匿名打开落地页会被去哪儿 302 到 https://www.qunar.com/（落地页只存活约 1 秒），
+// 若把落地页立刻当基线，第 2 次轮询就会命中路径② ⇒ 2 秒内误判 login_state_missing，
+// owner 连操作窗口都没有。稳定之后（重定向目标是稳定的）基线落在重定向后的页面上，
+// 路径② 不会再被这次自动跳转命中。
 //
 // 登录页 URL 本身不算业务页（isLoginURL 优先判定），所以「一直停在登录页」不会被
 // 路径② 误伤成 login_state_missing。
@@ -505,11 +524,16 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 	last := ""
 	lastChange := time.Now()
 	sawLoginPage := false
+	// initialURL 是基线 URL：**同一个 URL 连续观测到 ≥ stableObservations 次**才记
+	// （第一次观测到的只是候选，不立刻当基线）。
 	initialURL := ""
+	// lastURL / runCount 记「同一个 URL 连续出现了几次」（稳定性计数）。
+	lastURL := ""
+	runCount := 0
 	for {
 		cookies, err := sess.cookies(ctx)
 		if err == nil {
-			if credential.HasSessionCookie(cookies) {
+			if loginSucceeded(cookies, sawLoginPage) {
 				return cookies, nil
 			}
 			if fp := credential.Fingerprint(cookies); fp != last {
@@ -518,16 +542,28 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 			}
 		}
 		if pageURL := sess.pageURL(ctx); pageURL != "" {
+			// 稳定性计数：同一个 URL 连续出现 ≥ stableObservations 次才算「稳定」。
+			if pageURL == lastURL {
+				runCount++
+			} else {
+				lastURL = pageURL
+				runCount = 1
+			}
 			switch {
 			case isLoginURL(pageURL):
 				sawLoginPage = true
 			case strings.Contains(pageURL, "qunar.com"):
-				// 登录页走完了却没拿到会话标识。
-				if sawLoginPage || (initialURL != "" && !sameURL(pageURL, initialURL)) {
+				// 基线只在「稳定」后才记（重定向是 1 秒瞬态，落地页来不及当基线）。
+				if initialURL == "" && runCount >= stableObservations {
+					initialURL = pageURL
+				}
+				// 路径①：观测到过登录页，现在落在业务页 ⇒ 登录页确实走完了。
+				if sawLoginPage {
 					return nil, cdpErr(apperr.ErrLoginStateMissing, "登录页已离开但没拿到 JSESSIONID")
 				}
-				if initialURL == "" {
-					initialURL = pageURL
+				// 路径②：当前 URL 与基线不同 **且** 连续稳定 ≥ stableObservations 次。
+				if initialURL != "" && !sameURL(pageURL, initialURL) && runCount >= stableObservations {
+					return nil, cdpErr(apperr.ErrLoginStateMissing, "登录页已离开但没拿到 JSESSIONID")
 				}
 			}
 		}
@@ -540,6 +576,38 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 		case <-time.After(poll):
 		}
 	}
+}
+
+// loginSucceeded 判断是否登录成功。
+//
+// 真机实测（docs/item23-live-upstream-report.md §2.2）：passport.qunar.com **匿名访问**
+// 就会带 JSESSIONID ⇒ 只看 JSESSIONID 存在会把「匿名会话」当成登录成功（假成功）。
+// 成功判据 = 有 JSESSIONID（credential.HasSessionCookie）**且**
+// （轮询观测到过登录页 **或** cookie 名单里有登录态标志：_gc_usr_id_* / _gc_s_*）。
+//
+// 依据：真机登录成功的凭证里 cookie 名单**同时**含 JSESSIONID 与 _gc_usr_id_* / _gc_s_*；
+// 匿名页面不产生后两个。
+func loginSucceeded(cookies []credential.CookiePair, sawLoginPage bool) bool {
+	if !credential.HasSessionCookie(cookies) {
+		return false
+	}
+	if sawLoginPage {
+		return true
+	}
+	return hasLoginStateCookie(cookies)
+}
+
+// hasLoginStateCookie 判断 cookie 名单里有没有登录态标志（_gc_usr_id_* / _gc_s_* 前缀）。
+//
+// 只看**cookie 名**，不看值（值是明文凭证，不许进日志/错误）。
+func hasLoginStateCookie(cookies []credential.CookiePair) bool {
+	for _, ck := range cookies {
+		if strings.HasPrefix(ck.Name, loginStateUserCookiePrefix) ||
+			strings.HasPrefix(ck.Name, loginStateSessionCookiePrefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // isLoginURL 判断是不是登录页（去哪儿 passport / 通用 login 路径）。
