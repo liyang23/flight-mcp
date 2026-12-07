@@ -155,7 +155,8 @@ func normalizeFlights(raw []map[string]any) []flight {
 const (
 	// priceSourceMissing 表示候选键一个都不存在（没价）。
 	priceSourceMissing = "missing"
-	// priceSourceInvalid 表示候选键存在，但值都不是数字（同样没价）。
+	// priceSourceInvalid 表示候选键存在，但值不可用作价格
+	// （非数字 / null / 非正，同样没价）。
 	priceSourceInvalid = "invalid"
 )
 
@@ -169,7 +170,8 @@ var priceBlockOrder = []string{"cabin", "priceInfo", "priceDetail"}
 //
 // 取值顺序（与 internal/channel/fliggy 的 fallbackPrice 同形）：
 //
-//  1. 顶层两级回退：price → ticketPrice，取第一个**能解析成数字**的；
+//  1. 顶层两级回退：price → ticketPrice，取第一个**能解析成正数**的
+//     （值非正视为不可用，继续回退）；
 //  2. 嵌套兜底：条目**一级子键**里的对象型子键，块序固定
 //     cabin → priceInfo → priceDetail → 其余对象型子键（字典序），
 //     块内再按 price → ticketPrice 取。
@@ -188,7 +190,10 @@ func pickPrice(item map[string]any) (int64, string) {
 			continue
 		}
 		sawCandidate = true
-		if value, ok := jsonNumber(raw); ok {
+		// 值非正（0 / 负）视为不可用：**继续回退**。
+		// 理由：上游用顶层 price=0 占位时，若在此返回，就会挡住 ticketPrice
+		// 与嵌套兜底（真实价可能在 cabin.price 里）——那等于修复失效。
+		if value, ok := jsonNumber(raw); ok && value > 0 {
 			return value, "top." + key
 		}
 	}
@@ -200,7 +205,7 @@ func pickPrice(item map[string]any) (int64, string) {
 				continue
 			}
 			sawCandidate = true
-			if value, ok := jsonNumber(raw); ok {
+			if value, ok := jsonNumber(raw); ok && value > 0 {
 				return value, "nested." + block.name + "." + key
 			}
 		}

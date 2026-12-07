@@ -63,6 +63,8 @@ func TestPickPrice_SourceMatrix(t *testing.T) {
 		{"顶层price非数字", `{"price":"abc"}`, 0, priceSourceInvalid},
 		{"嵌套price非数字", `{"cabin":{"price":"abc"}}`, 0, priceSourceInvalid},
 		{"顶层price为null", `{"price":null}`, 0, priceSourceInvalid},
+		{"顶层price为0回退到嵌套cabin.price", `{"price":0,"cabin":{"price":300}}`, 300, "nested.cabin.price"},
+		{"顶层price为0且无其它候选", `{"price":0}`, 0, priceSourceInvalid},
 		// 数字字符串也算数字（沿用既有 jsonNumber 口径）。
 		{"顶层price是数字字符串", `{"price":"120"}`, 120, "top.price"},
 	}
