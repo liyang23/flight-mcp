@@ -1318,7 +1318,7 @@ const (
 
 ### `internal/credential`
 
-来源 commit（该包非测试文件的最近改动）：`ac6038b`
+来源 commit（该包非测试文件的最近改动）：`285f344`
 
 ```
 package credential // import "flight-mcp/internal/credential"
@@ -1331,6 +1331,24 @@ package credential // import "flight-mcp/internal/credential"
   - 任何失败分支都**不得**清空 / 覆盖已有凭证与 expiresAt（C-12）：落盘走「临时文件 + rename」，
     写失败只删临时文件，原文件原封不动。
   - 指纹是 sha256 前 8 位，可以进日志与响应；cookie 明文只在本进程内存与 0600 文件之间流动。
+
+本文件是「cookie 的域判定」的唯一 owner。
+
+# 为什么必须按域判定
+
+真机实测（docs/item23-live-verify-round2-report.md §1.3 / §6.1）：去哪儿登录 过程中，**外域
+passport**（`mpassport.huazhu.com` / `m.huazhu.com` / `.huazhu.com`）也会带一条**同名**的
+`JSESSIONID`；登录态标志 cookie （`_gc_usr_id_*` / `_gc_s_*`）同样落在外域。
+
+只按 cookie **名**判定 ⇒ 外域的 `JSESSIONID` 一出现就把「登录成功」判掉 （**假成功**），而凭证里其实**没有一条去哪儿域的会话
+cookie** ⇒ 上游回 `code=8`（要求登录或登录态已失效）。
+
+⇒ 会话 cookie 与登录态标志 cookie **一律按域判定**：必须落在**去哪儿域区** （`qunar.com` 或其子域）内才算数。
+
+# 为什么放在这里
+
+`internal/credential` 是 `CookiePair.Domain` 的 owner，也是 `internal/cdp` （登录成功判据）与
+`internal/qunarlist`（列表页注入集合）**双方都已经在 依赖**的包 ⇒ 域判定口径放这里，三处共用同一套函数，不各写一套。
 
 Package credential 负责渠道凭证的归一化、内存态管理与本地文件只读加载。
 
@@ -1360,6 +1378,12 @@ const (
 const FingerprintLength = 8
     FingerprintLength 是指纹长度：sha256 前 8 位。
 
+const QunarRootDomain = "qunar.com"
+    QunarRootDomain 是去哪儿域区的根域。
+
+    域区 = 该根域**本身 + 它的全部子域**（`.qunar.com` / `user.qunar.com` / `flight.qunar.com`
+    / `m.flight.qunar.com` / `.log.flight.qunar.com` …）。
+
 const SessionCookieName = "JSESSIONID"
     SessionCookieName 是去哪儿会话 cookie 名，登录是否完成的判据。
 
@@ -1382,13 +1406,38 @@ FUNCTIONS
 func DefaultExpiresAt(now time.Time) time.Time
     DefaultExpiresAt 返回默认过期时间：now + 24 小时（PRD §4.8）。
 
+func DomainCoversHost(domain, host string) bool
+    DomainCoversHost 判断 cookie 的域是否覆盖 host（host 本身，或 host 的父域）。
+
+    前导点（".qunar.com"）按父域处理：cookie 域带不带点，浏览器都按父域下发。 方向是「cookie 的域 ⊇ host」——
+    cookie 能带上这个 host。
+
+    判据在等待窗口内**一直不满足**时，调用方必须**如实失败**，不得放宽成 「只看 cookie 名」（那正是外域 passport cookie
+    造成假成功的入口）。
+
+func DomainInScope(domain, scope string) bool
+    DomainInScope 判断 cookie 的域是否落在 scope 域区内（scope 本身**或其子域**）。
+
+    方向与 DomainCoversHost **相反**：这里问「cookie 的域是不是 scope 域区的 一员」（`user.qunar.com`
+    ∈ `qunar.com` 域区），而不是「cookie 的域能不能 带上 scope」。
+
+    **域为空 ⇒ 不在任何一个域区**（域未知就是域未知，不能靠猜）。
+
 func Fingerprint(cookies []CookiePair) string
     Fingerprint 计算凭证指纹：cookie 集合的 sha256 前 8 位（可进日志与响应）。
 
     排序后再算 ⇒ 同一组 cookie 无论抓取顺序如何，指纹都相同。
 
 func HasSessionCookie(cookies []CookiePair) bool
-    HasSessionCookie 判断 cookie 列表里是否含会话标识（JSESSIONID）。
+    HasSessionCookie 判断 cookie 列表里是否含**落在去哪儿域区**的会话标识（JSESSIONID）。
+
+    **必须按域判定**：只看 cookie **名**会把**外域 passport cookie** （`mpassport.huazhu.com`
+    / `m.huazhu.com` / `.huazhu.com` 上的同名 `JSESSIONID`）当成去哪儿会话
+    ⇒ 登录被判成成功（**假成功**），而凭证里 其实没有可用的去哪儿会话 cookie ⇒ 上游回 `code=8`。
+    实测依据：docs/item23-live-verify-round2-report.md §1.3 / §6.1。
+
+    域判定的口径在 domain.go（`DomainInScope` + `QunarRootDomain`）， internal/cdp 与
+    internal/qunarlist **共用同一套**。
 
 func Save(path string, cred *Credential) error
     Save 把凭证落盘到 path。
@@ -1443,7 +1492,10 @@ func (c *Credential) Expired(now time.Time) bool
     Expired 判断凭证是否已过期（零值 ExpiresAt 表示不过期）。
 
 func (c *Credential) HasSession() bool
-    HasSession 判断凭证里是否含会话标识（JSESSIONID）。
+    HasSession 判断凭证里是否含**落在去哪儿域区**的会话标识（JSESSIONID）。
+
+    **必须按域判定**（与 HasSessionCookie 同一口径）：外域 passport cookie 上 的同名 `JSESSIONID`
+    不算会话 —— 只看名字会把外域 cookie 当成去哪儿会话 （假成功的入口）。见 domain.go 的注释。
 
 type Store struct {
 	// Has unexported fields.
