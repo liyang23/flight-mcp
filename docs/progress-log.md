@@ -582,6 +582,15 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 
 **六、真机轮进行中**（owner 2026-12-07 授权「现在再来一次登录」）：已派 `ctx_8facf14903bf`（Playwright + **系统 Chrome** + 隔离 profile `/tmp/fm-login3/profile`）—— 成功判据 = **域覆盖去哪儿域区**的会话 cookie（**不按 cookie 名赌**：上一轮就是错抓外域同名 cookie 才假成功），凭证落 `/tmp/fm-login3/cred/credentials.json`（0700/0600），**不覆盖** `~/.config/flight-mcp/credentials.json`（是否替换由 PM 复核后决定）；本轮**不 POST 价格接口**、不改仓库、不打印明文。
 **七、测试侧回信（2026-12-07 12:5x）**：用例集已升 **v4.29**（172 条 / 追溯 111-111 / 🔒 48），新增 **TC-G-11..16** 六条（域为空不注入 / 空域·外域不进 Cookie 头 / 外域同名 `JSESSIONID` 不算会话·不算登录态标志 / 域合格含 `.qunar.com` 前导点写法算会话 / 判据满足取当次快照 / 四类失败文案逐字未变 🔒）；**PRD 未新增子项 ⇒ 六条挂在既有行**（AC-13.9 / AC-14.1 / 14.2 / 14.3 / 14.4 / 14.6 / 14.9；附录 C 与 §19.11 **C51** 已记）；**既有 166 条的判定断言一字未动**；指针同步 6 处（PRD → **v1.12** `ca4272c`；**规格仍 v1.9**、SKILL.md 自身版本未动 ⇒ **L4 golden 不重跑**）；新增 §1.2.5 把域口径写死。**唯一未就绪项 = TC-G-12**（`internal/qunarlist/request.go` 仍按整份凭证拼 Cookie 头）⇒ 即 §6.29 三-1 在修的 `ctx_ca671916f544` ⇒ 落地后由测试侧复跑该条并把状态改为「已就绪 + 复跑结论」。**PM 不代改用例集**（全程由测试侧维护）。
+**八、独立复跑结论（worker `ctx_f9e00ecafc39`；干净检出 `/tmp/fm-rerun-i2223` @ `ca4272c`；报告 `docs/handoff-item22-item23-independent-rerun-report.md`（**PM 入库**）；模型 30 次 / 工具 47 次）**：
+
+1. **四条命令全绿**：`gofmt -l .` / `go build ./...` / `go vet ./...` **零输出**；`go test ./... -count=1` 退出码 0、**0 FAIL**（顶层 387 + 子用例 176 = **563 PASS**，SKIP 0；19 包 = 15 ok / 4 无测试文件 / 0 FAIL）。
+2. **四类失败文案逐字一致**（脚本全等比较，非目视）：`browser_unavailable` PRD L538 ↔ `reauth.go:34`、`login_abandoned` L539 ↔ `:36`、`login_state_missing` L540 ↔ `:38`、`credential_store_unwritable` L541 ↔ `:40` ⇒ **4/4 字节级零差异**；`errorType` 映射链 `apperr.go:296-303` → `reauth.go:146-160` 实证闭环。
+3. **对外字段集零变化**：`git diff b9e79d4..ca4272c -- internal/mcpserver/` = **0 字节**。
+4. **L4 golden 基准未变 ⇒ 不需重跑**：规格与 `SKILL.md` 各只改 1 行且均为 PRD 版本指针行（规格 L23、SKILL.md L14，v1.11 → v1.12），规格版本仍 v1.9；两 commit 间**五节整段 SHA-256 比对 10 处摘要全部相同**（逐字节未变）；仓库无 L4 专用比对脚本（该 golden 按设计是手工逐字 diff），但 `TestGoldenToolSchemas` 与 `TestGoldenToolSchemasTwoCopiesIdentical` 均 PASS 且 golden 文件本轮未改。
+5. **域判定三处共用的实证**：`internal/credential/credential.go:218`（`DomainInScope` + `QunarRootDomain`）、`internal/cdp/cdp.go:624`、`internal/qunarlist/cookies.go:63`（`DomainCoversHost`）；全仓定义只有 `internal/credential/domain.go:39` 与 `:55` 两处，`internal/qunarlist` 的 11 个 Go 文件**零域判定逻辑** ⇒ **无第二份实现**（`cdp.go:564` 的 `strings.Contains(pageURL,"qunar.com")` 属页面 URL 判定，不是 cookie 域判定）。
+6. **符号清单 §1 仍不完整（已知缺口，待刷新）**：缺失恰好 3 个导出符号 —— `DomainCoversHost` / `DomainInScope` / `QunarRootDomain`（现状 22 个导出符号 vs §1 的 19 个，反向多列为 0）；且 §1 该节「来源 commit」仍写 `ac6038b`（实际已到 `285f344`）⇒ 另派刷新（**只改 §1 的 `internal/credential` 小节 + 来源 commit 行，不动 §6.2 指针、不动五节**）。
+7. **未确证 / 偏离**：假成功根因是否消除**必须真机轮次验证**（本轮不触网、不登录）；L4 无现成自动比对工具（以脚本字节级比对替代）；SKILL.md §3.1 与规格 §3.1 的 D-02 差异是既有漂移、两 commit 间未变化（非本轮引入）；报告原落 /tmp，**PM 已入库**。
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
