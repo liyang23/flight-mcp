@@ -105,7 +105,7 @@ reference/channel-facts.yaml        （修改，只动 qunar_list 一节）
 - **没有** `price` / `ticketPrice` / `buildPrice` / `lowestPrice` / `salePrice`；`binfo` 里也**没有任何**价格键；`bizVendorPrice`（74 条才有）里有个 `totalPrice`，但那是供应商价块的同名键，不是条目价。
 - ⇒ 本段取 **`totalPrice`**（`minPrice` 等价兜底）。
 
-### 5.3 每条航班的键名（26 个，只列名字与类型）
+### 5.3 每条航班的键名（**条目键并集 26 键**，单条直飞 17/18 键、中转 23/24 键；只列名字与类型）
 
 | 键 | 类型 | 键 | 类型 |
 | --- | --- | --- | --- |
@@ -116,6 +116,9 @@ reference/channel-facts.yaml        （修改，只动 qunar_list 一节）
 | **`totalPrice`** | **string** | **`minPrice`** | **string** |
 | `cat` / `code` / `discountStr` / `fontName` | string | `fewTicketStr` / `extparams` / `flightKey` / `shadow` | string |
 | `type` / `recordType` / `mixCodeShare` | int | `crossDayDesc` / `mixFlightName` / `transCity` / `transTime` / `transNotice` | string（中转 26 条有） |
+
+> ⚠️ **口径澄清（本节标题的「26 键」是并集口径，不是「每条 26 键」）**：上表列的是**条目键并集 26 个**；**单条并非 26 键** —— 直飞条目少 `binfo1`/`binfo2`/`transCity` 等中转键。实测分布 **17 键 ×115 条 / 18 键 ×123 条 / 23 键 ×16 条 / 24 键 ×9 条**（共 **4 种键集合变体**，**首条直飞是 18 键**；来自第 5 轮段 2 真机报告 `docs/handoff-item23-live-verify-round5-seg2-report.md` §4⑥ / D-5，与本节 26 键**逐名一致**）。
+> ⇒ **实现只依赖 `data.flights[]` + `totalPrice`（回退 `minPrice`）且价格为纯数字串** ⇒ 夹具**不必**复刻 13 顶层键 / 26 条目键的全貌。
 
 **`binfo`（直飞航段信息，26 个键）**：`airCode`(array) / `name`(array) / `depAirport` / `arrAirport` / `depCity` / `arrCity` / `depTerminal` / `arrTerminal` / `depTime` / `arrTime` / `depDate` / `arrDate` / `totalDuration` / `transCity` / `transNotice` / `transInfo`(object) / `codeShare`(int) / `crossDayDesc` / `bigTripNameUrl` / `smallTripNameUrl` / `arrAirportHighlight`(bool) / `depAirportHighlight`(bool) / `mainCarrierSimpleNameAndNo` / `depAirportId` / `arrAirportId` / `mainCarrier`(string，86/125 条有)。
 
