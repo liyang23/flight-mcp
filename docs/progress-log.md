@@ -525,6 +525,29 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 
 **五、owner 侧**：凭证 +24h 有效 ⇒ 任务 A / B / C **不需要重新登录**；只有任务 E（隔离目录里、用**默认落地页**的登录流复验）需要 owner 在弹出的 Chrome 窗口里配合一次。
 
+### 6.28 真机验证第二轮收工（`8d16abb`）：A 未达成 / E 达成 / 根因 = 会话判定未按域 ⇒ 派「按域走通」修复
+
+**一、本轮结果**（worker `ctx_3af908ee08f9`，spec `docs/handoff-item23-live-verify-round2.md`，报告 `docs/item23-live-verify-round2-report.md`，提交 `8d16abb` —— 只提报告一个文件、**零代码改动**、临时目录 `/tmp/fm-live-round2` 已按要求清理并登记；模型 60 次 / 工具 89 次）：
+
+- **A（`qunar_list` 出真实报价）未达成，但形态前进**：上游从 `signature_failed` 变成 **`code=8`** ⇒ 对外 `errorType=CredentialExpired` / class=credential_invalid ⇒ **sidecar 采集侧已生效**（不再是采不到头）。
+- **B / C 已实测**（首批三渠道同跑与上游码实测数据见报告）。
+- **D**：**③ 已确证**（注入 cookie 后页面自己那条列表请求**确实带** `pre` / `csht` / `wps` / 6 位 hex token 头）、**④ 已确证**（空值 `csht` 没被真实 `allHeaders()` 丢掉）、**⑤ 仍未确证**（注入后上游返回码分布：浏览器侧采样失败且上游请求预算用尽）。
+- **E（登录流修复真机复验）达成**：默认落地页 + 隔离 profile 下**不再 2 秒误判** `login_state_missing`（撑满 303 秒后返回 `login_abandoned`）⇒ 登录流那两处修复（`649977c`）**有效**；owner 未在窗口内完成登录 ⇒ PM 授权的追加跑批**按前置条件未执行**；**owner 现有凭证未被改动**。
+
+**二、根因（报告 §6 的关键事实）**：
+
+- 凭证里 25 条 cookie **全部带非空域**（捕获侧 `internal/cdp/cdp.go:424-462` 用 `Storage.getCookies`，**本来就带域**）；其中 **16 条在去哪儿域区**（`.qunar.com` / `m.flight.qunar.com` / `.log.flight.qunar.com`）里 **没有 `JSESSIONID`**；唯一的 `JSESSIONID` 与 `_gc_usr_id_*` / `_gc_s_*` 全在**外域**（`mpassport.huazhu.com` / `m.huazhu.com`）。
+- ⇒ **上一轮那次「登录成功」是假成功**：登录成功判据（`internal/cdp` 的 `loginSucceeded` / `hasLoginStateCookie`）与 `internal/credential` 的 `HasSession()` **只看 cookie 名、不看域** ⇒ passport 域的 `JSESSIONID` 一出现就判定成功、提前返回 ⇒ 捕获**没等到** `user.qunar.com` 域的会话 cookie 落定 ⇒ 凭证里没有可用会话 cookie ⇒ 上游 `code=8`。
+- 附带发现：`internal/qunarlist` 的「Domain 为空 ⇒ 按列表页 URL 兜底作用域」是**跨域 cookie 冒充去哪儿域会话**的入口（本轮这份凭证域全非空 ⇒ 没触发，但**要一并修**）。
+
+**三、PM 裁定与派工**：
+
+1. **根因属代码缺陷**（PRD §3.7.2 第 6 步本就写「读取 .qunar.com 域 cookie」，是实现没落实）；但「登录成功判据」的**成功条件加严**确属口径变更 ⇒ **PRD v1.11 → v1.12**（与先前排期的成功判据澄清**合并成一次**，不连升两版）。
+2. 派 `docs/handoff-item23-domain-scoped-session.md`（**唯一写入者**）：① 登录成功判据加域条件（域判定抽成**三处共用**的同一函数）；② 判据满足时要拿到**新落定**的会话 cookie 快照；③ `internal/qunarlist` 空域兜底取消；④ PRD v1.12 + 规格 / `SKILL.md` / 符号清单 §6.2 三处指针同步（**规格版本不动 ⇒ L4 golden 不重跑**；用例集指针由测试侧同步，PM handoff）。**本轮不触网、不登录**。
+3. **下一轮真机复验**：需要 owner 配合一次真实登录（**已挂 item 22 等 owner 给配合窗口**）；边界不变（每渠道 ≤2 次、遇风控即停、真实载荷不入库、明文不回显）。
+4. 遗留：**D⑤**（注入后上游返回码分布）仍未确证，随下次真机轮看。
+5. 教训：真机轮预算 **≤50 模型偏紧**（本轮 60 次）⇒ 下一轮真机轮预算放宽到 ≤80 模型 / ≤110 工具。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
