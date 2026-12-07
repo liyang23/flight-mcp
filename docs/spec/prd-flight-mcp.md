@@ -1,7 +1,7 @@
 # 细化需求说明：flight-mcp —— Go 版多渠道比价 MCP 服务 + 行程票价建议 skill
 
-- 文档版本：**v1.11**
-- 日期：2026-12-06（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 于 2026-12-05 同日增补；v1.9 / v1.10 / v1.11 于 2026-12-06）
+- 文档版本：**v1.12**
+- 日期：2026-12-07（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 于 2026-12-05 同日增补；v1.9 / v1.10 / v1.11 于 2026-12-06；v1.12 于 2026-12-07）
 - 作者：老四-产品（v1.3 的改动由 大姐夫-研发 按 李阳-项目经理 的裁定代改，老四-产品复核并补全 §11 Q10 及相关条目）
 - 需求方：李阳-项目经理（转 owner 2026-12-05 两句话需求 + 三条追加决定）
 - 实施： 大姐夫-研发　　测试： 老大-测试
@@ -94,6 +94,15 @@
 9. **§4.7 渠道健康工具同步（补齐 v1.10 裁定）**：`check_channel_health` 的 `supportedChannels` **只列首批三个国内线渠道**（`qunar_lowprice` / `qunar_list` / `fliggy_domestic`）；延后渠道一律进 `deferredChannels` —— `fliggy_intl_detail`（需人机验证（x5），与 cookie 无关，走 sidecar，二期）与 **`fliggy_intl_calendar`（国际线，owner 2026-12-06 拍板首批只做国内线，本期不实现）**。**`supportedChannels` / `deferredChannels` 两个字段本身、类型与结构未变**，只是取值随首批范围收窄而同步 —— 避免把「没有直连适配器、首批明确不实现」的渠道列进受支持清单，**对外不再声称首批支持国际日期级比价**。显式点名 `fliggy_intl_calendar` 仍然合法：`channels` 里如实报它的健康状态，但它**不进 `supportedChannels`**、仍在 `deferredChannels` 里（同一工具不出现两套标准）。
 
 **v1.11 澄清 ①**（李阳-项目经理 2026-12-06 裁定；**只把已落地的失败体口径写回正文** ⇒ 版本号 +1）—— `reauth_channel` 失败体口径落地（工具级失败：`ok=false`、带 `data` 只装 `coverage`；`InvalidArgument` 不带 `data`）；§4.0 L565 与 §3.7.3 L529 两处正文对齐（item 22 第 1 期复核 P1-2）。**对外字段集、类型、嵌套结构、判定语义与逐字话术取值一律未变**（实现侧早已按此口径落地于 commit `ac6038b`，本次是文档回写）。**指针待同步（本次按派工硬边界未动）**：SKILL.md §0 的 PRD 版本指针、skill 规格「与 PRD 的分工」的 PRD 版本指针、用例集头部指针、台账基准链 —— 仍指向 PRD v1.10。
+
+**v1.12 变更**（李阳-项目经理 2026-12-07 裁定；**登录成功判据加严 = 口径变更** ⇒ 版本号 +1）—— §3.7.2 第 6 步的「缺 / 取到 `JSESSIONID`」二分改写成**按域**的明确口径：
+
+1. **会话 cookie 必须域覆盖去哪儿域区**：`.qunar.com` 或其子域（如 `user.qunar.com` / `flight.qunar.com` / `m.flight.qunar.com`）；**外域 passport cookie 不算会话**（`mpassport.huazhu.com` / `m.huazhu.com` / `.huazhu.com` 上的同名 `JSESSIONID` 一律不算）。
+2. **成功判据 = 域合格的 `JSESSIONID`** **且**（**曾观测到登录页** **或** **域合格的登录态标志 cookie**）—— 登录态标志 cookie（`_gc_usr_id_*` / `_gc_s_*`）**同样必须同域**。
+3. **判据在等待窗口内一直不满足** ⇒ **如实失败**，沿用既有失败类与逐字文案（`login_state_missing`，§3.7.3）。
+4. **依据**：真机验证第二轮实测（`docs/item23-live-verify-round2-report.md` §1.3 / §6.1）—— 上一轮那次「登录成功」是**假成功**（只看 cookie 名、不看域 ⇒ 外域 passport 的 `JSESSIONID` 一出现就判成功、提前返回 ⇒ 凭证里没有一条去哪儿域的会话 cookie ⇒ 上游 `code=8`）。
+5. **四类失败的 `errorType` 与逐字文案一字未动**（§3.7.3）；**对外字段集 / 类型 / 嵌套结构 / 判定语义 / `priceBasis` / `comparable` 一律未变**（本次只澄清**登录成功判据**的域口径）。
+6. **三处指针同步**（**只改版本指针**）：skill 规格「与 PRD 的分工」的 PRD 版本指针、SKILL.md §0 指针表、`docs/step1-symbol-inventory.md` §6.2 指针表（PRD 指针行 + 变更记录追加一行）。**skill 规格版本不动（仍 v1.9）** ⇒ **L4 golden 基准仍 = 规格 v1.9 的五节，不重跑**（PRD 不是基准文件，只是条件性第二来源；本次改动不涉及规格那五节引用的 PRD 逐字文案）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧把指针从 v4.28 同步到 v4.29。
 
 ---
 
@@ -505,8 +514,13 @@ flight-mcp（Go 服务，stdio）
 5. 用户：在打开的浏览器窗口里自行完成登录
    （手机号 + 滑块 + 短信验证码，**服务不代填、不代解滑块、不读短信**）
 6. 服务：在浏览器上下文中读取 .qunar.com 域 cookie
-   ├─ 缺 JSESSIONID → 返回 login_state_missing（§3.7.3）
-   └─ 取到 → 提取 JSESSIONID 等会话 cookie
+   ├─ **会话 cookie 必须域覆盖去哪儿域区**（`.qunar.com` 或其子域，如 `user.qunar.com` /
+   │  `flight.qunar.com` / `m.flight.qunar.com`）—— **外域 passport cookie 不算会话**
+   │  （`mpassport.huazhu.com` / `m.huazhu.com` / `.huazhu.com` 上的同名 `JSESSIONID` 一律不算）
+   ├─ **成功判据 = 域合格的 `JSESSIONID`** 且（**曾观测到登录页** 或 **域合格的登录态标志
+   │  cookie**）—— 登录态标志 cookie（`_gc_usr_id_*` / `_gc_s_*`）**同样必须同域**
+   ├─ 判据在等待窗口内一直不满足 → 返回 login_state_missing（§3.7.3）
+   └─ 判据满足 → 提取 JSESSIONID 等会话 cookie（取当次快照，含刚种下的会话 cookie）
 7. 服务：写入 ~/.config/flight-mcp/credentials.json
    （目录 700 / 文件 600，仓库外；写不进去 → 返回 credential_store_unwritable）
 8. 服务：返回**指纹化**结果（不回显明文）
