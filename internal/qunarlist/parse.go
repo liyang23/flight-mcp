@@ -352,15 +352,19 @@ func pickPrice(item map[string]any) (int64, string) {
 
 // decodedPriceKeys 是**解码形态**下的价格候选键名（顺序即回退顺序）。
 //
-// ⚠️ 口径偏离（待 PM 追认，见本轮报告 §偏离登记）：既有 pickPrice 把 totalPrice
+// ⚠️ 口径偏离（**PM 已追认**，见台账 docs/progress-log.md §6.29「二十二、第 5 轮段 1
+// 收工」第 4 条「PM 裁定（追认 worker 报的口径偏离）」）：既有 pickPrice 把 totalPrice
 // 归为「含税 / 其它口径价，一律不取」—— 那是**照飞猪口径**写的（飞猪的 totalPrice
 // 是合成价）。去哪儿登录态列表的实测形态里，条目上**只有** totalPrice 与 minPrice
-// 两个价格键（151/151 条上两者取值完全相同、纯数字串），**没有** price /
+// 两个价格键（153/153 条上两者取值完全相同、纯数字串），**没有** price /
 // ticketPrice / buildPrice / lowestPrice / salePrice，binfo 里也没有任何价格键
 // ⇒ 不取它就永远没价（老实现正是这样 0 条的）。
 //
 // 本轮**不改** pickPrice（老形态兼容分支与它的单测保持原样），
-// 只在解码形态上取 totalPrice ⇒ priceBasis 仍恒为 tax_unknown。
+// 只在解码形态上取 totalPrice ⇒ priceBasis 恒为 tax_excluded
+// （口径已于 2026-12-07 V2′ 实测确证为「不含税」：列表价 == 同航班同 vendor 的票面价，
+// 上游下单页明细明示「以下价格不含机建燃油」；结论文档见 docs/qunar-list-price-basis.md）。
+// 对外取值与 note 一律由 internal/price 的常量表盖章，本包不另写一套。
 var decodedPriceKeys = []string{"totalPrice", "minPrice"}
 
 // pickDecodedPrice 取解码形态下的价格（元）与来源标记。
@@ -431,7 +435,8 @@ func priceBlocks(item map[string]any) []priceBlock {
 // 口径纪律：kind / priceBasis / note / 渠道标签一律由 internal/price 的常量表盖章
 // （price.Stamp），本包**不**另写一套，也**不改**那张表。
 //
-// 去哪儿列表的含税口径**未实测确证** ⇒ PriceBasis 恒为 tax_unknown（常量表已定）。
+// 去哪儿列表的含税口径**已实测确证为「不含税」**（V2′ 实测，2026-12-07）
+// ⇒ PriceBasis 恒为 tax_excluded（常量表已定；结论文档见 docs/qunar-list-price-basis.md）。
 func (f flight) quote(date, dep, arr string, observedAt time.Time) (price.Quote, error) {
 	if f.Price <= 0 {
 		return price.Quote{}, apperr.New(apperr.ErrNoData, apperr.ClassNoData,

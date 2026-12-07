@@ -54,9 +54,9 @@ var bases = []Basis{
 		Channel:            channelid.QunarList,
 		Label:              "去哪儿列表",
 		Kind:               KindFlightDetail,
-		PriceBasis:         PriceBasisTaxUnknown,
-		Note:               "来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低",
-		TaxConfirmed:       false,
+		PriceBasis:         PriceBasisTaxExcluded,
+		Note:               "来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低",
+		TaxConfirmed:       true,
 		DefaultDetailLevel: DetailLevelList,
 	},
 	{
@@ -130,7 +130,8 @@ func EvaluateComparable(kind Kind, priceBasis PriceBasis) bool {
 // BasisComparable 按渠道常量表推导该渠道的可比性。
 //
 // route_min 类渠道（qunar_lowprice、fliggy_intl_calendar）恒 false；
-// qunar_list 与 fliggy_domestic 因含税口径未确证（tax_unknown）恒 false；
+// fliggy_domestic 因含税口径未确证（tax_unknown）恒 false；
+// qunar_list 的口径已确证为 tax_excluded（票面价不含机建与燃油）⇒ 公式只认 tax_included ⇒ 仍为 false；
 // fliggy_intl_detail 为 flight_detail + tax_included，按公式为 true。
 func BasisComparable(id channelid.ID) bool {
 	b, ok := BasisOf(id)
@@ -286,10 +287,13 @@ func ExpectedQunarListPriceBasis() PriceBasis {
 
 // QunarListPriceBasisConfirmed 报告去哪儿列表的含税口径是否已实测确证。
 //
-// 已确证（含税）时，bases 里该渠道的 priceBasis 必须是 tax_included，
-// 且 comparable 由公式自动变为 true（PRD §3.2 / AC-2.13）。
+// 「已确证」= 结论文档给出的取值不是 tax_unknown（含税 tax_included 与不含税 tax_excluded 都算确证）；
+// 判不出来（tax_unknown）才是未确证。
+//
+// 注意：**确证 ≠ 可比** —— 公式只认 tax_included（PRD §3.2 / AC-2.10），
+// 所以本渠道确证为 tax_excluded 后 comparable 仍为 false。
 func QunarListPriceBasisConfirmed() bool {
-	return ExpectedQunarListPriceBasis() == PriceBasisTaxIncluded
+	return ExpectedQunarListPriceBasis() != PriceBasisTaxUnknown
 }
 
 // NewQuote 按「渠道 + 日期 + 总价（分）」便捷构造一条已盖章的报价。

@@ -38,9 +38,9 @@ func TestBasisTableVerbatim(t *testing.T) {
 			channel:      channelid.QunarList,
 			label:        "去哪儿列表",
 			kind:         KindFlightDetail,
-			priceBasis:   PriceBasisTaxUnknown,
-			note:         "来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低",
-			taxConfirmed: false,
+			priceBasis:   PriceBasisTaxExcluded,
+			note:         "来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低",
+			taxConfirmed: true,
 			detailLevel:  DetailLevelList,
 		},
 		{
@@ -235,7 +235,7 @@ func TestComparablePerChannel(t *testing.T) {
 		reason  string
 	}{
 		{channelid.QunarLowprice, false, "route_min 恒不可比，与税口径是否确证无关"},
-		{channelid.QunarList, false, "登录态渠道口径未确证，恒不可比"},
+		{channelid.QunarList, false, "口径已确证为不含税，公式只认 tax_included，恒不可比"},
 		{channelid.FliggyIntlCalendar, false, "route_min 恒不可比，与税口径是否确证无关"},
 		{channelid.FliggyIntlDetail, true, "flight_detail + tax_included，按公式为 true"},
 	}

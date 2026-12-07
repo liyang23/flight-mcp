@@ -11,8 +11,8 @@ description: 机票比价与行程票价建议。跨渠道比价、找更便宜�
 
 | 事项 | 权威 |
 |---|---|
-| 判定口径（阈值 R-1..R-10、报价模型、价格口径、错误语义、工具契约、首批渠道范围） | `docs/spec/prd-flight-mcp.md`（PRD，当前 v1.14） |
-| skill 侧怎么用这些口径（调用什么、拿什么字段、怎么呈现、逐字话术） | `docs/spec/skill-flight-price-planner.md`（规格，当前 v1.11） |
+| 判定口径（阈值 R-1..R-10、报价模型、价格口径、错误语义、工具契约、首批渠道范围） | `docs/spec/prd-flight-mcp.md`（PRD，当前 v1.15） |
+| skill 侧怎么用这些口径（调用什么、拿什么字段、怎么呈现、逐字话术） | `docs/spec/skill-flight-price-planner.md`（规格，当前 v1.12） |
 | 渠道事实（`kind` / `priceBasis` / `comparable` / `note` / `detailLevel`） | `reference/channel-facts.yaml`，与 PRD §3.2 对齐 |
 
 **冲突处理**：口径一律以 PRD 为准。唯一以本 skill 规格为准的是**逐字话术**（§6）与**职责边界**（§1）。
@@ -158,7 +158,7 @@ skill 组装每条建议时，下列字段**一个都不能少**（缺数据的�
 |---|---|---|---|---|
 | `fliggy_domestic` | 飞猪国内 | `flight_detail` → 航班明细价 | `list` → 明细（带时刻） | 「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」 |
 | `qunar_lowprice` | 去哪儿低价库 | `route_min` → 航线级聚合价 | `lowest` → 仅价 | 「去哪儿为航线级聚合参考价，新机场可能偏高」 |
-| `qunar_list` | 去哪儿列表（登录态） | `flight_detail` → 航班明细价 | `list` → 明细（带时刻） | 「来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低」 |
+| `qunar_list` | 去哪儿列表（登录态） | `flight_detail` → 航班明细价 | `list` → 明细（带时刻） | 「来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低」 |
 | `fliggy_intl_calendar`（**延后（不在首批）**） | 飞猪国际日历 | `route_min` → 航线级聚合价 | `calendar` → 日期粒度 | 「日期粒度最低价，无起降时刻，仅供国际线日期级比价」 |
 | `fliggy_intl_detail` | 飞猪国际明细（二期·experimental） | `flight_detail` → 航班明细价 | `list` → 明细（带时刻） | 「国际线明细级报价（fixture 回放口径）」 |
 

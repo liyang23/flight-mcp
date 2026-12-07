@@ -19,7 +19,7 @@
     "排序三键：totalPrice 升序 → totalDurationMin 升序（null 排最后）→ channel 字典序。",
     "第 1、2 条同价 280 元且都没有时长：按第三键 channel 字典序，fliggy_domestic 在 qunar_list 前。",
     "第 3、4 条同价 310 元：一条有 165 分钟、一条时长缺失，有时长的排前面。",
-    "本批三条渠道的 comparable 均为 false（qunar_lowprice 是 route_min 恒不可比；qunar_list 与 fliggy_domestic 的 priceBasis 是 tax_unknown 口径未确证），因此 cheapest 为 null（PRD §3.2 第 2 条 / AC-1.6）。",
+    "本批三条渠道的 comparable 均为 false（qunar_lowprice 是 route_min 恒不可比；qunar_list 的 priceBasis 是 tax_excluded（口径已实测确证为不含税，但公式只认 tax_included，仍不可比）；fliggy_domestic 的 priceBasis 是 tax_unknown 口径未确证），因此 cheapest 为 null（PRD §3.2 第 2 条 / AC-1.6）。",
     "cheapestAny 显式给出列表最低价 280 元，即使它不可比：不可比不等于可以藏起来（PRD §3.2 第 4 条 / AC-1.7）。"
   ]
 }

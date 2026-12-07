@@ -3848,7 +3848,7 @@ type Violation struct {
 | 渠道 `go_id` | 渠道标签 | `kind` | `priceBasis` | `comparable` | 默认 `detailLevel` | `note`（固定文案，逐字） |
 |---|---|---|---|---|---|---|
 | `qunar_lowprice` | 去哪儿低价库 | `route_min` | `tax_included` | **false** | `lowest` | 去哪儿为航线级聚合参考价，新机场可能偏高 |
-| `qunar_list` | 去哪儿列表 | `flight_detail` | `tax_unknown` | **false** | `list` | 来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低 |
+| `qunar_list` | 去哪儿列表 | `flight_detail` | `tax_excluded` | **false** | `list` | 来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低 |
 | `fliggy_domestic` | 飞猪国内 | `flight_detail` | `tax_unknown` | **false** | `list` | 飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价 |
 | `fliggy_intl_calendar` | 飞猪国际日历 | `route_min` | `tax_included` | **false** | `calendar` | 日期粒度最低价，无起降时刻，仅供国际线日期级比价 |
 | `fliggy_intl_detail` | 飞猪国际明细 | `flight_detail` | `tax_included` | **true** | `list` | 国际线明细级报价（fixture 回放口径） |
@@ -3946,11 +3946,11 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 
 | 项 | 值 | 来源（`grep -n` 实测，非凭印象） |
 |---|---|---|
-| PRD 版本号 | **v1.14** | `docs/spec/prd-flight-mcp.md:3` → `- 文档版本：**v1.14**` |
-| 规格版本号 | **v1.11** | `docs/spec/skill-flight-price-planner.md:3` → `- 文档版本：**v1.11**` |
-| **基线 commit sha** | **`55f62c1`** | = §1 **代码快照基线**（`internal/**` 对齐到哪一笔）：2026-12-07 二次刷新后由 `a71f06a` 前移至 `55f62c1`（本分支 `feature/qunar-list-adapter` 上的提交；**`main` 仍停在 `ed50bfd`**）。⚠️ **该 sha 只表示「§1 快照基线」，不是「L4 golden 在哪一笔上跑的」**——L4 基准是**内容**（规格 v1.11 的 §3.1 / §3.3 / §6 / §7.1 / §8 五节 + 实现物 `SKILL.md`）；本轮基准物自 `784077e` 未变（实测 `git diff --name-only 784077e HEAD -- docs/spec/skill-flight-price-planner.md skills/flight-price-planner/SKILL.md` 为空）⇒ **L4 不重跑，35/0/1 仍有效** |
-| 规格文件自身 commit | `94ac67b`（**已过期**） | `git log -1 -- docs/spec/skill-flight-price-planner.md`（v1.5 落库那笔；**当前以 `git log -1` 输出为准**，现承载 v1.11） |
-| PRD 文件自身 commit | `a1b7013`（**已过期**） | `git log -1 -- docs/spec/prd-flight-mcp.md`（v1.9 澄清五条落库那笔；**当前以 `git log -1` 输出为准**，现 v1.14） |
+| PRD 版本号 | **v1.15** | `docs/spec/prd-flight-mcp.md:3` → `- 文档版本：**v1.15**` |
+| 规格版本号 | **v1.12** | `docs/spec/skill-flight-price-planner.md:3` → `- 文档版本：**v1.12**` |
+| **基线 commit sha** | **`55f62c1`** | = §1 **代码快照基线**（`internal/**` 对齐到哪一笔）：2026-12-07 二次刷新后由 `a71f06a` 前移至 `55f62c1`（本分支 `feature/qunar-list-adapter` 上的提交；**`main` 仍停在 `ed50bfd`**）。⚠️ **该 sha 只表示「§1 快照基线」，不是「L4 golden 在哪一笔上跑的」**——L4 基准是**内容**（规格 v1.12 的 §3.1 / §3.3 / §6 / §7.1 / §8 五节 + 实现物 `SKILL.md`）。⚠️ **2026-12-07（V2′ 回填批次）：§1 相对当前 `internal/**` 已漂移** —— `internal/price/basis.go` 的 `bases` 表改了（`qunar_list` ⇒ `tax_excluded` / `taxConfirmed: true` / 新 `note`）、`QunarListPriceBasisConfirmed()` 语义改成「!= `tax_unknown`」⇒ **§1 的 `internal/price` 小节须重刷、§6.2 的 sha 须随之前移**（§6.3 规则 3；**§1 刷新是独立派工**）。**L4 只取五节、不取 §1 ⇒ 该漂移不影响 L4 结论**。 |
+| 规格文件自身 commit | `94ac67b`（**已过期**） | `git log -1 -- docs/spec/skill-flight-price-planner.md`（v1.5 落库那笔；**当前以 `git log -1` 输出为准**，现承载 v1.12） |
+| PRD 文件自身 commit | `a1b7013`（**已过期**） | `git log -1 -- docs/spec/prd-flight-mcp.md`（v1.9 澄清五条落库那笔；**当前以 `git log -1` 输出为准**，现 v1.15） |
 | 实现物（被测对象）commit | `b5f3624`（**已过期**） | `git log -1 -- skills/flight-price-planner/SKILL.md`（**实现物会继续变，不进基准**） |
 
 > **变更记录**
@@ -3962,6 +3962,7 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 > - **2026-12-07（覆盖缺口说明对齐批次：基准指针前移）**：规格 v1.9 → **v1.10**（§6.2「渠道覆盖缺口」模板去掉 `{渠道名}` 与「不覆盖」之间的空格 —— 原模板填出来带空格、与 §8.1 golden 块**自相矛盾**；§7.1 表下注补一段 `coverage` 取值口径）、PRD 指针 v1.12 → **v1.13**（§3.4 偏差表与处理列统一到「大兴/浦东/天府」、`coverage.note` 取值规则写死、追认 `data.notes[]` 双写、§7.1「渠道正常但无报价」行 coverage 列写明读法、新增 AC-5.11）⇒ §6.2 的版本号与来源行一并更新。**⇒ L4 golden 基准换规格 v1.10 的五节（§3.1 / §3.3 / §6 / §7.1 / §8）**，**§6 与 §7.1 落在基准五节内 ⇒ 按 §6.3 规则 4 需复跑**（PM 另派独立 worker；本次只交改动 + 逐字对平 + 受影响条目清单）。**§1 符号清单本轮未刷新** ⇒ §6.2 的**基线 commit sha 仍为 `a71f06a`**（**L4 只取五节、不取 §1，不影响 L4 结论**）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧同步头部指针。
 > - **2026-12-07（登录成功判据换锚批次：基准指针前移）**：规格 v1.10 → **v1.11**（§6.4 表的 `login_state_missing` 逐字跟着 PRD 改：括号里由「缺 JSESSIONID」改成「**缺登录态标志**」）、PRD 指针 v1.13 → **v1.14**（§3.7.2 第 6 步成功判据**换锚**：从「域合格的 `JSESSIONID` 且（曾观测到登录页 或 域合格的 `_gc_*`）」换成「`.qunar.com` 上那 8 条**登录态标志** cookie 齐备且域覆盖列表页 host」；§3.7.3 / §7.1 / §4.0 错误语义表 / §4.8 AC 表同步）⇒ §6.2 的版本号与来源行一并更新。**⇒ L4 golden 基准换规格 v1.11 的五节（§3.1 / §3.3 / §6 / §7.1 / §8）**，**§6（§6.4 落在 §6 内）落在基准五节内 ⇒ 按 §6.3 规则 4 需复跑**（PM 另派独立 worker；本次只交改动 + 逐字对平 + 受影响条目清单）。**§1 符号清单本轮未刷新**（`internal/credential` 新增 `QunarLoginStateCookieNames` / `HasQunarLoginState`，`internal/cdp` 的 `loginSucceeded` 换成单参签名）⇒ §6.2 的**基线 commit sha 仍为 `a71f06a`**（**L4 只取五节、不取 §1，不影响 L4 结论**）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧同步头部指针。
 > - **2026-12-07（§1 二次刷新：18 包逐字节一致 + 基线指针前移）**：§1 重刷 4 个漂移小节（`internal/apperr` / `internal/credential` / `internal/price` / `internal/qunarlist`）、**补建 `internal/cdp` 一节**（§1 此前 17 节 → 现 **18 节** = 仓库 `go list ./internal/...` 的 18 个包）、全部小节「来源 commit」行按 §5 口径（`:!*_test.go`）前移；PM 独立复核 **18/18 包逐字节 diff = 0 行**（worker 提交 `03226aa`，父 `55f62c1`）⇒ **§6.2 基线 sha `a71f06a` → `55f62c1`**（§6.3 规则 3：§1 基线前移 ⇒ 本节同步前移）。**规格 v1.11 / PRD v1.14 均未动 ⇒ L4 golden 基准物未变 ⇒ 不重跑**（结论 35/0/1 仍有效）。
+> - **2026-12-07（`qunar_list` 税口径实测确证批次：基准指针前移）**：规格 v1.11 → **v1.12**（§3.3 固定映射表 `qunar_list` 行的 `note` 列随 PRD v1.15 逐字切换：「口径待实测确证」→「票面价不含机建与燃油」；`comparable` 仍 `false`，其余一律未动）、PRD 指针 v1.14 → **v1.15**（`qunar_list` 的 `priceBasis` 由 `tax_unknown` 实测确证为 `tax_excluded`）⇒ §6.2 的版本号与来源行一并更新，**§3 的「渠道 → kind / priceBasis / comparable 对照表」`qunar_list` 行同步**（`tax_excluded` + 新 `note`）。**⇒ L4 golden 基准换规格 v1.12 的五节（§3.1 / §3.3 / §6 / §7.1 / §8）**，**§3.3 落在基准五节内 ⇒ 按 §6.3 规则 4 需复跑**（PM 另派独立 worker；本次只交改动 + 逐字对平 + 受影响条目清单 D-06）。**§1 符号清单本轮未刷新**（`internal/price/basis.go` 改了 ⇒ §1 的 `internal/price` 小节已漂移，sha 须在 §1 刷新后前移；**L4 只取五节、不取 §1，不影响 L4 结论**）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧同步头部指针与 AC-2.9 / AC-2.11 期望值。
 
 ### 6.3 使用规则
 

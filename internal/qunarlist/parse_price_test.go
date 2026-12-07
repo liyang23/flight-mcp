@@ -138,8 +138,8 @@ func TestQuote_NestedPriceStillQuotes(t *testing.T) {
 	if q.TotalCents != 30000 {
 		t.Errorf("总价（分）= %d，期望 30000", q.TotalCents)
 	}
-	if q.PriceBasis != price.PriceBasisTaxUnknown {
-		t.Errorf("含税口径 = %q，期望 %q（口径表未改）", q.PriceBasis, price.PriceBasisTaxUnknown)
+	if q.PriceBasis != price.PriceBasisTaxExcluded {
+		t.Errorf("含税口径 = %q，期望 %q（V2′ 实测确证为不含税）", q.PriceBasis, price.PriceBasisTaxExcluded)
 	}
 }
 

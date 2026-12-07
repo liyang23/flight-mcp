@@ -297,10 +297,10 @@ func TestQunarList_HappyPath(t *testing.T) {
 	if first.Kind != price.KindFlightDetail {
 		t.Errorf("粒度 = %q，期望 flight_detail", first.Kind)
 	}
-	if first.PriceBasis != price.PriceBasisTaxUnknown {
-		t.Errorf("含税口径 = %q，期望 tax_unknown（未实测确证）", first.PriceBasis)
+	if first.PriceBasis != price.PriceBasisTaxExcluded {
+		t.Errorf("含税口径 = %q，期望 tax_excluded（V2′ 实测确证为不含税）", first.PriceBasis)
 	}
-	if first.Note != "来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低" {
+	if first.Note != "来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低" {
 		t.Errorf("固定口径提示文案被改动了：%q", first.Note)
 	}
 	if price.QuoteComparable(first) {
