@@ -476,7 +476,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 3. **任务 C（`qunar_list` 真实报价）**：**未达成（0 条）**。三渠道都真发起了查询、`coverage.channelsSkipped` 为空（有凭证即启用），但 `qunar_list` 报 `errorType=ChannelUnavailable` / `class=upstream` / 「上游签名校验失败（signature_failed）」⇒ **done-means ③ 未达成**。两条 sidecar 缺陷已实测确证：`lib/browser.js:63` **缺 `await`** ⇒ `pickHeaders` 恒得 `{}`（实测落盘 `headers` 字段数 = 0）；m 站列表页用现参数**不发 `touchInnerList`**（命中数 = 0）。
 4. **任务 D（首批三渠道同跑）**：`data.quotes` **30 条**，**按 `totalPrice` 升序**（程序化断言成立），min 450 / max 670 / spread 220；`cheapest` = `null`（无 `comparable=true` 报价）、`cheapestAny` = `qunar_lowprice` / 450 / `comparable=false`；`note` = 「本次比价基于 2 个渠道，1 个渠道失败」、`partial=true`；`kind`：`qunar_lowprice` = `route_min`、`fliggy_domestic` = `flight_detail`；**账号级 QPS 限流未触发**；每渠道 ≤2 次。
 5. **任务 E（`credential_store_unwritable` 真机触发）**：**达成**。手法 = 目录 `chmod 0500` **且** `chflags uchg`（单纯 chmod 会被实现自愈：`internal/credential/credential.go:118` 在写入**之前**先 `os.Chmod(dir, 0700)`）；对外 `errorType` 与文案**与 PRD §3.7.3 逐字一致**，失败体带 `data` 且**只装 `coverage`**；**C-12 旧凭证未被清空 / 覆盖**（sha256 前 16 位 / 权限 / 字节数 / mtime 四项与基线一致）；验完权限已恢复（0700 / 0600）。
-6. **PM 裁定七条**：① `waitLogin` 路径② 改为「基线 URL 连续观测 ≥2 次才记 + URL 差异连续 ≥2 次才算」⇒ **派修**（路径① `sawLoginPage` 不许回归）；② 成功判据加严 = `JSESSIONID` **且**（曾观测到登录页 **或** 有 `_gc_usr_id_*` / `_gc_s_*` 登录态 cookie）⇒ **派修**（匿名 passport 页也带 `JSESSIONID`，有假成功风险）；③ sidecar `browser.js:63` 缺 `await` ⇒ **直接修**（sidecar 自身缺陷，不涉对外契约）；④ 签名上下文采集方式 ⇒ **派只读调查**（哪个页面 / 参数能触发带 `pre`/`csht`/`wps` 的列表请求），方案未定前**不改** `internal/qunarlist`；⑤ `fliggy_domestic` 的 `priceBasis` 实测 `tax_unknown` ⇒ **不是缺陷**，是 V2 未授权的既定口径，**不改**（记录在案）；⑥ `credential.Save` 先 `chmod 0700` 与「把目录 chmod 不可写」这一验收手法的落差 ⇒ **改验收手法（用 `uchg`）、不改实现**，并 handoff 测试侧同步用例集；⑦ 两处偏离（登录落地页 wrapper、仓库外一次性 stdio 驱动 `reauth_channel`）**登记**，仓库零改动。
+6. **PM 裁定七条**：① `waitLogin` 路径② 改为「基线 URL 连续观测 ≥2 次才记 + URL 差异连续 ≥2 次才算」⇒ **派修**（路径① `sawLoginPage` 不许回归）；② 成功判据加严 = `JSESSIONID` **且**（曾观测到登录页 **或** 有 `_gc_usr_id_*` / `_gc_s_*` 登录态 cookie）⇒ **派修**（匿名 passport 页也带 `JSESSIONID`，有假成功风险）；③ sidecar `browser.js:63` 缺 `await` ⇒ **直接修**（sidecar 自身缺陷，不涉对外契约）；④ 签名上下文采集方式 ⇒ **派只读调查**（哪个页面 / 参数能触发带 `pre`/`csht`/`wps` 的列表请求），方案未定前**不改** `internal/qunarlist`；⑤ `fliggy_domestic` 的 `priceBasis` 实测 `tax_unknown` ⇒ **不是缺陷**，是 V2 未授权的既定口径，**不改**（记录在案）；⑥ `credential.Save` 先 `chmod 0700` 与「把目录 chmod 不可写」这一验收手法的落差 ⇒ **改验收手法（用 `uchg`）、不改实现**，并 handoff 测试侧同步用例集（**已完成**：测试侧已把用例集 `TC-G-10` 的**输入列**改成「目录 `chmod 0500` **且** `chflags uchg`」并补一句原因（实现写盘前先 `os.Chmod(dir, 0700)` 会自愈，单 chmod 触发不了），**判定列一字未动**、条数 166 / 🔒 47 / 追溯 111-111 未变、`§19.11` 新增 C50 记这处手法修正，**版本仍 v4.28** ⇒ 台账与用例集两侧闭环）；⑦ 两处偏离（登录落地页 wrapper、仓库外一次性 stdio 驱动 `reauth_channel`）**登记**，仓库零改动。
 7. **派工**：`docs/handoff-item23-login-flow-fix.md`（① + ② + ③，**唯一写入者**）+ `docs/handoff-item23-signature-context-probe.md`（④，**只读**，报告落 `/tmp` 不入库）⇒ 同一工作树同一时间只有一个写入者。
 8. **仍未达成**：`qunar_list` 出真实报价并进比价（③）；完整三渠道同跑（④ 的「三渠道」部分）；上游码 → `errorType` 完整映射（`code=8` / `7` / `10004` / `-50` / `0` 均未实测）；账号级 QPS 限流的触发形态（只验证了「不触发」）；含税口径 V2（未授权，维持 `tax_unknown` / `comparable=false`）。
 9. **owner 侧**：本轮登录已完成、凭证 +24h 有效 ⇒ **不需要再登一次**；登录流修好后需 owner 再配合一次端到端验证（与下一轮真实上游验证合并做）。
@@ -490,6 +490,29 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 | 国际 poller sidecar 20 秒 vs 工具级 15 秒 | 二期 sidecar 落地时要定边界：sidecar 启动/抓取超时应 ≤ 工具级预算，否则**整体先中止 → 整体 `Timeout`**，而不是渠道级 `ChannelUnavailable` | 记在案，sidecar 开工时定；**不写进 PRD** |
 | ~~工作区当前是红的~~ | **已解除**（`20244a3`）：测试侧两处旧映射已修（207 / 418 行 → `KindTimeout`，418 行文案改为「整体超时的第 13 个内部 kind；渠道级仍是 network，两者不得同值」）；8 个未跟踪用例文件已由 PM 统一入库。**注意那次复验只证明「已跟踪内容自洽」（第一批实现尚未入库），不是「第一批实现绿」**——见 §6.5 ① | **Go 会编译未跟踪的 `*_test.go`**——「文件不在主干里所以主干绿」这个推理不成立，别拿「主干绿」当信号。改完记得在干净 clone 里重跑该验证 |
 | `Timeout` 成为死枚举 | 只要**渠道级兜底预算不低于**工具级 15 秒即可避免（见第三节第 6 条） | 已写进研发实现约束 |
+
+### 6.26 登录流两缺陷已修（`649977c`）+ 签名上下文根因定位 —— PM 独立复核通过
+
+**一、登录流修**（worker `ctx_ccbff7cb092f`，spec `docs/handoff-item23-login-flow-fix.md`，报告 `docs/handoff-item23-login-flow-fix-report.md`，提交 `649977c`）：4 个文件（`internal/cdp/cdp.go` +90- / `internal/cdp/cdp_test.go` +211- / `scripts/qunar-bella-sidecar/lib/browser.js` +14- / 报告 273 行）。**PM 独立核对通过**：
+
+- 路径①（`sawLoginPage`）**语义未变**（仍是「观测到过登录页 + 现在落在业务页 ⇒ `login_state_missing`」）；
+- 路径② 改为「**基线 URL 连续观测 ≥2 次才记** + 与基线不同**且连续稳定 ≥2 次**才算」；
+- 成功判据 = `HasSessionCookie`（含 `JSESSIONID`）**且**（曾观测到登录页 **或** 有登录态标志 cookie `_gc_usr_id_*` / `_gc_s_*`）；
+- sidecar `allHeaders()` 的 `await` 已补（存 promise、抓头窗口结束后 await + `.catch` 兜空）；
+- **既有两条用例只调整了喂给假服务的时间线（输入），断言一字未动**（diff 内**没有任何 `-` 断言行**；新判据下 `TestRunSuccess` 需补一个登录态 cookie、`TestRunLoginStateMissingWithoutLoginPageFrame` 的落地页需连续出现两次才当得上基线）；
+- PM 自跑 `go test ./internal/cdp/ -count=1` = **ok**；worker 报 `gofmt` / `build` / `vet` 零输出、`go test ./... -count=1` **0 FAIL**（顶层 370 PASS，`internal/cdp` 用例 9 → 15）、sidecar `npm run selftest` 11/11；
+- PRD / 规格 / `SKILL.md` / 台账 / `internal/price` / `redact` / `apperr` **零改动** ⇒ 对外字段集、四类失败逐字文案、`priceBasis` / `comparable` 未动。
+
+**残留边界（如实记录，不掩盖）**：落地页若在重定向发生前**存活 ≥2 秒**（网络慢时可能），仍会被当成基线、随后命中路径② ⇒ 假 `login_state_missing` 仍可能复现。**对策留到真机验证轮**：若复现，则改 `DefaultLoginURL` 到不重定向的落地页（PRD §3.7.2 第 4 步本就允许「列表页对应登录入口」）。
+
+**二、签名上下文根因（探针 worker `ctx_b6e82d082b96`，只读，报告 `docs/item23-signature-context-probe.md`）**：m 站列表页 `/ncs/page/flightlist` 带 **`depCity` / `arrCity` / `goDate`**（`from` 可选）⇒ 页面**自动发出** `POST /flight/api/touchInnerList`，该请求自带 **`pre`（= `window._pt_` 前 46 字符）、`csht`（空值头）、`wps`（恒 21）与 6 位 hex 随机名 token 头**（6/6 命中、零 UI 交互、页面加载 12 次、**未 POST 任何价格接口**、仓库零改动）；sidecar 现拼的 `?dep=&arr=&date=` ⇒ **0 条列表请求** ⇒ 采不到头 ⇒ 上游判 `signature_failed`。PC 站已 302 首页、无签名 SDK ⇒ 采集目标**只能留在 m 站**。**签名方案未变**（`window.Bella` 可用、`june_v` 仍 `1683616182042`、`pre` 仍来自 `_pt_[:46]`）。另两个发现：**`pre` / token 头每次页面加载都变、不可缓存**（必须现采现用）；**采集会话 ≠ 发请求会话**（sidecar 用全新匿名 context，上游请求带 owner 的登录 cookie）⇒ 需把凭证 cookie 注入同一 context。
+
+**三、PM 新增裁定**：
+
+1. sidecar 修两处（**URL 参数名** + **把凭证 cookie 注入同一 browser context**）属 sidecar 内部实现、**不涉对外契约**（PRD / 规格 / `SKILL.md` / 对外字段集 / `priceBasis` / `comparable` 全不动）⇒ **派修**（`docs/handoff-item23-sidecar-params-fix.md`，**唯一写入者**）。
+2. **PRD 成功判据需澄清（口径变更）**：PRD §3.7.2 第 6 步（:508-509）的「缺 / 取到 `JSESSIONID`」二分与实现的新判据**不再等价**（现在还要「曾观测到登录页」或「有登录态标志 cookie」）⇒ **PRD v1.11 → v1.12**（版本号 +1：口径变更）。**四类失败的逐字文案一字不动**；规格与 `SKILL.md` **只同步指针**、规格版本**不动** ⇒ **L4 golden 基准仍 = 规格 v1.9，不重跑**；用例集指针由测试侧同步（PM 不代改）—— **待派**。
+3. 落地页残留边界（见上）**留真机验证轮再看**，不提前改 `DefaultLoginURL`。
+4. 两项**未确证**（跨会话采集是否真被拒、`wps` 恒为 21 是否敏感）**PM 不猜** —— 随 cookie 注入一起在真机验证轮实测。
 
 ## 八、token 消耗纪律（2026-12-05 首版；2026-12-06 按本轮实测升级）
 
