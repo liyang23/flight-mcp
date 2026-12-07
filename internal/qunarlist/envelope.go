@@ -96,6 +96,27 @@ func cookieHeader(cookies []signCookie) string {
 	return strings.Join(parts, "; ")
 }
 
+// cookieSecrets 汇总 cookie 侧的已知密文（供日志 / 错误文案脱敏）。
+//
+// **集合必须 ⊇ 实际发送集合**：Cookie 头整串（name=value; …）与**每一条 cookie
+// 的值**都收进来 ⇒ 任何一条实际发出的 cookie 值出现在错误文案里，都会被替换成
+// 占位符（只收整串挡不住「单独出现的一条值」）。
+//
+// 空值跳过（scrubSecrets 本来也不替换长度 < 6 的密文，见它的注释）。
+func cookieSecrets(cookies []signCookie) []string {
+	out := make([]string, 0, len(cookies)+1)
+	if header := cookieHeader(cookies); header != "" {
+		out = append(out, header)
+	}
+	for _, c := range cookies {
+		if c.Value == "" {
+			continue
+		}
+		out = append(out, c.Value)
+	}
+	return out
+}
+
 // scrubSecrets 把文本里的载荷明文替换成占位符（防呆：C-3 / C-4）。
 //
 // 只在**确实可能带上载荷**的文本上调用（上游错误正文、sidecar 错误文案）。

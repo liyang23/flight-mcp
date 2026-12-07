@@ -232,11 +232,9 @@ func (a *Adapter) fetch(ctx context.Context, body map[string]any, cred *credenti
 		return nil, apperr.New(apperr.ErrChannelUnavailable, apperr.ClassNetwork,
 			channelid.QunarList.String(), opSign, "写签名输入载荷失败").WithCause(err)
 	}
-	// 已知密文：会话 cookie。sidecar 侧失败时用它脱敏错误文案。
-	secrets := []string{cookieHeader(input.Cookies)}
-	for _, c := range input.Cookies {
-		secrets = append(secrets, c.Value)
-	}
+	// 已知密文：会话 cookie（Cookie 头整串 + 每一条 cookie 的值）。
+	// sidecar 侧失败时用它脱敏错误文案；这批 cookie 与**发请求时发的同一批**。
+	secrets := cookieSecrets(input.Cookies)
 
 	if a.opts.Mode == ModeSidecarSearch {
 		if _, err := a.opts.Sidecar.Search(ctx, inputPath, outputPath); err != nil {
@@ -262,7 +260,9 @@ func (a *Adapter) fetch(ctx context.Context, body map[string]any, cred *credenti
 		return nil, apperr.New(apperr.ErrSignatureFailed, apperr.ClassUpstream,
 			channelid.QunarList.String(), opSign, "sidecar 没有产出签名")
 	}
-	return a.post(ctx, body, out, cred)
+	// 发请求用的 Cookie 头与注入浏览器的集合**同一个**（input.Cookies 就是
+	// scopedSignCookies 的结果）⇒ 不按域收窄的跨域 cookie 到不了上游。
+	return a.post(ctx, body, out, input.Cookies)
 }
 
 // sidecarError 把 sidecar 的失败翻译成渠道级错误（ChannelUnavailable）。
@@ -279,20 +279,6 @@ func sidecarError(err error, secrets []string) error {
 	return apperr.New(apperr.ErrChannelUnavailable, apperr.ClassNetwork,
 		channelid.QunarList.String(), opSign, "签名 sidecar 调用失败").
 		WithCause(errors.New(scrubSecrets(err.Error(), secrets)))
-}
-
-// toSignCookies 把凭证里的 cookie 转成载荷结构（只在本进程内存与 0600 文件之间流动）。
-func toSignCookies(cookies []credential.CookiePair) []signCookie {
-	out := make([]signCookie, 0, len(cookies))
-	for _, c := range cookies {
-		out = append(out, signCookie{
-			Name:   c.Name,
-			Value:  c.Value,
-			Domain: c.Domain,
-			Path:   c.Path,
-		})
-	}
-	return out
 }
 
 // appendUnique 往切片里追加一个不重复的值（空串跳过）。

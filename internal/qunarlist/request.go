@@ -12,7 +12,6 @@ import (
 
 	"flight-mcp/internal/apperr"
 	"flight-mcp/internal/channelid"
-	"flight-mcp/internal/credential"
 )
 
 // maxResponseBytes 是上游响应体上限（防止异常上游把内存打满）。
@@ -42,11 +41,16 @@ func buildBody(dep, arr, date string, now time.Time) map[string]any {
 // post 发上游列表请求并取回响应正文。
 //
 // 请求头 = 固定头 + sidecar 采集的签名头（pre / csht / wps / 随机名 token 头）
-// + Cookie（来自第 1 期的凭证加载器）。
+// + Cookie（**按 host 收窄**后的集合，见下）。
+//
+// **Cookie 头按 host 收窄**：cookies 是「域覆盖请求 host（m.flight.qunar.com）」的那一批
+// （fetch 传进来的就是 scopedSignCookies 的结果）⇒ 发请求的会话与注入浏览器的会话
+// **同一个集合**；外域 cookie 与**空域** cookie 一条都不发（真实浏览器按域下发 cookie，
+// 全量发等于把别的域的凭证交给上游）。
 //
 // 签名头**原样**写进 Header map（不做规范化）：随机名 token 头是 6 位 hex，
 // 规范化会把它变成 "Ab12cd" 这种形状。
-func (a *Adapter) post(ctx context.Context, body map[string]any, signed signOutput, cred *credential.Credential) ([]byte, error) {
+func (a *Adapter) post(ctx context.Context, body map[string]any, signed signOutput, cookies []signCookie) ([]byte, error) {
 	payload := make(map[string]any, len(body)+1)
 	for k, v := range body {
 		payload[k] = v
@@ -77,10 +81,11 @@ func (a *Adapter) post(ctx context.Context, body map[string]any, signed signOutp
 		req.Header[key] = []string{value}
 		secrets = append(secrets, value)
 	}
-	cookie := cookieHeader(toSignCookies(cred.Cookies))
+	cookie := cookieHeader(cookies)
 	if cookie != "" {
 		req.Header.Set("Cookie", cookie)
-		secrets = append(secrets, cookie)
+		// 脱敏集合 ⊇ 实际发送集合：Cookie 头整串 + 每一条 cookie 的值都收进来。
+		secrets = append(secrets, cookieSecrets(cookies)...)
 	}
 
 	resp, err := a.http.Do(req)
