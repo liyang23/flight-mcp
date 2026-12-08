@@ -152,6 +152,10 @@
 8. **落点清单（一次性做完，缺一不可）**：① 结论文档 `docs/qunar-list-price-basis.md`（**唯一回填判据** —— `internal/price.ExpectedQunarListPriceBasis()` 直接读它，契约测试比对「文档推导值 ↔ 常量表」）；② `internal/price` 常量表 + 一条契约测试锁死该常量；③ `reference/channel-facts.yaml`（`price_normalization.rules` 的 `qunar_list` 行 + 渠道段 `tax_included` / `tax_included_verified`）**与镜像** `reference/channel-facts.md`；④ skill 规格 §3.3 与 `skills/flight-price-planner/SKILL.md` §3.3 的 `note` 列（**这两处落在 L4 golden 基准五节内 ⇒ 改完按规格 §6.3 规则 4 复跑**）；⑤ 本仓全部逐字断言该文案的契约测试同步。
 **`comparable` 仍为 `false`** ⇒ **该渠道仍不参与跨渠道 cheapest 结论、不得对外宣称与其他渠道语义等价**；**未销账项**：账号级优惠（F3）、低价库口径张力（F6）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧同步 AC-2.9 / AC-2.11 的期望值。
 
+**v1.15 澄清 ①**（李阳-项目经理 2026-12-08；**只把已落地的失败分流口径写明确** ⇒ **不动版本号**，PRD 仍 **v1.15**）—— **§3.7.2 第 6 步伪码**那句「判据在等待窗口内一直不满足 → 返回 `login_state_missing`」**字面读会把「用户什么都没做」也算成 `login_state_missing`**，与 §3.7.3 的两条触发条件冲突：§3.7.3 写 `login_abandoned` = 「用户在登录窗口里**放弃或超时**」、`login_state_missing` = 「**登录页走完了**，但拿不到登录态标志」；§7.1 降级矩阵那两行与 AC-14.2 / AC-14.3 同形。⇒ 正文改写为「**登录页走完了但拿不到 8 条标志 ⇒ `login_state_missing`；用户未完成登录而放弃/超时 ⇒ `login_abandoned`**」⇒ **两类的归属与 §3.7.3 / §7.1 / AC-14 对齐**；**四类失败的 `errorType` 取值集合与逐字文案一字未动**（变的只是**哪个场景落到哪一类**），**对外字段集 / 类型 / 判定语义 / `priceBasis` / `comparable` 一律未变**。
+
+> **本澄清对应的实现变更**（2026-12-08，commit `6fc9995`）：`internal/cdp` 的登录等待路径② 加了两道证据门 —— ①「换页了」（只差 query/fragment 的两个 URL 算同一文档；SPA `pushState`/`replaceState` **不算**离开登录页）、②「还在工具打开的那个站点上」（当前 host ≠ 落地 host ⇒ 被 302 甩到别的站点）—— 落地页 SPA 变址 / 被甩站**不再**被判成「登录页走完了」⇒ **用户什么都没做**时该场景对外由 `login_state_missing` 改落 **`login_abandoned`**（§3.7.3 的「放弃或超时」）⇒ **与本次澄清同向**。**已知边界（登记）**：落地页不重定向、且其 SPA 只改 path 段时，仍会命中「登录页走完了」这一支；**默认落地页会 302 到 `www.qunar.com`**，故真机默认路径不在此边界内。**skill 规格与 `SKILL.md` 一字未动**（§6.4 话术表不在本次澄清范围 ⇒ **L4 golden 基准物未变 ⇒ 不复跑**）；**用例集在仓库外**（测试侧维护）⇒ 由测试侧登记这一处分流变化。
+
 ---
 
 ## 1. 背景与目标
@@ -574,7 +578,8 @@ flight-mcp（Go 服务，stdio）
    │  登录成功（**假成功**）⇒ 上游回 `code=8`
    ├─ **不采信 `_gc_usr_id_*` / `_gc_s_*`**：那两条是**外域华住**（`m.huazhu.com` /
    │  `mpassport.huazhu.com`）的登录态标志，**真去哪儿会话里一条都没有**
-   ├─ 判据在等待窗口内一直不满足 → 返回 login_state_missing（§3.7.3）
+   ├─ 判据在等待窗口内一直不满足 → 返回 login_state_missing（§3.7.3；**本行 = 「登录页走完了、
+   │  但拿不到 8 条标志」**；**用户未完成登录而放弃/超时 ⇒ login_abandoned**）
    └─ 判据满足 → 提取整份 cookie 快照（取当次快照，含刚种下的标志 cookie）
 7. 服务：写入 ~/.config/flight-mcp/credentials.json
    （目录 700 / 文件 600，仓库外；写不进去 → 返回 credential_store_unwritable）
