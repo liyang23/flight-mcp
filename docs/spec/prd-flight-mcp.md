@@ -1,7 +1,7 @@
 # 细化需求说明：flight-mcp —— Go 版多渠道比价 MCP 服务 + 行程票价建议 skill
 
-- 文档版本：**v1.10**
-- 日期：2026-12-06（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 于 2026-12-05 同日增补；v1.9 / v1.10 于 2026-12-06）
+- 文档版本：**v1.15**
+- 日期：2026-12-07（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 于 2026-12-05 同日增补；v1.9 / v1.10 / v1.11 于 2026-12-06；v1.12 / v1.13 / v1.14 / v1.15 于 2026-12-07）
 - 作者：老四-产品（v1.3 的改动由 大姐夫-研发 按 李阳-项目经理 的裁定代改，老四-产品复核并补全 §11 Q10 及相关条目）
 - 需求方：李阳-项目经理（转 owner 2026-12-05 两句话需求 + 三条追加决定）
 - 实施： 大姐夫-研发　　测试： 老大-测试
@@ -98,6 +98,59 @@
 1. **§4.0 失败包络条**：上一条把 `reauth_channel`（§4.8）与 `search_airports`（§4.3）/ `check_channel_health`（§4.7）并列为「失败体**不带 `data`**、不产出 coverage」，其中 **`reauth_channel` 一项以本条澄清为准** —— 它的四类失败是**工具级**失败（`ok=false`），失败体**带 `data` 且只装 `coverage`**（`data.coverage.channelsFailed[]` 记失败渠道与原因，原因写在该条目的 `reason` 字段）；`InvalidArgument` 仍不带 `data`。**`search_airports` / `check_channel_health` 两项不变**。
 2. **§4.8 调用约定第 1 条**：那句「这四类失败**全部是渠道级失败**……（`ok=true`）」说的是**比价场景**（同一批失败进比价结果的 `coverage.channelsFailed[]`、其余渠道照常返回）—— 与第 1 条**不冲突**：`reauth_channel` **工具自身**按工具级失败，比价结果里的同一批失败仍按渠道级失败。**两条不要混。**
 3. **SKILL.md §6.4 的两行话术**与 §3.7.3 对齐（`browser_unavailable` / `login_state_missing`），来源标注改为指向 §3.7.3；§6.4 其余各行与 §7.1 不动。**§3.7.3 的四类文案本身一字未改。**
+
+**v1.11 澄清 ①**（李阳-项目经理 2026-12-06 裁定；**只把已落地的失败体口径写回正文** ⇒ 版本号 +1）—— `reauth_channel` 失败体口径落地（工具级失败：`ok=false`、带 `data` 只装 `coverage`；`InvalidArgument` 不带 `data`）；§4.0 L565 与 §3.7.3 L529 两处正文对齐（item 22 第 1 期复核 P1-2）。**对外字段集、类型、嵌套结构、判定语义与逐字话术取值一律未变**（实现侧早已按此口径落地于 commit `ac6038b`，本次是文档回写）。**指针待同步（本次按派工硬边界未动）**：SKILL.md §0 的 PRD 版本指针、skill 规格「与 PRD 的分工」的 PRD 版本指针、用例集头部指针、台账基准链 —— 仍指向 PRD v1.10。
+
+**v1.12 变更**（李阳-项目经理 2026-12-07 裁定；**登录成功判据加严 = 口径变更** ⇒ 版本号 +1）—— §3.7.2 第 6 步的「缺 / 取到 `JSESSIONID`」二分改写成**按域**的明确口径：
+
+1. **会话 cookie 必须域覆盖去哪儿域区**：`.qunar.com` 或其子域（如 `user.qunar.com` / `flight.qunar.com` / `m.flight.qunar.com`）；**外域 passport cookie 不算会话**（`mpassport.huazhu.com` / `m.huazhu.com` / `.huazhu.com` 上的同名 `JSESSIONID` 一律不算）。
+2. **成功判据 = 域合格的 `JSESSIONID`** **且**（**曾观测到登录页** **或** **域合格的登录态标志 cookie**）—— 登录态标志 cookie（`_gc_usr_id_*` / `_gc_s_*`）**同样必须同域**。
+3. **判据在等待窗口内一直不满足** ⇒ **如实失败**，沿用既有失败类与逐字文案（`login_state_missing`，§3.7.3）。
+4. **依据**：真机验证第二轮实测（`docs/item23-live-verify-round2-report.md` §1.3 / §6.1）—— 上一轮那次「登录成功」是**假成功**（只看 cookie 名、不看域 ⇒ 外域 passport 的 `JSESSIONID` 一出现就判成功、提前返回 ⇒ 凭证里没有一条去哪儿域的会话 cookie ⇒ 上游 `code=8`）。
+5. **四类失败的 `errorType` 与逐字文案一字未动**（§3.7.3）；**对外字段集 / 类型 / 嵌套结构 / 判定语义 / `priceBasis` / `comparable` 一律未变**（本次只澄清**登录成功判据**的域口径）。
+6. **三处指针同步**（**只改版本指针**）：skill 规格「与 PRD 的分工」的 PRD 版本指针、SKILL.md §0 指针表、`docs/step1-symbol-inventory.md` §6.2 指针表（PRD 指针行 + 变更记录追加一行）。**skill 规格版本不动（仍 v1.9）** ⇒ **L4 golden 基准仍 = 规格 v1.9 的五节，不重跑**（PRD 不是基准文件，只是条件性第二来源；本次改动不涉及规格那五节引用的 PRD 逐字文案）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧把指针从 v4.28 同步到 v4.29。
+
+**v1.13 变更**（李阳-项目经理 2026-12-07 裁定；**覆盖缺口说明的落位口径变更 + 追认双写 = 字段级规定变更** ⇒ 版本号 +1）—— 只动**「去哪儿低价库不覆盖…」这一条固定文案**的**落位与逐字**，`quotes[].note` 那句、`priceBasis`、`comparable`、对外字段集与类型**一律不动**：
+
+1. **§3.4 偏差表那一行自相矛盾，本版定权威**：原行**偏差列**写「新机场」、**处理列**写「大兴/浦东/天府」——**以处理列「大兴/浦东/天府」为权威**，两列统一到同一套机场写法（偏差列同步改成「不覆盖大兴/浦东/天府」）。**处理列**同时改写成**可执行的明确规则**（不再是「写明某句」的模糊规定）。
+2. **`coverage.note` 的取值规则写死**（§3.4 / §4.1）：**有覆盖缺口时**（去哪儿低价库参与了本次比价且本次有成功渠道）**逐字承载**「去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高」；**无覆盖缺口时为空字符串**。
+3. **追认 `data.notes[]` 双写**（§3.4 / §4.1 / §7.5）：同一句在 **`data.notes[]` 同步承载**（PRD §3.4 / §4.1 的 JSON 示例同步补上该项）——`coverage.note` 是**单值摘要**、`data.notes[]` 是**逐条列表**，两处承载同一句固定文案。
+4. **「本次比价基于 N 个渠道」不进 MCP 字段**：它在 PRD 的出处是 **skill 输出层**（§3.6.4 / §7.5），**skill 从 `coverage.channelsSucceeded` 自算 N**，信息不丢；**`coverage.note` 不承载它**（§3.6.4 / §7.5 两处同步写明「这是 skill 输出层话术、不是 MCP 字段取值」）。
+5. **§7.1 降级矩阵「渠道正常但无报价」行的 coverage 列写明读法**：「空」= **无失败/跳过条目**（`channelsFailed` 与 `channelsSkipped` 均无条目），**该渠道仍记 `channelsQueried` + `channelsSucceeded`**（成功但无价仍是成功）。**行数不变（仍 22 行）** ⇒ AC-5.1 的「共 22 行」不动。
+6. **新增 AC-5.11**：钉住 `coverage.note` 与 `data.notes[]` 这两个字段的**取值与落位**（此前**没有任何 AC 钉它们** ⇒ 本次漂移得以复发的机制缺口）。
+7. **§5.5 的 skill 输出层那句逐字未动**（「- 去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高。」）——它是 **skill 输出层**文案，与本次改的是 **MCP 字段层**，两层不是同一处。
+8. **对外字段集 / 类型 / 嵌套结构一律未变**：`coverage.note` 仍是 **string**、`data.notes` 仍是 **数组**（不新增字段、不删字段、不改字段类型）；`quotes[].note` 那句（「去哪儿为航线级聚合参考价，新机场可能偏高」）**一个字未动**；`priceBasis` / `comparable` **零改动**。
+
+9. **四处指针同步**：skill 规格「与 PRD 的分工」的 PRD 版本指针（v1.12 → **v1.13**）、skill 规格版本（v1.9 → **v1.10**，含 §6.2 模板去空格）、`skills/flight-price-planner/SKILL.md` §0 指针表、`docs/step1-symbol-inventory.md` §6.2 指针表。**⇒ L4 golden 基准换规格 v1.10 的五节，需复跑**（PM 另派独立 worker）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧同步头部指针。
+**v1.13 澄清 ①**（李阳-项目经理 2026-12-07；**只把已落地的口径写明确** ⇒ **不动版本号**，PRD 仍 **v1.13**）—— §7.1 降级矩阵「**全部渠道无数据**」行的 coverage 列原写「空」：**字面读会被误解成「四集合全空」**，而实现形态不是那样 —— `channelsQueried` / `channelsSucceeded` **记本次查询并成功的渠道**（`internal/coverage/coverage.go:183` / `:191` 追加）、`channelsFailed` / `channelsSkipped` 无条目 ⇒ 该行改写为「**空 = 无失败/跳过条目**（`channelsFailed` / `channelsSkipped` 均无条目；本次查询并成功的渠道仍记 `channelsQueried` + `channelsSucceeded`）」，**与 v1.13「渠道正常但无报价」行同一读法**（v1.9 澄清 ① 已对「整体超时」行做过同款订正 ⇒ 三行口径现已一致）。**与「全部渠道失败」行仍可区分**：后者是 `ok=false` + `AllChannelsUnavailable` + `channelsFailed` **全列**。**对外字段集 / 类型 / 嵌套结构 / 判定语义 / 逐字话术取值一律未变**；**行数不变（仍 22 行）** ⇒ AC-5.1 的「共 22 行」不动；**skill 规格 §7.1 只承载「用户可见提示」列、不含 coverage 列** ⇒ **规格不动（仍 v1.10）** ⇒ **L4 golden 基准不变、不重跑**（PRD 不是基准文件，只是条件性第二来源）。
+
+**v1.13 澄清 ②**（李阳-项目经理 2026-12-07；**只把实测结论回填进正文预留的空洞** ⇒ **不动版本号**，PRD 仍 **v1.13**）—— ① **§3.3 各渠道口径对照表的 `qunar_list` 行**：原写「列表响应里的航班价字段（**字段名以 Step 3 抓真响应为准**）」—— 那是**预留的空洞**，本轮实测已填实 ⇒ 改为「**解码后** `data.flights[].totalPrice`（回退 `minPrice`）」（⚠️ 上游 `data` 是**去哪儿编码串**，须先按 `internal/qunarlist/decode.go` 的规则解码）；同行的「是否含税」由「**待实测确证**」回填为「**判不出来**（上游只给单值、**无税费拆分字段**）⇒ `tax_unknown`」。② **§3.3 脚注 ②** 同步补上实测结论（含税**结构上判不出来** ⇒ `priceBasis` **维持 `tax_unknown`**、`comparable = false`）。③ **V-2 开放问题关闭**（登录态下**直读**顶层 `code=0`；页面侧独立来源同样读到 `code=0`；⚠️ `data` 是编码串，解码后 `flights[]` 实测 151 条 = 直飞 125 + 中转 26），并把紧跟其后的「这两项未通过之前…」改为「**V-1** 未通过之前…」（**V-1 仍未验证**：登录态列表是否覆盖新机场 PKX/PVG/TFU 要等真机出报价后与低价库比对）。④ **AC-13.2 的 mock 形状**订正为「`data` 为去哪儿编码串」，并加一句警示：**旧形状（`data` 直接是含 `flights[]` 的对象）会让夹具永远绿、真机永远红**（实现对旧形状保留兼容分支）。**对外字段集 / 类型 / 嵌套结构 / 判定语义 / 逐字话术取值一律未变**；**`priceBasis` 仍 `tax_unknown`、`comparable` 仍 `false`**（未确证 ⇒ 按 §3.2 不得默认猜 `tax_excluded`）⇒ **skill 规格不动（仍 v1.10）** ⇒ **L4 golden 基准不变、不重跑**（PRD 不是基准文件，只是条件性第二来源）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧同步 AC-13.2 的夹具形状。
+
+
+**v1.14 变更**（李阳-项目经理 2026-12-07 裁定；**登录成功判据换锚 = 判定口径变更** ⇒ 版本号 +1）—— 只动**登录成功判据**与**它那条失败分支的逐字文案**；`priceBasis`、`comparable`、对外字段集与类型**一律不动**：
+
+1. **成功判据换锚：锚在「登录态标志 cookie」上** —— `.qunar.com` 上的 8 条：`_s` / `_t` / `_v` / `_q` / `_i` / `_vi` / `csrfToken` / `fid`，且每条的域都**覆盖列表页 host**（`m.flight.qunar.com`）；盖不到列表页的标志上游收不到，等于没有。
+2. **v1.12 的判据为何不能用（真机证据）**：① **`JSESSIONID` 会假成功** —— **匿名**访问 `passport.qunar.com` 就带一条**域内**的 `JSESSIONID`，而 v1.12 的判据是「域合格的 `JSESSIONID` 且（曾观测到登录页 或 域合格的 `_gc_*`）」⇒ **用户只是打开过登录页、并没有登成**也会被判成功 ⇒ 返回的凭证上游不认 ⇒ `code=8`；② **`_gc_usr_id_*` / `_gc_s_*` 会假失败** —— 那两条是**外域华住**（`m.huazhu.com` / `mpassport.huazhu.com`）的标志，**真去哪儿会话里一条都没有** ⇒ 没观测到登录页时真成功被判失败。③ 实测对照：真登录会话 8 条**齐备**（`docs/handoff-item23-live-verify-round4-report.md` §5.1/§5.2）、**匿名态一条都没有**（`docs/item23-live-verify-round2-report.md` §5.3）、**登录失败态一条都没有**（同文 §6.1）。
+3. **`login_state_missing` 的逐字文案跟着改**（PRD §3.7.3 / PRD §7.1 / 规格 §6.4 / `SKILL.md` §6.4 / 实现侧 `internal/mcpserver/reauth.go` **五处逐字同步**）：括号里由「缺 JSESSIONID」改成「**缺登录态标志**」—— 新判据下最常见的失败情形恰恰是「**有** `JSESSIONID`（passport 匿名访问带的）但**没有**标志」，写「缺 JSESSIONID」会与真实原因对不上。
+4. **六处联动**：§3.7.2 第 6 步伪码、§3.7.3 失败表、§7.1 降级矩阵行、AC-14.3 同步；另 §2 渠道表的「判定依据（实测）」列与 §3.6.5 / §3.7 流程里的「抓取 `.qunar.com` 域 cookie」措辞同步（「含 `JSESSIONID`」→「含**登录态标志** cookie」）；**§4.0 错误语义表的 `login_state_missing` 行与 §4.8 `reauth_channel` 的 AC 表该行**的触发条件同步（「登录完成但没取到含 `JSESSIONID` 的 cookie」→「登录完成但没取到**登录态标志** cookie」——这两处的**触发条件**原本也锚在 `JSESSIONID` 上，留着就与新判据自相矛盾）。
+5. **实现侧同步**：`internal/credential/loginstate.go`（新增：标志家族 + `HasQunarLoginState`）+ `internal/cdp/cdp.go`（`loginSucceeded` 换锚）+ `internal/mcpserver/reauth.go`（逐字文案）。
+6. **对外字段集 / 类型 / 嵌套结构 / 判定语义 / `priceBasis` / `comparable` 一律未变**；四类失败的 `errorType` **一字未动**（只有 `login_state_missing` 的**文案**随真实原因改）。
+7. **三处指针同步**（**只改版本指针**）：skill 规格「与 PRD 的分工」的 PRD 版本指针、SKILL.md §0 指针表、`docs/step1-symbol-inventory.md` §6.2 指针表（PRD 指针行 + 变更记录追加一行）。
+8. **skill 规格版本 v1.10 → v1.11**（§6.4 的 `login_state_missing` 逐字跟着 PRD 改）⇒ **L4 golden 基准换 v1.11**（基准仍＝规格 §3.1 / §3.3 / §6 / §7.1 / §8 五节）⇒ **§6.4 落在基准五节内 ⇒ 影响 L4 golden 判定条目，需按规格 §6.3 规则 4 复跑（PM 另派独立 worker）**。**用例集在仓库外**（测试侧维护）⇒ 由测试侧把指针同步到下一版。
+
+**v1.14 澄清 ③**（李阳-项目经理 2026-12-07；**只把实测结论回填进正文预留的空洞** ⇒ **不动版本号**，PRD 仍 **v1.14**）—— ① **§3.6.6 开放问题表 V-1 行的「怎么验」列**：原写「用有效 cookie 查一次北京→杭州，比对 `PKX_HGH` 与真实列表页最低价」—— 那是**待验计划**，第 5 轮段 2 真机已跑出一部分 ⇒ 改写为「**部分实测**」三段：**已确证**（登录态列表**覆盖 `PKX` 与 `PVG`** —— `PKX⇄PVG` / 2026-12-28 实测对外返回 **200 条带价报价**，其中真实机场名「北京大兴」**79 条**、「浦东」**77 条**；**同航线同日期**下 `qunar_lowprice`（航线级低价库）**渠道成功但 0 条价**、`coverage.note` 逐字落地、`partial=true` ⇒ 「明细级覆盖新机场、低价库不覆盖」得到**同组直接对照**）/ **未探**（**`TFU`** —— 本轮只跑了一条航线，配额只允许 1 次 `qunar_list` 尝试 ⇒ 记「未取得」）/ **未消歧**（「低价库无价」**是否可归因于新机场**尚未消歧 —— 本轮只证明低价库在 `PKX⇄PVG` / 2026-12-28 **这一组**上无价，**不能**与「低价库在该航线该日整体无数据」区分开 ⇒ **缺老机场对照组**航线）。② **结论**：**V-1 仍未关闭**（`TFU` 未探 + 归因未消歧）⇒ §3.6.6 的「**V-1 未通过之前，B 类渠道只能作为『试点开关』存在，不得默认开启**」与 §3.2 的「**未通过前不得宣称『登录态更便宜』**」**维持不变**（**§3.6.6 表下那句括注同步订正**：原写「V-1 仍未验证 …… 要等 `qunar_list` 真机出报价后与低价库比对」—— 真机报价**已出**（2026-12-07 第 5 轮段 2）⇒ 该括注已改为「**V-1 仍未关闭、但已部分实测**」并写明剩余动作（探 `TFU` + 补一条老机场对照航线）；**该括注属设计说明层、不在用户可见输出层**，不涉逐字话术 ⇒ **同属本条澄清、版本号仍不动**）；剩余动作 = **探 `TFU`** + **补一条老机场对照航线**。③ **来源**：`docs/handoff-item23-live-verify-round5-seg2-report.md`（第 5 轮段 2 真机报告，2026-12-07）。**对外字段集 / 类型 / 嵌套结构 / 判定语义 / 逐字话术取值一律未变**；`priceBasis` 仍 `tax_unknown`、`comparable` 仍 `false` ⇒ **skill 规格不动（仍 v1.11）** ⇒ **L4 golden 基准不变、不重跑**（PRD 不是基准文件，只是条件性第二来源）；**用例集在仓库外**（测试侧维护）⇒ **版本指针不变**（PRD 仍 v1.14，用例集头部指针不动）。
+
+**v1.15 变更**（李阳-项目经理 2026-12-07 裁定；**`qunar_list` 的含税口径由「未实测确证」实测确证为「不含税」** ⇒ `priceBasis` 取值变更 + 固定文案变更 ⇒ 版本号 +1）—— 只动 `qunar_list` 这一个渠道的税口径与其连带文案，**其余渠道、对外字段集、类型、嵌套结构、判定语义一律未变**：
+
+1. **§3.2 表 `qunar_list` 行**：`priceBasis` 由 `tax_unknown` 改为 **`tax_excluded`**（2026-12-07 V2′ 实测确证：上游**下单页明细**明示「以下价格不含机建燃油」；同源报价里票面价段 `barePrice` == 报价段 `price`（10/10）、附加费段 `fjj` / `fjjPrice` == 0（10/10）⇒ 报价里没有税费段；列表 `totalPrice` 与详情**同航班同 vendor** 的 `barePrice` / `price` **完全相等（差值 0）**；列表载荷全树按「机建 / 燃油 / 税」扫（**键 + 值**）**零命中**），`comparable` **仍为 `false`**（**确证 ≠ 可比**：公式只认 `tax_included`，`tax_excluded` 一律不可比），固定 `note` 逐字切到「来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低」。
+2. **§3.2 `priceBasis` 枚举说明**同步（「**本项目当前没有渠道落在这个值**」→「自 v1.15 起 `qunar_list` 落在这个值」）+ **§3.2 表下注**里 `qunar_list` 恒 `false` 的理由改写（不再写「端到端从未打通、到手价口径未确证」；改写为「自身是 `flight_detail`、但口径确证为不含税 ⇒ 公式只认 `tax_included` ⇒ 仍不可比」）。
+3. **§3.3 表 `qunar_list` 行**的「是否含税」列由「**判不出来**」回填为「**不含税**」；**脚注 ②** 全文改写为 V2′ 的证据链（含「列表层自身判不出来、靠同源下单页明细的两段对照定案」这一分工说明），并写明**账号级优惠仍未销账**。
+4. **§3.4 已知偏差表**：既有那一行（登录态列表 vs 低价库）的 `note` 逐字同步；**新增一行**记录本轮暴露的**口径张力** —— 登录态列表实测不含税，而**低价库的「含税」核实依据**（「广州→西安 329 与真实列表页一致」）**未写明比的是哪个列表页**（桌面页 / m 站）⇒ 若那次比的是 m 站，低价库的「含税」判定需重验。**本轮不动低价库的 `priceBasis`**（超出本轮证据范围），登记为 `docs/qunar-list-price-basis.md` 的 **F6** 开放项、**留给 owner 复核**。
+5. **§3.6.2 口径可比性**段的 `note` 逐字同步。
+6. **§7.1 风险条**改写：「**登录态渠道的价格口径未验证**」→「**登录态渠道的账号级优惠未验证**」—— 税口径已确证，**账号级优惠与税口径正交、不因本次确证而销账**（仍需 V3′ 对照登录态 vs 匿名价）。
+7. **§9 验收标准**：**AC-2.9** 的 `qunar_list` 期望值改 `tax_excluded`；**AC-2.11** 的 `qunar_list` 逐字文案同步；**AC-2.13** 补「同一套回填流程已在 `qunar_list` 上跑通」与「**确证为不含税档位下 `comparable` 仍为 `false`**」这一表现。
+8. **落点清单（一次性做完，缺一不可）**：① 结论文档 `docs/qunar-list-price-basis.md`（**唯一回填判据** —— `internal/price.ExpectedQunarListPriceBasis()` 直接读它，契约测试比对「文档推导值 ↔ 常量表」）；② `internal/price` 常量表 + 一条契约测试锁死该常量；③ `reference/channel-facts.yaml`（`price_normalization.rules` 的 `qunar_list` 行 + 渠道段 `tax_included` / `tax_included_verified`）**与镜像** `reference/channel-facts.md`；④ skill 规格 §3.3 与 `skills/flight-price-planner/SKILL.md` §3.3 的 `note` 列（**这两处落在 L4 golden 基准五节内 ⇒ 改完按规格 §6.3 规则 4 复跑**）；⑤ 本仓全部逐字断言该文案的契约测试同步。
+**`comparable` 仍为 `false`** ⇒ **该渠道仍不参与跨渠道 cheapest 结论、不得对外宣称与其他渠道语义等价**；**未销账项**：账号级优惠（F3）、低价库口径张力（F6）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧同步 AC-2.9 / AC-2.11 的期望值。
 
 ---
 
@@ -248,7 +301,7 @@ flight-mcp（Go 服务，stdio）
 | `totalPrice` | **排序键**。成人 1 人单程总价（元）；其含税口径由 `priceBasis` 声明 | 任何渠道都必须能给出；无价时该条目不出现（不留 `null` 占位） |
 | `price` / `tax` | 票面价 / 税费（元）。渠道只给单值时 `tax=0` 且 `priceBreakdownKnown=false` | 两者之和必须 == `totalPrice`（误差 ≤ 0.01） |
 | `kind` | **报价粒度**：`flight_detail`（明细级，有航班号/时刻/中转城市）/ `route_min`（航线级聚合最低价，无明细）/ `unknown`（未归类） | 枚举。`unknown` **出现即视为 bug**，用例应断言不出现。**与 `search_airports` 的 `placeType` 不是一回事** |
-| `priceBasis` | **含税口径（枚举）**：描述的是**我们对外输出的那个总价的税处理**，不是上游某个原始字段的形态 —— `tax_included`（我们输出的总价含税：上游把票面与税分开给时，我们已把税求和进 `totalPrice`）/ `tax_excluded`（我们输出的总价不含税：上游把税分开给、而我们没求和时用；**本项目当前没有渠道落在这个值**）/ `tax_unknown`（判不出来） | 枚举，**每渠道一个常量**（同一渠道所有报价取值相同）。判定规则：结构可证（含税与否能从响应字段结构或实测确证）或实测确证 → 给 `tax_included` / `tax_excluded`；判不出来 → `tax_unknown`，**`tax_excluded` 不能作为默认猜测**。**人话说明放 `note`，不放 `priceBasis`** |
+| `priceBasis` | **含税口径（枚举）**：描述的是**我们对外输出的那个总价的税处理**，不是上游某个原始字段的形态 —— `tax_included`（我们输出的总价含税：上游把票面与税分开给时，我们已把税求和进 `totalPrice`）/ `tax_excluded`（我们输出的总价不含税：上游把税分开给、而我们没求和时用；**自 v1.15 起 `qunar_list` 落在这个值** —— 2026-12-07 V2′ 实测确证其票面价不含机建与燃油）/ `tax_unknown`（判不出来） | 枚举，**每渠道一个常量**（同一渠道所有报价取值相同）。判定规则：结构可证（含税与否能从响应字段结构或实测确证）或实测确证 → 给 `tax_included` / `tax_excluded`；判不出来 → `tax_unknown`，**`tax_excluded` 不能作为默认猜测**。**人话说明放 `note`，不放 `priceBasis`** |
 | `comparable` | 该报价能否参与**跨渠道语义等价**比较 | 布尔，**恒等于** `(kind == "flight_detail" && priceBasis == "tax_included")`；不允许另行赋值。实现可追加额外判定条件（如 `currency == "CNY" && passenger == "adult"`），但**追加条件只能让 comparable 更容易为 false，不得让它更容易为 true** |
 | `note` | 该报价的口径提示（**按渠道的固定文案**，见下方表） | 必填，直接进 skill 输出。`comparable=false` 或 `kind=route_min` 时**必须非空** |
 | `priceBreakdownKnown` | 是否知道票面/税费拆分 | 与 `priceBasis` 是两个维度：`priceBasis` 说「含不含税」，它说「拆不拆分」 |
@@ -265,13 +318,13 @@ flight-mcp（Go 服务，stdio）
 |---|---|---|---|---|
 | `fliggy_domestic` | `flight_detail` | **`tax_unknown`**（Step 3 实测确证前；确证后回填 `tax_included`） | `false`（由公式得出） | 「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」 |
 | `qunar_lowprice` | `route_min` | `tax_included`（已核实：广州→西安 329 与真实列表页一致） | `false`（`route_min` **恒不可比**） | 「去哪儿为航线级聚合参考价，新机场可能偏高」 |
-| `qunar_list` | `flight_detail` | `tax_unknown`（登录态列表的含税口径**未实测确证**） | `false` | 「来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低」**（PRD v1.2 新增固定文案，需测试补一条断言）** |
+| `qunar_list` | `flight_detail` | **`tax_excluded`**（2026-12-07 V2′ 实测确证：票面价**不含机建与燃油**；结论见 `docs/qunar-list-price-basis.md`） | `false`（**确证 ≠ 可比**：公式只认 `tax_included`，`tax_excluded` 一律不可比） | 「来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低」**（v1.15 随实测确证切换文案）** |
 | `fliggy_intl_calendar`（**延后（不在首批）**） | `route_min` | `tax_included`（票面与税分开给，`totalPrice = price + tax` → 对外输出的总价含税） | `false`（`route_min` 恒不可比） | 「日期粒度最低价，无起降时刻，仅供国际线日期级比价」 |
 | `fliggy_intl_detail`（二期） | `flight_detail` | `tax_included`（成人价与税分开给，单位分，`totalPrice = adultPrice + adultTax` → 对外输出的总价含税） | `true`（`flight_detail` 且 `tax_included`，由公式得出） | 「国际线明细级报价（fixture 回放口径）」 |
 
 > **`fliggy_intl_detail`（二期）`comparable == true` 的边界**（李阳-项目经理 2026-12-05 裁定）：它与飞猪国内同为**明细级含税总价**，口径上**可以比**；但 —— ① 它仍是 **experimental**，**不进自动化验收**；② 它是 **C 类·人机验证渠道**，实时可得性受 **x5 风控**影响（给真实 cookie 仍被拦）；③ 二期启用前它**不参与任何跨渠道 cheapest 结论**，`comparable == true` 只是它自身口径的声明，不表示它已经上线可比。
 
-> **`route_min` 恒不可比的两条理由（分开记，不要混成一条）**：① **粒度不同** —— `route_min` 是「某航线当日最低含税价」（无航班号、无时刻），`flight_detail` 是「某条航班价」，两边税口径都确证了也不是同一个东西；② **新机场覆盖缺口方向性** —— PKX / PVG / TFU 等新机场在低价库里查不到，价格系统性偏高，混排会把「查不到」误读成「更贵」。`qunar_list` 恒 `false`（端到端从未打通、到手价口径未确证）。
+> **`route_min` 恒不可比的两条理由（分开记，不要混成一条）**：① **粒度不同** —— `route_min` 是「某航线当日最低含税价」（无航班号、无时刻），`flight_detail` 是「某条航班价」，两边税口径都确证了也不是同一个东西；② **新机场覆盖缺口方向性** —— PKX / PVG / TFU 等新机场在低价库里查不到，价格系统性偏高，混排会把「查不到」误读成「更贵」。`qunar_list` 恒 `false`（**两条独立原因**：① `route_min` 那条粒度不同不适用于它 —— 它自己是 `flight_detail`；② 它的口径已实测确证为**不含税** `tax_excluded`，而公式只认 `tax_included` ⇒ 仍不可比）。
 
 **「不可比」时必须遵守的四条**（v1.3 补第 4 条）
 
@@ -288,7 +341,7 @@ flight-mcp（Go 服务，stdio）
 | | `cabin.buildPrice` | 元 | 航司舱位基准价（不含附加费） | 仅成人 | 同上 | ✅ |
 | | `cabin.discount` | 折扣百分比（12 = 12% 折） | — | — | — | — |
 | `qunar_lowprice` | `data.asyncResultMap[flightCode].price` | 元（**字符串**，需转 int） | **含税**（已核实：广州→西安 329 与真实列表页一致） | 仅成人 | 拿不到 | ❌ |
-| `qunar_list` | 列表响应里的航班价字段（**字段名以 Step 3 抓真响应为准**） | 元 | **待实测确证** ② | 仅成人 | 待确证 | ✅ |
+| `qunar_list` | **解码后** `data.flights[].totalPrice`（回退 `minPrice`）—— ⚠️ 上游 `data` 是**去哪儿编码串**，须先按 `internal/qunarlist/decode.go` 的规则解码 | 元（**字符串**，需转 int） | **不含税** ②（2026-12-07 V2′ 实测确证：票面价不含机建与燃油）⇒ `tax_excluded` | 仅成人 | 待确证 | ✅ |
 | `fliggy_intl_calendar`（**延后（不在首批）**） | `result[].price` / `result[].tax` | 元（浮点） | **分开给**（票面不含税），总价 = `price + tax` → 对外输出的总价含税（`priceBasis = tax_included`） | 仅成人 | 拿不到 | ❌ |
 | `fliggy_intl_detail`（二期） | `adultPrice`/`adultTax`/`childPrice`/`childTax` | **分**（÷100） | **分开给**（票面不含税），总价 = `adultPrice + adultTax` → 对外输出的总价含税（`priceBasis = tax_included`） | 成人 + 儿童 | ✅ | ✅ |
 
@@ -296,7 +349,7 @@ flight-mcp（Go 服务，stdio）
 
 ① **飞猪国内的含税口径至今没有实测结论**——原先写的「含税（国内票面已并入民航发展基金与燃油附加费）」是**未验证假设**，本版撤回。Step 3 抓一次真实响应后回填到 `docs/fliggy-price-basis.md`，并同步更新本表与 §3.2 的 `priceBasis`。**确证前**：该渠道 `priceBasis = "tax_unknown"`、`comparable = false`，报价照常列出但带固定 note，**不参与跨渠道 cheapest 结论**（§3.4）。
 
-② 去哪儿**登录态列表**的含税口径同样未实测确证（`priceBasis = "tax_unknown"`）。它与去哪儿低价库不是一回事：低价库是航线级聚合价（`route_min`），登录态列表是明细级（`flight_detail`），两者金额口径可能不同——见 §3.4 的偏差表与 §3.6.2。
+② 去哪儿**登录态列表**的含税口径**已实测确证为「不含税」（2026-12-07 V2′ 实测）**：解码后的条目上**只有 `totalPrice` / `minPrice` 两个价格键**（纯数字字符串），**没有 `price` / `ticketPrice` / `buildPrice`，也没有任何税费拆分字段** ⇒ **列表层自身判不出来**；但**同源的下单页明细**能给出两段对照（V2′）：① 上游在**航班标题正下方、全部报价之上**明示「**以下价格不含机建燃油**」（详情接口同键名 `fuelTax`，`constructionFee` 存在但为空）；② 同源报价里**票面价段 `barePrice` == 报价段 `price`**（10/10）、**附加费段 `fjj` / `fjjPrice` == 0**（10/10）⇒ 报价里没有税费段；③ **列表 `totalPrice` 与详情同航班同 vendor 的 `barePrice` / `price` 完全相等（差值 0）** ⇒ 列表价 ≈ 票面价 ⇒ 落在 V2′ 判别式的「不含税」分支；④ 列表载荷全树按「机建 / 燃油 / 税」扫（**键 + 值**）**零命中** ⇒ 列表层既无税费拆分字段也无税费措辞。⇒ `priceBasis = tax_excluded`、`taxConfirmed = true`、**`comparable` 仍为 `false`**（公式只认 `tax_included`，**确证 ≠ 可比**）。结论与回填判据见 `docs/qunar-list-price-basis.md`。**仍未销账的开放项**：登录态是否带**账号级优惠**（登录价 vs 匿名价）——与税口径正交，不因 V2′ 确证而关闭。它与去哪儿低价库不是一回事：低价库是航线级聚合价（`route_min`），登录态列表是明细级（`flight_detail`），两者金额口径不同——见 §3.4 的偏差表与 §3.6.2。
 
 **口径确证的回填流程（Step 3，已定，见 §11 Q10）**：抓一次真实响应（记录 `price` / `ticketPrice` / `buildPrice` 三者关系、是否含税、`totalPrice` 的计算方式）→ 结论写 `docs/fliggy-price-basis.md`（含原始响应样本）→ **price 包里该渠道的 `priceBasis` 常量从 `tax_unknown` 改成确证值，并用一条契约测试锁死该常量** → 回填本表 + §3.2 的 `priceBasis` → **同步 `reference/channel-facts.yaml` 的 `price_normalization` 与 `meta.comparable_formula`** → `comparable` **由公式自动得出，不手改任何渠道的 comparable 值** → 更新 AC-2.3 / AC-2.6 的期望值，**该渠道的固定 `note` 文案随之切换**。**在回填之前，测试不得断言含税、不得断言跨渠道语义等价。**
 
@@ -314,8 +367,9 @@ flight-mcp（Go 服务，stdio）
 | 偏差 | 影响 | 处理 |
 |---|---|---|
 | **飞猪国内含税口径未实测确证** | 该渠道金额与含税渠道的金额不可直接比较 | `priceBasis="tax_unknown"` + `comparable=false` + 固定 note；**不参与跨渠道 cheapest 结论**；Step 3 回填 `docs/fliggy-price-basis.md` 后解除 |
-| 去哪儿**登录态列表是明细级**（航班号/时刻/中转城市），**去哪儿低价库是航线级聚合价**且**不覆盖 PKX/PVG/TFU** | 登录态列表可能给出**低于**低价库的价格（新机场出发的航线尤其明显）；两者金额口径不同，不可直接相减 | 两种口径必须在 `Quote.note` 里区分：`qunar_list` =「来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低」，`qunar_lowprice` =「去哪儿为航线级聚合参考价，新机场可能偏高」；**V-1（登录态是否覆盖新机场）保留为上线前必验项** |
-| 去哪儿低价库**不覆盖新机场**（PKX 大兴、PVG 浦东、TFU 天府） | 含新机场的城市，去哪儿报价会**系统性偏高**（实测北京→杭州：真实最低 330，`PEK_HGH` 返回 380~420） | `coverage.partial=true` + `coverage.note` 写明「去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高」 |
+| 去哪儿**登录态列表是明细级**（航班号/时刻/中转城市），**去哪儿低价库是航线级聚合价**且**不覆盖 PKX/PVG/TFU** | 登录态列表可能给出**低于**低价库的价格（新机场出发的航线尤其明显）；两者金额口径不同，不可直接相减 | 两种口径必须在 `Quote.note` 里区分：`qunar_list` =「来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低」，`qunar_lowprice` =「去哪儿为航线级聚合参考价，新机场可能偏高」；**V-1（登录态是否覆盖新机场）保留为上线前必验项** |
+| 去哪儿**登录态列表的票面价不含机建与燃油**（2026-12-07 V2′ 实测确证 `tax_excluded`），而**低价库的「含税」核实依据**（「广州→西安 329 与真实列表页一致」）**未写明比的是哪个列表页**（桌面页 / m 站） | 两个去哪儿渠道的金额口径可能不同（若那次比的是 m 站，则低价库的「含税」判定需重验） | 本轮**只改 `qunar_list` 的口径**，**不动低价库的 `priceBasis`**（超出本轮证据范围）；该张力登记在 `docs/qunar-list-price-basis.md` 的 F6，**留给 owner 复核** |
+| 去哪儿低价库**不覆盖大兴/浦东/天府**（PKX 大兴、PVG 浦东、TFU 天府） | 含新机场的城市，去哪儿报价会**系统性偏高**（实测北京→杭州：真实最低 330，`PEK_HGH` 返回 380~420） | `coverage.partial=true` + **`coverage.note` 有覆盖缺口时逐字承载「去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高」、无覆盖缺口时为空字符串**；**同一句在 `data.notes[]` 同步双写**（v1.13 收口） |
 | 去哪儿 `flightCode` 必须用**机场三字码**（`<出发IATA>_<到达IATA>_<日期>`），传城市聚合码（BJS）或城市义 SHA 会全 MISS | 静默查不到价 | 渠道内部强制走 `resolve_primary`；并在 `search_airports` 同时暴露 IATA 与平台自有码 |
 | 飞猪城市码**与 IATA 不一致**（西安 = `SIA`，IATA = `XIY`） | 直接传 IATA 会报「查不到城市信息」 | 所有飞猪系调用必须先走 `city_search.do` 解析中文名 |
 
@@ -344,7 +398,7 @@ flight-mcp（Go 服务，stdio）
 
 | 渠道 | 分类 | 判定依据（实测） | 首批状态 |
 |---|---|---|---|
-| `qunar_list`（去哪儿登录态列表） | **B 类·鉴权类** | 服务端在下发列表数据前要求有效会话：签名完全正确但匿名会话只返回 `code=8`；历史 `code=0` 的记录里 cookie 含 `JSESSIONID`。登录态实测有效期约数十分钟到数小时 | ✅ 纳入首批，凭证就绪即启用 |
+| `qunar_list`（去哪儿登录态列表） | **B 类·鉴权类** | 服务端在下发列表数据前要求有效会话：签名完全正确但匿名会话只返回 `code=8`；实测承载登录态的是 `.qunar.com` 上的 8 条**登录态标志** cookie（`_s`/`_t`/`_v`/`_q`/`_i`/`_vi`/`csrfToken`/`fid`）—— `JSESSIONID` 只落在 `user.` / `passport.` / `rmcsdf.` 兄弟子域，**不发往列表页 host**。登录态实测有效期约数十分钟到数小时 | ✅ 纳入首批，凭证就绪即启用 |
 | `fliggy_intl_detail`（飞猪国际 poller） | C 类·人机验证类 | 实测：该接口对未登录用户强制 x5 滑块，**带真实 cookie 仍被拦**，与请求方式、指纹、参数完整性、Cookie 均无关 | ❌ 二期 sidecar（**不因凭证决定纳入**） |
 | `fliggy_domestic` / `qunar_lowprice` / `fliggy_intl_calendar` | A 类·免凭证 | 免签名免登录；国际低价日历实测免登录、免签名、免人机验证 | `fliggy_domestic` / `qunar_lowprice` ✅ 首批，默认全开；`fliggy_intl_calendar` ❌ **延后（不在首批）**（A 类是准入属性，首批只做国内线） |
 
@@ -365,13 +419,13 @@ flight-mcp（Go 服务，stdio）
 
 **结论**：B 类不是「A 类的替代」，而是**增量**——补明细、补交叉校验、补新机场覆盖；代价是凭证依赖与更高的失效概率。产品口径必须如实呈现「本次比价实际用了哪些渠道」，不能让用户以为看到了全量价格。
 
-**口径可比性（v1.2 补充）**：去哪儿**登录态列表是明细级**（航班号/时刻/中转城市），去哪儿**低价库是航线级聚合价**且**不覆盖 PKX/PVG/TFU**——两者不是同一口径，金额不可直接相减。若登录态确实覆盖新机场，它**可能给出低于低价库的价格**（这正是纳入它的业务价值）。因此两种口径必须在 `Quote.note` 里明确区分：`qunar_list` =「来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低」，`qunar_lowprice` =「去哪儿为航线级聚合参考价，新机场可能偏高」。**上线前必验项 V-1（登录态是否覆盖新机场）保留**，未通过前不得宣称「登录态更便宜」，只能按各自口径分别展示。
+**口径可比性（v1.2 补充；v1.15 更新 `qunar_list` 文案）**：去哪儿**登录态列表是明细级**（航班号/时刻/中转城市），去哪儿**低价库是航线级聚合价**且**不覆盖 PKX/PVG/TFU**——两者不是同一口径，金额不可直接相减。若登录态确实覆盖新机场，它**可能给出低于低价库的价格**（这正是纳入它的业务价值）。因此两种口径必须在 `Quote.note` 里明确区分：`qunar_list` =「来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低」，`qunar_lowprice` =「去哪儿为航线级聚合参考价，新机场可能偏高」。**上线前必验项 V-1（登录态是否覆盖新机场）保留**，未通过前不得宣称「登录态更便宜」，只能按各自口径分别展示。
 
 #### 3.6.3 凭证从哪来、怎么在服务里流转
 
 **来源（v1.2 修订：owner 已拍板「凭证由 skill 引导 CDP 登录抓取」，完整流程见 §3.7；交付形式的对比与最终结论见 §3.6.5）**
 
-1. **主路径·CDP 登录抓取**：由 skill 调用 `reauth_channel(channel="qunar_list")` → 服务拉起独立 profile 浏览器 → 打开去哪儿登录页 → 用户登录 → 服务抓取 `.qunar.com` 域 cookie（含 `JSESSIONID`）→ 写入仓库外的 `~/.config/flight-mcp/credentials.json`（目录 `700`、文件 `600`）。**用户不再手贴 cookie**（§3.7）。
+1. **主路径·CDP 登录抓取**：由 skill 调用 `reauth_channel(channel="qunar_list")` → 服务拉起独立 profile 浏览器 → 打开去哪儿登录页 → 用户登录 → 服务抓取 `.qunar.com` 域 cookie（含**登录态标志** cookie）→ 写入仓库外的 `~/.config/flight-mcp/credentials.json`（目录 `700`、文件 `600`）。**用户不再手贴 cookie**（§3.7）。
 2. **兜底·本地凭证文件**：`~/.config/flight-mcp/credentials.json`（`600`，目录 `700`，仓库外）——也是 CDP 抓取后的**唯一持久化落点**。
 3. **兜底·环境变量只放路径**：`FLIGHT_MCP_QUNAR_CREDENTIALS_PATH`（指向上面的文件）。**不再支持环境变量直接放 cookie 明文**（明文进环境变量是三条候选里最容易随编排文件外泄的一种，见 §3.6.5）。
 4. **MCP 工具参数临时传入**：**默认关闭**（泄露面见 §3.6.5）；仅在显式开关打开时作为一次性临时覆盖，用后即弃、不落盘、不回显。
@@ -382,7 +436,7 @@ flight-mcp（Go 服务，stdio）
 用户（无需手贴 cookie）
    → skill 调 reauth_channel(qunar_list) → 服务拉起 CDP 浏览器（独立 profile、仅绑 127.0.0.1）
    → 用户在打开的登录页完成登录（手机号 + 滑块 + 短信验证码）
-   → 服务在浏览器上下文中抓取 .qunar.com cookie（含 JSESSIONID）
+   → 服务在浏览器上下文中抓取 .qunar.com cookie（含登录态标志 cookie）
    → 写入 ~/.config/flight-mcp/credentials.json（目录 700 / 文件 600，仓库外）
    → Go 服务读入内存（仅持有：内容 + sha256 前 8 位指纹 + 用户自填过期时间）
    → Go 调 sidecar（本机 stdio / Unix socket）时携带凭证内容
@@ -438,7 +492,7 @@ flight-mcp（Go 服务，stdio）
 | 通道不可用 | 「去哪儿列表渠道暂时不可用（浏览器侧车未就绪），本次未参与比价。」 |
 | 签名异常 | 「去哪儿列表渠道返回异常（签名校验未通过），本次未参与比价；这不是『查不到价』。」 |
 
-**回退顺序**：`qunar_list` 缺席时，比价由 A 类渠道完成；输出里 `coverage.channelsQueried` / `channelsSucceeded` 必须如实列出实际参与的渠道集合；skill 输出固定带一句「本次比价基于 N 个渠道」。
+**回退顺序**：`qunar_list` 缺席时，比价由 A 类渠道完成；输出里 `coverage.channelsQueried` / `channelsSucceeded` 必须如实列出实际参与的渠道集合；skill 输出固定带一句「本次比价基于 N 个渠道」（**这句是 skill 输出层的逐字话术，不是 MCP 字段的取值** —— skill 从 `coverage.channelsSucceeded` 自算 N；`coverage.note` 不承载它，见 §3.4 / §4.1）。
 
 #### 3.6.5 凭证交付形式：三种候选对比与最终结论（owner 2026-12-05 拍板）
 
@@ -473,10 +527,10 @@ flight-mcp（Go 服务，stdio）
 
 | # | 待验证 | 为什么重要 | 怎么验 |
 |---|---|---|---|
-| V-1 | 登录态列表是否覆盖**新机场**（PKX/PVG/TFU） | 若覆盖 → 登录态渠道可修正低价库的系统性偏高，这是纳入它的核心业务价值；若不覆盖 → 它的增量只剩「第二个明细渠道」 | 用有效 cookie 查一次北京→杭州，比对 `PKX_HGH` 与真实列表页最低价 |
-| V-2 | 有效 cookie 下 `touchInnerList` 是否真的返回 `code=0` + 完整 `flights` | 目前只有「code=8（签名通过）」的实测记录，`code=0` 的记录不可复现 | 用用户提供的 cookie 跑一次真实查询，记录响应码与字段 |
+| V-1 | 登录态列表是否覆盖**新机场**（PKX/PVG/TFU） | 若覆盖 → 登录态渠道可修正低价库的系统性偏高，这是纳入它的核心业务价值；若不覆盖 → 它的增量只剩「第二个明细渠道」 | **部分实测（2026-12-07，见 `docs/handoff-item23-live-verify-round5-seg2-report.md`）**：① **已确证覆盖 `PKX` 与 `PVG`** —— `PKX⇄PVG` / 2026-12-28 实测对外返回 **200 条带价报价**，其中真实机场名「**北京大兴**」**79 条**、「**浦东**」**77 条**（`route.depCode=PKX` 200/200 条）；**同航线同日期**下 `qunar_lowprice`（航线级低价库）**渠道成功但 0 条价**、`coverage.note` 逐字落地、`partial=true` ⇒ 「明细级覆盖新机场、低价库不覆盖」得到**同组直接对照**。② **`TFU` 未探** —— 本轮只跑了一条航线（配额只允许 1 次 `qunar_list` 尝试）⇒ 记「未取得」。③ **归因未消歧** —— 本轮只证明「低价库在 `PKX⇄PVG` / 2026-12-28 这一组上无价」，**不能**区分「低价库对**新机场**无价」与「低价库在**该航线该日**整体无数据」（**缺老机场对照组**，如 `北京⇄上海`）。⇒ **V-1 仍未关闭**（②③ 未消歧）⇒ §3.6.6 的「试点开关」限制与 §3.2 的「不得宣称登录态更便宜」**维持不变**；剩余动作 = **探 `TFU`** + **补一条老机场对照航线** |
+| ~~V-2~~ **（2026-12-07 已关闭）** | 有效 cookie 下 `touchInnerList` 是否真的返回 `code=0` + 完整 `flights` | **已确证：是** —— 登录态下**直读**顶层 `code=0`（页面侧独立来源同样读到 `code=0`）；⚠️ 但 `data` **不是** `flights` 数组，而是**去哪儿编码串**，解码后才有 `flights[]`（实测 151 条 = 直飞 125 + 中转 26） | ✅ 已完成（`docs/handoff-item23-live-verify-round4-report.md` + `docs/handoff-item23-qunarlist-data-decode.md`） |
 
-**这两项未通过之前，B 类渠道只能作为「试点开关」存在，不得默认开启。**
+**V-1 未通过之前，B 类渠道只能作为「试点开关」存在，不得默认开启。**（V-2 已于 2026-12-07 关闭；**V-1 仍未关闭、但已部分实测** —— 登录态列表覆盖新机场 PKX/PVG/TFU 这件事：**`PKX` 与 `PVG` 已确证覆盖**（2026-12-07 实测，见 `docs/handoff-item23-live-verify-round5-seg2-report.md`），**`TFU` 未探**，且「低价库无价」**是否可归因于新机场尚未消歧**（缺老机场对照航线）⇒ 剩余动作 = **探 `TFU`** + **补一条老机场对照航线**。）
 
 ---
 
@@ -509,8 +563,17 @@ flight-mcp（Go 服务，stdio）
 5. 用户：在打开的浏览器窗口里自行完成登录
    （手机号 + 滑块 + 短信验证码，**服务不代填、不代解滑块、不读短信**）
 6. 服务：在浏览器上下文中读取 .qunar.com 域 cookie
-   ├─ 缺 JSESSIONID → 返回 login_state_missing（§3.7.3）
-   └─ 取到 → 提取 JSESSIONID 等会话 cookie
+   ├─ **成功判据 = 登录态标志 cookie 齐备**（`.qunar.com` 上的 8 条：`_s` / `_t` / `_v` /
+   │  `_q` / `_i` / `_vi` / `csrfToken` / `fid`），且每条的域都**覆盖列表页 host**
+   │  （`m.flight.qunar.com`）—— 盖不到列表页的标志上游收不到，等于没有
+   ├─ **不采信 `JSESSIONID`**：真会话里它只落在 `user.qunar.com` / `passport.qunar.com` /
+   │  `rmcsdf.qunar.com`（**兄弟子域**，不覆盖列表页 host），而**匿名**访问 passport 就会带
+   │  一条**匿名** `JSESSIONID` ⇒ 拿它当判据会把「用户只是打开过登录页、并没有登成」判成
+   │  登录成功（**假成功**）⇒ 上游回 `code=8`
+   ├─ **不采信 `_gc_usr_id_*` / `_gc_s_*`**：那两条是**外域华住**（`m.huazhu.com` /
+   │  `mpassport.huazhu.com`）的登录态标志，**真去哪儿会话里一条都没有**
+   ├─ 判据在等待窗口内一直不满足 → 返回 login_state_missing（§3.7.3）
+   └─ 判据满足 → 提取整份 cookie 快照（取当次快照，含刚种下的标志 cookie）
 7. 服务：写入 ~/.config/flight-mcp/credentials.json
    （目录 700 / 文件 600，仓库外；写不进去 → 返回 credential_store_unwritable）
 8. 服务：返回**指纹化**结果（不回显明文）
@@ -527,10 +590,10 @@ flight-mcp（Go 服务，stdio）
 |---|---|---|---|
 | `browser_unavailable` | 本机没有可用的 Chromium/Chrome，或 CDP 端口起不来 | 不写凭证文件 | 「没能拉起本地浏览器，无法完成去哪儿登录。请手动安装/允许 Chrome 后重试，或先看其他渠道的结果。」 |
 | `login_abandoned` | 用户在登录窗口里放弃或超时（默认 5 分钟无活动即判定放弃） | 关闭浏览器、删临时 profile | 「去哪儿登录没有完成，本次比价未包含去哪儿列表渠道。其他渠道的结果不受影响。」 |
-| `login_state_missing` | 登录页走完了，但拿不到含 `JSESSIONID` 的 cookie | 不写凭证文件 | 「去哪儿登录看起来成功了，但没拿到登录态（缺 JSESSIONID），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。」 |
+| `login_state_missing` | 登录页走完了，但拿不到**登录态标志**（`.qunar.com` 上那 8 条标志不齐，或它们的域不覆盖列表页 host） | 不写凭证文件 | 「去哪儿登录看起来成功了，但没拿到登录态（缺登录态标志），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。」 |
 | `credential_store_unwritable` | 凭证目录/文件创建或写入失败（权限、磁盘、路径被占用） | 不写、**不得**降级为明文环境变量 | 「登录成功了，但凭证没能保存到本地（无法写入 ~/.config/flight-mcp/credentials.json）。本次去哪儿渠道未启用，请检查该目录权限。」 |
 
-**共同要求**：这四类**全部是渠道级失败**，**不得**让整次比价失败；其他渠道的报价必须完整返回；`ok` 仍为 `true`，失败渠道进 `coverage.channelsFailed[]`，原因写在该条目的 `reason` 字段。**任何失败分支都不得清空或覆盖已有的凭证**（C-12）。
+**共同要求**：这四类**在比价场景里全部是渠道级失败**，**不得**让整次比价失败；其他渠道的报价必须完整返回；**比价场景**下 `ok` 仍为 `true`，失败渠道进 `coverage.channelsFailed[]`，原因写在该条目的 `reason` 字段。**但直接调用 `reauth_channel` 工具自身（§4.8）时，这四类失败对该次工具调用而言是工具级失败** ⇒ `ok=false`、响应体带 `data` 且只装 `coverage`（口径见 §4.0）；其 `InvalidArgument` 仍不带 `data`。**任何失败分支都不得清空或覆盖已有的凭证**（C-12）。
 
 #### 3.7.4 本节新增的两条硬约束
 
@@ -566,7 +629,7 @@ flight-mcp（Go 服务，stdio）
 
 部分渠道失败**不导致整体失败**：`ok=true`，并在 `data.coverage.channelsFailed[]` 里逐条列出失败渠道与原因。
 
-**失败包络带 `data`（v1.9 新增）**：**走聚合层、真的发过渠道比价的五个工具**（§4.1 `search_flights_multi_source` / §4.2 `search_flight_details` / §4.4 `search_cheapest_dates` / §4.5 `compare_itinerary_options` / §4.6 `suggest_itinerary_variants`）在**整体级失败（`ok=false`）**时，响应体**带 `data`，其中只装 `coverage`**（即 `data.coverage`）。**`search_airports`（§4.3）、`reauth_channel`（§4.8）、`check_channel_health`（§4.7）的失败体不带 `data`**（与 `InvalidArgument` 同形）—— 这三个工具不产出 coverage。依据两条：① **§7.1 的两行要求 coverage 在响应体里可观察** ——「整体超时」行写明各集合的归属（被整体预算掐断的渠道进 `channelsFailed`、其余集合无条目时为 `[]`）、「全部渠道失败」行写 coverage 集合「全部」；② **coverage 的家在 §4.1 的响应结构里就是 `data.coverage`** —— §4.0 原先的失败示意（无 `data`）与 §7.1 不自洽。
+**失败包络带 `data`（v1.9 新增）**：**走聚合层、真的发过渠道比价的五个工具**（§4.1 `search_flights_multi_source` / §4.2 `search_flight_details` / §4.4 `search_cheapest_dates` / §4.5 `compare_itinerary_options` / §4.6 `suggest_itinerary_variants`）在**整体级失败（`ok=false`）**时，响应体**带 `data`，其中只装 `coverage`**（即 `data.coverage`）。**`search_airports`（§4.3）与 `check_channel_health`（§4.7）的失败体不带 `data`**（与 `InvalidArgument` 同形）—— 这两个工具不产出 coverage。**`reauth_channel`（§4.8）单列**：它**产出 coverage**（本次渠道尝试的结果），故它的**工具级失败（`ok=false`）响应体带 `data`、其中只装 `coverage`** —— §3.7.3 的四类 CDP 登录失败对 `reauth_channel` **工具自身调用**而言是**工具级失败**（口径见 §3.7.3）；其 `InvalidArgument` 仍**不带 `data`**（§4.0「参数非法（`InvalidArgument`）不带 `data`」条）。依据两条：① **§7.1 的两行要求 coverage 在响应体里可观察** ——「整体超时」行写明各集合的归属（被整体预算掐断的渠道进 `channelsFailed`、其余集合无条目时为 `[]`）、「全部渠道失败」行写 coverage 集合「全部」；② **coverage 的家在 §4.1 的响应结构里就是 `data.coverage`** —— §4.0 原先的失败示意（无 `data`）与 §7.1 不自洽（`reauth_channel` 产出 coverage，故同样适用依据②）。
 
 > **v1.10 澄清（不动版本号，2026-12-06；PM 裁定 ① —— 工具级失败体口径）**：上一段把 `reauth_channel`（§4.8）与 `search_airports`（§4.3）/ `check_channel_health`（§4.7）并列为「失败体**不带 `data`**、不产出 coverage」，其中 **`reauth_channel` 一项以本条澄清为准**：它的四类失败是**工具级**失败（`ok=false`），失败体**带 `data` 且只装 `coverage`**（`data.coverage.channelsFailed[]` 记失败渠道与原因，原因写在该条目的 `reason` 字段）；`InvalidArgument` 仍不带 `data`。**`search_airports` / `check_channel_health` 两项不变**（失败体不带 `data`、不产出 coverage）。**比价场景里同一批失败仍是渠道级失败**（`ok=true`、进 `coverage.channelsFailed[]`）—— 两条不要混。
 
@@ -588,7 +651,7 @@ flight-mcp（Go 服务，stdio）
 | `ChallengeRequired` | 触发人机验证（国际 poller、去哪儿滑块） | 说明该渠道被风控拦截，本次未取到 |
 | `browser_unavailable` | CDP 登录流程：本机没有可用浏览器或调试端口起不来（§3.7.3） | 说明无法完成登录、给出检查建议；其余渠道结果照常返回 |
 | `login_abandoned` | CDP 登录流程：用户放弃或超时未完成登录 | 说明登录未完成、本渠道未启用；其余渠道结果照常返回 |
-| `login_state_missing` | CDP 登录流程：登录完成但没取到含 `JSESSIONID` 的 cookie | 说明登录态缺失、建议重试一次；其余渠道结果照常返回 |
+| `login_state_missing` | CDP 登录流程：登录完成但没取到**登录态标志** cookie（§3.7.2 第 6 步：`.qunar.com` 上那 8 条标志不齐，或它们的域不覆盖列表页 host） | 说明登录态缺失、建议重试一次；其余渠道结果照常返回 |
 | `credential_store_unwritable` | CDP 登录流程：凭证文件写不进去 | 说明保存失败、检查目录权限；**不得**降级为明文环境变量 |
 | `NoData` | 渠道正常但该查询确实无报价 | 说明「没查到价」，不是「查询失败」；**仅供内部诊断**（内部 kind `no_data`）——**不进响应体的 `errorType`**：渠道正常但无报价由 `dataEmpty=true` + `quotes=[]` 表达（AC-4.6、§7.1 两行）；枚举值保留。 |
 | `AllChannelsUnavailable` | 所有渠道都失败 | 服务不可用，建议重试 |
@@ -644,10 +707,17 @@ flight-mcp（Go 服务，stdio）
     "partial": true,
     "note": "去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高"
   },
-  "notes": ["价格为查询时刻报价，不保证可出票"],
+  "notes": ["价格为查询时刻报价，不保证可出票",
+            "去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高"],
   "dataEmpty": false
 }
 ```
+
+> **`coverage.note` 的取值规则（v1.13 收口，§3.4 同源）**：**有覆盖缺口时**（去哪儿低价库参与了本次比价、且本次有成功渠道）**逐字承载**「去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高」；**无覆盖缺口时为空字符串**。**同一句在 `data.notes[]` 同步双写**（`coverage.note` 是**单值摘要**、`data.notes[]` 是**逐条列表**）—— 本例的 `notes[]` 因此有两条。**「本次比价基于 N 个渠道」不进 MCP 字段**：它是 **skill 输出层**的逐字话术（§3.6.4 / §7.5），skill 从 `coverage.channelsSucceeded` 自算 N（信息不丢）。
+>
+> **各工具的落位（同一句落在哪个字段上）**：带 `coverage` 顶层字段的工具（§4.1 `search_flights_multi_source` / §4.2 `search_flight_details` / §4.4 `search_cheapest_dates`）⇒ 落在 **`coverage.note`**；带 `notes[]` 的工具（§4.1 / §4.5 `compare_itinerary_options` / §4.6 `suggest_itinerary_variants`）⇒ 落在 **`data.notes[]`**；**§4.1 两者都有 ⇒ 双写**（§4.5 / §4.6 的成功态 `data` **没有**顶层 `coverage`、§4.2 / §4.4 **没有** `notes[]`）。
+>
+> **唯一例外**：`search_flight_details`（§4.2）的响应体**没有 `notes[]` 字段**，其「没有报价匹配期望舱位「X」，本次未按舱位筛选」说明**追加在 `coverage.note` 之后**（用「；」连接）；该工具首批只允许 `fliggy_domestic` 渠道 ⇒ **永远无覆盖缺口** ⇒ 该句单独成句。
 
 **错误语义**
 - `InvalidArgument`：date 不是 `YYYY-MM-DD`；dep/arr 为空；`limit<=0`；`tripType` 非 `oneway`。
@@ -950,7 +1020,7 @@ flight-mcp（Go 服务，stdio）
 |---|---|
 | `browser_unavailable` | 本机无可用浏览器 / CDP 端口起不来 |
 | `login_abandoned` | 用户放弃或超时（默认 5 分钟无活动） |
-| `login_state_missing` | 登录完成但没取到含 `JSESSIONID` 的 cookie |
+| `login_state_missing` | 登录完成但没取到**登录态标志** cookie（§3.7.2 第 6 步：8 条标志不齐 / 域不覆盖列表页 host） |
 | `credential_store_unwritable` | 凭证文件写不进去（**不得**降级为明文环境变量） |
 | `InvalidArgument` | `channel` 不在首批支持列表 |
 
@@ -1163,14 +1233,14 @@ flight-mcp（Go 服务，stdio）
 | 鉴权渠道**凭证格式非法**（本地判定，不触网） | 同上（`true`） | `CredentialExpired`（诊断用） | **进 `channelsSkipped`**（`reason="malformed_credential"`），**不进 channelsFailed** | 该渠道缺席，**不算错误**；其余渠道照常比价排序 | 「去哪儿列表渠道的凭证格式异常，重新登录一次就能恢复；本次比价仍基于其他渠道完成。」 |
 | **CDP 登录：浏览器起不来** | 同上 | `browser_unavailable` | 进 `channelsFailed` | 该渠道缺席 | 「没能拉起本地浏览器，无法完成去哪儿登录。请手动安装/允许 Chrome 后重试，或先看其他渠道的结果。」 |
 | **CDP 登录：用户中途放弃/超时** | 同上 | `login_abandoned` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿登录没有完成，本次比价未包含去哪儿列表渠道。其他渠道的结果不受影响。」 |
-| **CDP 登录：登录后仍无登录态**（缺 JSESSIONID） | 同上 | `login_state_missing` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿登录看起来成功了，但没拿到登录态（缺 JSESSIONID），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。」 |
+| **CDP 登录：登录后仍无登录态**（缺登录态标志） | 同上 | `login_state_missing` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿登录看起来成功了，但没拿到登录态（缺登录态标志），本次去哪儿渠道未启用。可以再试一次，或先看其他渠道的结果。」 |
 | **CDP 登录：凭证目录不可写** | 同上 | `credential_store_unwritable` | 进 `channelsFailed` | 该渠道缺席 | 「登录成功了，但凭证没能保存到本地（无法写入 ~/.config/flight-mcp/credentials.json）。本次去哪儿渠道未启用，请检查该目录权限。」 |
 | 鉴权渠道**签名校验失败**（上游 `code=-1`/`1999`） | 同上 | `ChannelUnavailable`（细分 `signature_failed`） | 进 `channelsFailed` | 该渠道缺席，**不得**记为无数据 | 「去哪儿列表渠道返回异常（签名校验未通过），这不是『查不到价』」 |
 | 鉴权渠道**侧车不可用**（未就绪 / 启动失败 / 超时） | 同上 | `ChannelUnavailable` | 进 `channelsFailed` | 该渠道缺席 | 「去哪儿列表渠道暂时不可用（浏览器侧车未就绪）」 |
 | **国际线只有日期级数据**（首批；**该渠道自 v1.10 起延后、不在首批，本条为国际线延后时的预置口径、首批只做国内线、不触发**） | `true` | 无 | 无 | `totalDurationMin=null`、`durationKnown=false` | 「国际线目前是日期级比价：能看到哪天更便宜，看不到具体航班与时刻。」 |
-| 渠道正常但无报价 | `true` | 无 | 空 | `dataEmpty=true`，`quotes=[]` | 「该航线暂无可查报价」——**不是错误** |
+| 渠道正常但无报价 | `true` | 无 | 空 = 无失败/跳过条目（该渠道仍记 `channelsQueried` + `channelsSucceeded`） | `dataEmpty=true`，`quotes=[]` | 「该航线暂无可查报价」——**不是错误** |
 | 全部渠道失败 | `false` | `AllChannelsUnavailable` | 全部 | 空 | 「所有渠道都没取到数据，请稍后重试」 |
-| 全部渠道无数据 | `true` | 无 | 空 | `dataEmpty=true` | 「查不到该航线/日期的价格」 |
+| 全部渠道无数据 | `true` | 无 | 空 = 无失败/跳过条目（`channelsFailed` / `channelsSkipped` 均无条目；本次查询并成功的渠道仍记 `channelsQueried` + `channelsSucceeded`） | `dataEmpty=true` | 「查不到该航线/日期的价格」 |
 | 参数非法 | `false` | `InvalidArgument` | — | 空 | 直接回显 `error` |
 | 整体超时（工具级 15 秒墙钟耗尽，**未取得任何渠道结论**：既无成功结论、也无失败结论） | `false` | `Timeout` | **被整体预算掐断的渠道进 `channelsFailed`**（它们「未完成」：尝试过但没给出结论）；其余集合无条目时是 `[]` | 空 | 「查询超时，请稍后重试」 |
 
@@ -1209,11 +1279,11 @@ flight-mcp（Go 服务，stdio）
 
 ### 7.5 跨渠道比价的诚实性要求
 
-- 去哪儿低价库不覆盖新机场 → `coverage.partial=true` + 说明文字。
+- 去哪儿低价库**不覆盖大兴/浦东/天府** → `coverage.partial=true` + `coverage.note` **逐字承载**「去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高」（**无覆盖缺口时为空字符串**）；**同一句在 `data.notes[]` 同步双写**（§3.4 / §4.1）。
 - 任何渠道的报价都是**查询时刻的报价，不保证可出票** → 所有响应固定带这条 note。
 - 排序第一不等于「一定能买到」→ skill 输出必须同时给出报价渠道，让用户知道去哪买。
-- **渠道缺席 ≠ 没有低价**：本次实际参与的渠道集合必须如实出现在 `coverage` 与 skill 输出里（「本次比价基于 N 个渠道」）。
-- **登录态渠道的价格口径未验证**（登录态是否带账号级优惠、与匿名价是否一致，均未实测）→ `qunar_list` 的 `priceBasis` 取 `tax_unknown`，**口径说明写在固定 `note` 里**（「来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低」，见 §3.2 固定文案），skill 输出需带这一句；在 §3.6.6 验证通过前，不得把它当作「全网最低价」的证据。
+- **渠道缺席 ≠ 没有低价**：本次实际参与的渠道集合必须如实出现在 `coverage` 与 skill 输出里（「本次比价基于 N 个渠道」）。**这句是 skill 输出层的逐字话术（§5.5 / 规格 §6.2），不是 MCP 字段的取值** —— skill 从 `coverage.channelsSucceeded` 自算 N；**`coverage.note` 不承载它**（§3.4 / §4.1）。
+- **登录态渠道的账号级优惠未验证**（登录态是否带账号级优惠、与匿名价是否一致，均未实测）→ `qunar_list` 的**税口径已于 2026-12-07 V2′ 实测确证为「不含税」**（`priceBasis = tax_excluded`），但**登录态是否带账号级优惠仍未销账**（与税口径正交）⇒ `comparable` 恒 `false`（公式只认 `tax_included`），**口径说明写在固定 `note` 里**（「来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低」，见 §3.2 固定文案），skill 输出需带这一句；在 §3.6.6 验证通过前，不得把它当作「全网最低价」的证据。
 - **`comparable=false` 的报价不得参与 cheapest 结论**（v1.3 口径收紧）：`priceBasis != "tax_included"`（口径未确证 `tax_unknown`，或确证为不含税 `tax_excluded`）或粒度为 `route_min` 的报价照常列出并按 `totalPrice` 升序，但**不得**被表述成「最便宜」，也**不得**出现在「A 比 B 便宜 X 元」的跨渠道断言里；此时输出必须带上该报价的 `note`（§3.2 四条规则）。**`comparable == true` 的报价之间必须同 `kind`**（`route_min` 与 `flight_detail` 不得混进同一个「最便宜」结论，AC-2.10）。
 - **国际线只有日期级数据**（v1.2，**首批**）：不得输出含时长的跨方案断言；候选一律「待你确认」（§5.5 国际线档位）。**拿到真实时刻后本条不适用**，按同一条门槛判定（见 §5.5 拍板注）。**（本条为国际线延后时的预置口径，首批只做国内线、不触发。）**
 
@@ -1356,11 +1426,11 @@ flight-mcp（Go 服务，stdio）
 - AC-2.6　⚠️ 跨渠道排序回归（**本地 golden 比对**，不依赖 CI）：固定录制的三渠道数据（`testdata/fixtures/multi_channel.json` + `testdata/golden/golden_merged_sorted.json`），重放并断言排序结果的 `(channel, totalPrice, kind)` 三元组与 golden **逐条一致**。执行方式：`go test ./internal/price/... -run Golden` 或 `scripts/verify-fixtures.sh` + golden diff，**均在本地跑**。
 - AC-2.7　`kind` 取值 ∈ {`route_min`, `flight_detail`, `unknown`}；**`unknown` 出现即失败**（实现不得产出未归类值）。
 - AC-2.8　⚠️ **渠道 → `kind` 固定映射**成立且不随报价内容变化：`qunar_lowprice`→`route_min`；`fliggy_intl_calendar`→`route_min`；`fliggy_domestic`→`flight_detail`；`qunar_list`→`flight_detail`；`fliggy_intl_detail`→`flight_detail`。**（`fliggy_intl_calendar` 自 v1.10 起延后、不在首批 —— 本条是二期接通时的验收口径；映射取值未变。）**
-- AC-2.9　⚠️ `priceBasis` 取值 ∈ {`tax_included`, `tax_excluded`, `tax_unknown`}，且**同一渠道的所有报价取值相同**（每渠道一个常量）；`fliggy_domestic` == `tax_unknown`（口径未实测确证）、`qunar_lowprice` == `tax_included`、`qunar_list` == `tax_unknown`、`fliggy_intl_calendar` == `tax_included`（`totalPrice = price + tax`，对外输出的总价含税）、`fliggy_intl_detail` == `tax_included`。**确证前不得断言飞猪国内含税、不得断言跨渠道语义等价。**（**`fliggy_intl_calendar` 自 v1.10 起延后、不在首批** —— 本条是二期接通时的验收口径；取值未变。）
+- AC-2.9　⚠️ `priceBasis` 取值 ∈ {`tax_included`, `tax_excluded`, `tax_unknown`}，且**同一渠道的所有报价取值相同**（每渠道一个常量）；`fliggy_domestic` == `tax_unknown`（口径未实测确证）、`qunar_lowprice` == `tax_included`、`qunar_list` == **`tax_excluded`**（2026-12-07 V2′ 实测确证票面价不含机建与燃油；结论见 `docs/qunar-list-price-basis.md`）、`fliggy_intl_calendar` == `tax_included`（`totalPrice = price + tax`，对外输出的总价含税）、`fliggy_intl_detail` == `tax_included`。**确证前不得断言飞猪国内含税、不得断言跨渠道语义等价。**（**`fliggy_intl_calendar` 自 v1.10 起延后、不在首批** —— 本条是二期接通时的验收口径；取值未变。）
 - AC-2.10　⚠️ `comparable == (kind == "flight_detail" && priceBasis == "tax_included")`，逐条成立；**且 `comparable == true` 的报价必须同 `kind`**（不得把 `route_min` 与 `flight_detail` 混进同一个「最便宜」结论）。**附加条件只能让 comparable 更容易为 false**。`route_min` 类渠道（`qunar_lowprice`、`fliggy_intl_calendar`）**恒 `false`**，与税口径是否确证无关。**（`fliggy_intl_calendar` 自 v1.10 起延后、不在首批；公式未变。）**
-- AC-2.11　⚠️ `note` 固定文案**逐字相等**：`qunar_lowprice` = 「去哪儿为航线级聚合参考价，新机场可能偏高」；`fliggy_domestic`（确证前）= 「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」；`qunar_list` = 「来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低」（**v1.2 新增文案，测试侧需补一条断言**）。`comparable == false` 或 `kind == route_min` 时 `note` 必须非空。
+- AC-2.11　⚠️ `note` 固定文案**逐字相等**：`qunar_lowprice` = 「去哪儿为航线级聚合参考价，新机场可能偏高」；`fliggy_domestic`（确证前）= 「飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价」；`qunar_list` = 「来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低」（**v1.15 随 V2′ 实测确证切换**）。`comparable == false` 或 `kind == route_min` 时 `note` 必须非空。
 - AC-2.12　⚠️ 响应里**不得**出现把不同口径的报价称为「同口径」「可直接比较」「等价」的字段值或文案；`fliggy_domestic` 的 `priceBasis` 不得是 `tax_included`（未确证不得断言含税）。**本条约束的是 Step 3 回填前的状态**；回填后该渠道的 `priceBasis` 按 AC-2.13 切换为 `tax_included`。
-- AC-2.13　（v1.2 新增 / v1.3 补全）**Step 3 回填流程可测**：切换到「口径已确证」夹具（`docs/fliggy-price-basis.md` 存在且结论为含税）后，`fliggy_domestic` 的 `priceBasis == "tax_included"`、`comparable == true`；回填前必须是 `tax_unknown` + `comparable == false`。**回填产物**：① `docs/fliggy-price-basis.md`（含原始响应样本与结论）；② **price 包里该渠道的 `priceBasis` 常量改为确证值，并由一条契约测试锁死该常量**（回填后契约测试仍绿）；③ **同步 `reference/channel-facts.yaml` 的 `price_normalization` 与 `meta.comparable_formula`**；④ **该渠道的固定 `note` 文案随之切换**（AC-2.11 的逐字期望值同步更新）。**`comparable` 由公式自动得出，任何渠道的 comparable 值都不得手改**（AC-2.10）。
+- AC-2.13　（v1.2 新增 / v1.3 补全 / v1.15 补第二个渠道）**Step 3 回填流程可测**：切换到「口径已确证」夹具（`docs/fliggy-price-basis.md` 存在且结论为含税）后，`fliggy_domestic` 的 `priceBasis == "tax_included"`、`comparable == true`；回填前必须是 `tax_unknown` + `comparable == false`。**同一套流程已在 `qunar_list` 上跑通（v1.15）**：`docs/qunar-list-price-basis.md` 结论为**不含税** ⇒ `priceBasis == "tax_excluded"`、`taxConfirmed == true`，而 **`comparable` 仍为 `false`**（**确证 ≠ 可比**：公式只认 `tax_included`；这是本流程在「确证为不含税」档位下的表现）。**回填产物**：① `docs/<channel>-price-basis.md`（含原始响应样本与结论）；② **price 包里该渠道的 `priceBasis` 常量改为确证值，并由一条契约测试锁死该常量**（回填后契约测试仍绿）；③ **同步 `reference/channel-facts.yaml` 的 `price_normalization` 与 `meta.comparable_formula`**；④ **该渠道的固定 `note` 文案随之切换**（AC-2.11 的逐字期望值同步更新）。**`comparable` 由公式自动得出，任何渠道的 comparable 值都不得手改**（AC-2.10）。
 
 ### AC-3　城市 / 机场码
 
@@ -1394,6 +1464,7 @@ flight-mcp（Go 服务，stdio）
 - AC-5.8　（v1.2 新增）**登录态失效的两种形态映射到同一个 errorType**：上游返回失效信号（`code=8`）与返回登录页 HTML 两种形态，都必须是 `CredentialExpired`，**不细分**「失效 / 过期 / 未登录」；两种形态都**不重试**，其余渠道结果照常返回（`ok == true`）。
 - AC-5.9　（v1.4 新增）**coverage 四集合的三条不变式**（对应测试侧用例集 §1.2.2）：① `channelsQueried == channelsSucceeded ⊎ channelsFailed`（并集相等、互斥）；② `channelsSkipped ∩ channelsQueried == ∅`——无凭证的鉴权渠道只在 `channelsSkipped`（`reason="no_credential"`），**不得**出现在 `channelsQueried`；③ `AllChannelsUnavailable` 只在**实际尝试的渠道非空且全部失败**时触发。
 - AC-5.10　（v1.4 新增）**风控优先**（errorType 归属）：mock 上游 `code=7` / `bstatus.code=10004` / 滑块 / x5 → 该渠道 `errorType == "ChallengeRequired"`（**不得**是 `CredentialExpired`）、整体 `ok == true`、其余渠道报价完整、**不重试**；只有 `code=8` 或登录页 HTML → `CredentialExpired`。
+- AC-5.11　（v1.13 新增）⚠️ **覆盖缺口说明的落位与逐字**（钉住 `coverage.note` 与 `data.notes[]` **两个字段**，§3.4 / §4.1）：① **逐字**——两处承载的固定文案**必须逐字等于**「去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高」（**不得**出现「新机场」等异文；**逐字相等**，不是语义等价）；② **触发条件**——**有覆盖缺口**（去哪儿低价库参与了本次比价**且**本次有成功渠道）⇒ `coverage.note` **逐字等于**该句、**带 `notes[]` 的响应**里 `data.notes[]` **逐条包含**该句；**无覆盖缺口** ⇒ `coverage.note` **等于空字符串**、`data.notes[]` **不含**该句；③ **双写**——`search_flights_multi_source`（§4.1）的响应里**两处同时承载同一句**（`coverage.note` 与 `data.notes[]`）；④ **`coverage.note` 不承载「本次比价基于 N 个渠道」**（那句是 **skill 输出层**话术，见 §7.5），**`coverage.note` 的类型仍是 string、`data.notes` 的类型仍是数组**（对外字段集与类型零变化）；⑤ **唯一例外**——`search_flight_details`（§4.2）传了 `cabin` 且没有报价匹配时，`coverage.note` 追加「没有报价匹配期望舱位「X」，本次未按舱位筛选」（用「；」连接）；该工具首批只允许 `fliggy_domestic` ⇒ **永远无覆盖缺口**。
 
 ### AC-6　缓存与限流
 
@@ -1469,7 +1540,7 @@ flight-mcp（Go 服务，stdio）
 > 测试侧的 **TC-AC13-1..13** 是本组的等价实现（其中 TC-AC13-1 的断言位置按 v1.2 的 coverage 四集合同步到 `channelsSkipped`）。
 
 - AC-13.1　凭证缺失 → `search_flights_multi_source` 的 `ok == true`，该渠道进 **`coverage.channelsSkipped`**（`{channel:"qunar_list", reason:"no_credential"}`，**不进 `channelsFailed`**），其他渠道报价完整（不因缺凭证丢数据）。
-- AC-13.2　凭证有效（mock `code=0` + 完整 `flights`）→ `qunar_list` 参与排序，`quotes[]` 中出现 `channel == "qunar_list"` 且 `detailLevel == "list"`。
+- AC-13.2　凭证有效（mock `code=0` + **`data` 为去哪儿编码串**（解码后含完整 `flights[]`））→ `qunar_list` 参与排序，`quotes[]` 中出现 `channel == "qunar_list"` 且 `detailLevel == "list"`。⚠️ **该 AC 的 mock 必须是真实形态（`data` 为编码串）**：把 `data` 直接写成含 `flights[]` 的对象是**旧形状**，实现对它保留兼容分支 ⇒ 用旧形状造夹具会**永远绿、真机永远红**。
 - AC-13.3　⚠️ **哨兵值不进日志**：服务 stdout/stderr/日志文件里**不含** `SENTINEL_COOKIE_9f2a`；日志里只允许出现 `credentialFingerprint`（sha256 前 8 位）。
 - AC-13.4　⚠️ **哨兵值不进响应**：`includeRaw=true` 时，响应体（序列化后）**不含** `SENTINEL_COOKIE_9f2a`；任何 `error` 文本、`notes`、`coverage` 说明同样不含。
 - AC-13.5　⚠️ **哨兵值不进缓存**：查一次后扫描缓存存储（**键与值**），不含哨兵值。
@@ -1487,7 +1558,7 @@ flight-mcp（Go 服务，stdio）
 
 - AC-14.1　**浏览器起不来**（未安装 / 调试端口起不来）→ 渠道级失败（该渠道缺席并给出原因）、其余渠道报价完整、整体 `ok == true`；**不得**报成 `NoData` 或 `AllChannelsUnavailable`。
 - AC-14.2　**用户中途放弃** → 状态 `login_abandoned`；**不写凭证文件**；**不覆盖已有凭证**（旧凭证内容与 `expiresAt` 都不变）。
-- AC-14.3　**登录后仍无登录态**（cookie 不含 `JSESSIONID`）→ 状态 `login_state_missing`；**已有凭证不被空值覆盖**；提示语说明缺的是会话标识（`JSESSIONID`），而不是笼统说「登录失败」。
+- AC-14.3　**登录后仍无登录态**（拿不到**登录态标志** cookie：`.qunar.com` 上那 8 条不齐，或它们的域不覆盖列表页 host）→ 状态 `login_state_missing`；**已有凭证不被空值覆盖**；提示语说明缺的是**登录态标志**，而不是笼统说「登录失败」。
 - AC-14.4　**凭证目录不可写** → 状态 `credential_store_unwritable`；**不得**降级为把明文写进环境变量。
 - AC-14.5　⚠️ **凭证文件权限过宽即拒绝加载**：把 `credentials.json` 置为 `0644` → **拒绝加载**、该渠道缺席、其余渠道照常；提示语必须包含 `chmod` 字样（C-11）。
 - AC-14.6　**登录成功后自动参与比价**：无需重启服务，该渠道立即参与比价；其报价 `kind == "flight_detail"`（与 `route_min` 的低价库条目可区分），`note` 能体现「明细级」与「航线级聚合价」两种口径的差别。

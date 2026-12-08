@@ -669,7 +669,7 @@ func TestL2_TCAC5_1_DegradationMatrix(t *testing.T) {
 		},
 		{
 			name:   "CDP 登录：登录后仍无登录态",
-			prdRow: "CDP 登录：登录后仍无登录态（缺 JSESSIONID） | 同上 | login_state_missing | 进 channelsFailed",
+			prdRow: "CDP 登录：登录后仍无登录态（缺登录态标志） | 同上 | login_state_missing | 进 channelsFailed",
 			outcomes: []coverage.Outcome{
 				l2Succeeded(channelid.FliggyDomestic),
 				l2Failed(channelid.QunarList, apperr.New(apperr.ErrLoginStateMissing, apperr.ClassLoginRequired,

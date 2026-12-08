@@ -39,7 +39,7 @@ const (
 	l0NoteQunarLowprice    = "去哪儿为航线级聚合参考价，新机场可能偏高"
 	l0NoteFliggyIntlCal    = "日期粒度最低价，无起降时刻，仅供国际线日期级比价"
 	l0NoteFliggyDomestic   = "飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价"
-	l0NoteQunarList        = "来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低"
+	l0NoteQunarList        = "来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低"
 	l0NoteFliggyIntlDetail = "国际线明细级报价（fixture 回放口径）"
 )
 
@@ -398,6 +398,15 @@ func l0NoteHasCategoryC(note string) bool {
 	return strings.Contains(note, "待实测确证") || strings.Contains(note, "未端到端打通")
 }
 
+// l0NoteHasCategoryD 判断 note 是否命中理由类别 D（口径已实测确证为不含税）。
+//
+// 类别 D 要求明确声明该报价**不含机建与燃油**（「不含机建」与「燃油」同时出现）。
+// 该类别的存在意义：口径一旦从「未确证」切到「已确证为不含税」，note 必须随之
+// 换成明确的不含税声明，不得继续用「口径未确证」的措辞（AC-2.13 第 4 条）。
+func l0NoteHasCategoryD(note string) bool {
+	return strings.Contains(note, "不含机建") && strings.Contains(note, "燃油")
+}
+
 // l0QuoteFor 造一条已盖章的报价（金额单位：分）。
 func l0QuoteFor(t *testing.T, id channelid.ID, totalCents int64) price.Quote {
 	t.Helper()
@@ -540,8 +549,8 @@ func TestL0_TCAC2_08_ChannelKindMappingIsFixed(t *testing.T) {
 // TestTCAC2_09_PriceBasisEnumAndPerChannelConstant 守 TC-AC2-9。
 //
 // 断言：priceBasis 取值 ∈ {tax_included, tax_excluded, tax_unknown}；同一渠道的所有报价
-// priceBasis 相同（每渠道一个常量）；逐渠道取值与 yaml / PRD 一致；当前没有任何渠道
-// 落在 tax_excluded。
+// priceBasis 相同（每渠道一个常量）；逐渠道取值与 yaml / PRD 一致；落在 tax_excluded 的渠道
+// 必有实测结论文档支撑（不得把 tax_excluded 当默认猜测）。
 func TestL0_TCAC2_09_PriceBasisEnumAndPerChannelConstant(t *testing.T) {
 	facts := l0ReadFacts(t)
 
@@ -594,7 +603,7 @@ func TestL0_TCAC2_09_PriceBasisEnumAndPerChannelConstant(t *testing.T) {
 	}{
 		{channelid.QunarLowprice, price.PriceBasisTaxIncluded},
 		{channelid.FliggyIntlCalendar, price.PriceBasisTaxIncluded},
-		{channelid.QunarList, price.PriceBasisTaxUnknown},
+		{channelid.QunarList, price.PriceBasisTaxExcluded},
 		{channelid.FliggyIntlDetail, price.PriceBasisTaxIncluded},
 	}
 	for _, c := range explicit {
@@ -624,10 +633,42 @@ func TestL0_TCAC2_09_PriceBasisEnumAndPerChannelConstant(t *testing.T) {
 			channelid.FliggyDomestic, price.PriceBasisTaxUnknown, fd.PriceBasis)
 	}
 
-	// 当前没有任何渠道落在 tax_excluded。
+	// 去哪儿列表：口径已实测确证（V2′）⇒ priceBasis 取「结论文档推导出的期望值」。
+	ql, ok := price.BasisOf(channelid.QunarList)
+	if !ok {
+		t.Fatalf("%s：常量表里没有这个渠道", channelid.QunarList)
+	}
+	qlWant := price.ExpectedQunarListPriceBasis()
+	if ql.PriceBasis != qlWant {
+		t.Errorf("%s：priceBasis = %q，与 docs/qunar-list-price-basis.md 推导出的期望值 %q 不一致",
+			channelid.QunarList, ql.PriceBasis, qlWant)
+	}
+	if ql.TaxConfirmed != (qlWant != price.PriceBasisTaxUnknown) {
+		t.Errorf("%s：taxConfirmed = %v，与推导出的口径状态（%q）不一致",
+			channelid.QunarList, ql.TaxConfirmed, qlWant)
+	}
+	// 结论文档不存在 ⇒ 未确证 ⇒ tax_unknown（不得默认猜 tax_excluded）。
+	if _, err := os.Stat(price.QunarListPriceBasisDocPath); os.IsNotExist(err) && ql.PriceBasis != price.PriceBasisTaxUnknown {
+		t.Errorf("%s：结论文档不存在（口径未实测确证），priceBasis 必须是 %q，实际 %q",
+			channelid.QunarList, price.PriceBasisTaxUnknown, ql.PriceBasis)
+	}
+
+	// tax_excluded 不得作为默认猜测：落这个值的渠道必须有实测结论支撑
+	// （有结论文档 ⇒ 文档结论行推出的就是 tax_excluded；无结论文档 ⇒ 不许落到 tax_excluded）。
 	for _, b := range price.AllBases() {
-		if b.PriceBasis == price.PriceBasisTaxExcluded {
-			t.Errorf("%s：priceBasis == tax_excluded；tax_excluded 不得作为默认猜测，当前没有渠道落这个值", b.Channel)
+		if b.PriceBasis != price.PriceBasisTaxExcluded {
+			continue
+		}
+		docPath := map[channelid.ID]string{
+			channelid.QunarList: price.QunarListPriceBasisDocPath,
+		}[b.Channel]
+		if docPath == "" {
+			t.Errorf("%s：priceBasis == tax_excluded，但该渠道没有实测结论文档 ⇒ 不得落到 tax_excluded", b.Channel)
+			continue
+		}
+		if _, err := os.Stat(docPath); err != nil {
+			t.Errorf("%s：priceBasis == tax_excluded，但结论文档 %s 不可读 ⇒ 不得落到 tax_excluded",
+				b.Channel, docPath)
 		}
 	}
 }
@@ -755,7 +796,7 @@ func TestL0_TCAC2_11_NoteVerbatimAndReasonCategory(t *testing.T) {
 		{channelid.QunarLowprice, l0NoteQunarLowprice, "A+B"},
 		{channelid.FliggyIntlCalendar, l0NoteFliggyIntlCal, "A"},
 		{channelid.FliggyDomestic, l0NoteFliggyDomestic, "C"},
-		{channelid.QunarList, l0NoteQunarList, "C"},
+		{channelid.QunarList, l0NoteQunarList, "A+D"},
 		{channelid.FliggyIntlDetail, l0NoteFliggyIntlDetail, "-"},
 	}
 
@@ -790,6 +831,13 @@ func TestL0_TCAC2_11_NoteVerbatimAndReasonCategory(t *testing.T) {
 		case "C":
 			if !l0NoteHasCategoryC(b.Note) {
 				t.Errorf("%s：note %q 必须命中理由类别 C（口径未确证：「待实测确证」或「未端到端打通」）", c.id, b.Note)
+			}
+		case "A+D":
+			if !l0NoteHasCategoryA(b.Note) {
+				t.Errorf("%s：note %q 必须命中理由类别 A（粒度不同）", c.id, b.Note)
+			}
+			if !l0NoteHasCategoryD(b.Note) {
+				t.Errorf("%s：note %q 必须命中理由类别 D（已确证为不含税：明确写「不含机建」与「燃油」）", c.id, b.Note)
 			}
 		}
 
@@ -886,9 +934,20 @@ func TestL0_TCAC2_13_ReasonAndFieldsAreSelfConsistent(t *testing.T) {
 			if !l0NoteHasCategoryA(b.Note) {
 				t.Errorf("%s：note %q 必须命中 A", b.Channel, b.Note)
 			}
-		case channelid.FliggyDomestic, channelid.QunarList:
+		case channelid.FliggyDomestic:
 			if !l0NoteHasCategoryC(b.Note) {
 				t.Errorf("%s：note %q 必须命中 C（口径未确证）", b.Channel, b.Note)
+			}
+		case channelid.QunarList:
+			// 去哪儿列表：口径已实测确证为不含税（V2′）⇒ 落 D（明确声明不含机建与燃油），
+			// 且**不得**再落 C（那是「口径未确证」的措辞）。
+			if !l0NoteHasCategoryD(b.Note) {
+				t.Errorf("%s：note %q 必须命中 D（已确证为不含税：明确写「不含机建」与「燃油」）",
+					b.Channel, b.Note)
+			}
+			if l0NoteHasCategoryC(b.Note) {
+				t.Errorf("%s：note %q 落成了类别 C（口径未确证），但该渠道口径已实测确证为不含税",
+					b.Channel, b.Note)
 			}
 		}
 

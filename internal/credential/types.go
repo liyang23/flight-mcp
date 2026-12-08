@@ -61,17 +61,16 @@ type Credential struct {
 	ExpiresAt time.Time `json:"expiresAt"`
 }
 
-// HasSession 判断凭证里是否含会话标识（JSESSIONID）。
+// HasSession 判断凭证里是否含**落在去哪儿域区**的会话标识（JSESSIONID）。
+//
+// **必须按域判定**（与 HasSessionCookie 同一口径）：外域 passport cookie 上
+// 的同名 `JSESSIONID` 不算会话 —— 只看名字会把外域 cookie 当成去哪儿会话
+// （假成功的入口）。见 domain.go 的注释。
 func (c *Credential) HasSession() bool {
 	if c == nil {
 		return false
 	}
-	for _, ck := range c.Cookies {
-		if ck.Name == SessionCookieName {
-			return true
-		}
-	}
-	return false
+	return HasSessionCookie(c.Cookies)
 }
 
 // Expired 判断凭证是否已过期（零值 ExpiresAt 表示不过期）。

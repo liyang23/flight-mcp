@@ -1,0 +1,14 @@
+{
+  "name": "qunar-bella-sidecar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "去哪儿列表渠道的 Bella 签名 sidecar（stdio JSON-RPC）",
+  "main": "main.js",
+  "scripts": {
+    "selftest": "node test/selftest.js",
+    "start": "node main.js"
+  },
+  "dependencies": {
+    "playwright": "^1.49.0"
+  }
+}

@@ -4,15 +4,15 @@
 > **研发已核对通过并认领**（2026-12-05）：用 `go doc -all` 逐包机器比对，**符号名无错项**（代码有清单缺的 0 条、清单多列的 0 条），抽查 `suggest.IndexEntry` / `suggest.Leg` / `suggest.Suggestion` 与代码逐字段一致，§2 对照表与 `apperr.KindCode` 逐条一致，§3 与 `price.bases` 一致。核对时补出 **7 个首版漏列的符号**（见 §1.1），已补入本文档。
 > 研发提交相关实现后，PM 会按新 commit 更新这份文档。
 > **它是什么**：**实现现状**的清单，不是口径。**口径一律以 `docs/spec/prd-flight-mcp.md`（PRD）为准**；本文只回答「现在代码里有什么、签名是什么、内部 kind 对外表现成什么」。
-> **快照基线**：commit `a71f06a`（= 本次刷新**开工时**的 `main` HEAD）。§1 由 `go doc -all` 机械生成。刷新时间：2026-12-06（**第三批 `58e38ea` 落地后的首次刷新**，共 15 个包，比上一版多 `internal/channelset`）。
-> ⚠️ **基线的含义**：`a71f06a` 之后 `internal/**` **无任何改动**（其后只有 `519fd5a` / `9703de2` 两条纯文档提交），所以 §1 对当前 `main` 同样成立；**`internal/**` 一旦再动，本文即刻过期**。上一版基线是 `c500ec7`（第一批验收点），已作废。
+> **快照基线**：commit `55f62c1`（= 本次刷新**开工时工作树**的状态；该提交在 `feature/qunar-list-adapter` 上，**`main` 仍停在 `ed50bfd`**）。§1 由 `go doc -all ./internal/<包>` 机械生成。刷新时间：2026-12-06（**第三批 `58e38ea` 落地后的首次刷新**，共 15 个包，比上一版多 `internal/channelset`）；**2026-12-07 补齐刷新**（item 23 第 1 期）新增 `internal/sidecar` / `internal/qunarlist` 两节（来源 commit `1a74396`）⇒ 共 17 个包；**2026-12-07 二次刷新**（item 23）**重刷 4 个漂移小节**（`internal/apperr` / `internal/credential` / `internal/price` / `internal/qunarlist`）的代码块、**补建 `internal/cdp` 一节**、并把**全部小节的「来源 commit」行**前移 ⇒ **共 18 个包**，**基线指针前移至 `55f62c1`**（上一指针 `a71f06a` 已作废）。**2026-12-07 PM 实测：18 包逐字节一致**（`go doc -all ./internal/<包>` 与 §1 各节代码块逐字节相等，18/18 差异 0 行）。
+> ⚠️ **基线的含义**：`55f62c1` 之后 `internal/**` **若再改动**（`git log 55f62c1..HEAD -- internal/`），本文即刻过期。**2026-12-07 二次刷新**（item 23）分三步把 §1 与当前 `internal/**` 对齐：① **重刷 4 个漂移小节**（`internal/apperr` / `internal/credential` / `internal/price` / `internal/qunarlist`）的代码块（`credential` 补 `loginstate.go` 的导出符号、`price` 补含税落点三符号、`qunarlist` 补解码器导出符号）；② **补建 `internal/cdp` 一节**（§1 此前 17 节，本轮起 **18 节**）；③ **全部 18 节的「来源 commit」行**按 §5 口径（`git log -1 --format=%h -- <包> ':!*_test.go'`）前移 ⇒ **§1 全部 18 个小节的导出符号均与当前 `internal/**` 一致**。**该一致性只对 2026-12-07 这个时点负责**——**`internal/**` 一旦再动，本文即刻过期**；引用前请先确认基线 commit（复核方式见 §5）。上一版基线是 `a71f06a`（2026-12-06 刷新时的 `main` HEAD），更上一版是 `c500ec7`（第一批验收点），均已作废。
 
 ## 0. 用法
 
 - **测试侧 L1（渠道契约）/ L2（集成）**以 §1 的签名与 §2/§3 的对照表作引用基准——写用例时**照抄签名**，不要凭印象写参数名。
 - **测试侧 L4（golden 比对）**的基准**不是** `skills/flight-price-planner/SKILL.md`（那是**实现物**），而是规格 `docs/spec/skill-flight-price-planner.md` 的 **§3.1 / §3.3 / §6 / §7.1 / §8** 五节——基准指针、PRD 参与条件与版本号见 **§6**。
 - §1 由 `go doc -all ./internal/<包>` 机械生成（**原始输出**，任何人一条命令即可复现，见 §5），**结构体字段一并列出**；每包标注「该包非测试文件的最近改动 commit」。
-- **快照基线 = `a71f06a`**（= 本次刷新开工时的 `main` HEAD；**第三批 `58e38ea` 已落地**，本次为该批次之后的首次刷新）。研发提交后本文会跟着变；**引用前先确认基线 commit**——与手头代码对不上时，以 `go doc` 现场输出为准（并报 PM）。
+- **快照基线 = `55f62c1`**（= 本次刷新开工时**工作树**的状态，**非 `main` HEAD**（`main` 仍停在 `ed50bfd`）；**第三批 `58e38ea` 已落地**，2026-12-06 刷新为该批次之后的首次刷新；**2026-12-07 又补齐 `internal/sidecar` / `internal/qunarlist` 两节**；**2026-12-07 二次刷新重刷 4 个漂移小节（`apperr` / `credential` / `price` / `qunarlist`）并补建 `internal/cdp` 一节 ⇒ 共 18 个包**，**2026-12-07 PM 实测 18 包逐字节一致**，见文首「快照基线」行）。研发提交后本文会跟着变；**引用前先确认基线 commit**——与手头代码对不上时，以 `go doc` 现场输出为准（并报 PM）。
 
 ---
 
@@ -22,7 +22,7 @@
 
 ### `internal/apperr`
 
-来源 commit（该包非测试文件的最近改动）：`a2183f8`
+来源 commit（该包非测试文件的最近改动）：`ade1c7b`
 
 ```
 package apperr // import "flight-mcp/internal/apperr"
@@ -183,7 +183,8 @@ var (
 	ErrUpstreamChanged = errors.New("upstream changed")
 	// ErrLoginAbandoned CDP 登录流程中用户放弃或超时。
 	ErrLoginAbandoned = errors.New("login abandoned")
-	// ErrLoginStateMissing 登录完成但没取到含 JSESSIONID 的 cookie。
+	// ErrLoginStateMissing 登录完成但没取到**登录态标志** cookie
+	// （PRD §3.7.2 第 6 步：`.qunar.com` 上那 8 条标志不齐，或它们的域不覆盖列表页 host）。
 	ErrLoginStateMissing = errors.New("login state missing")
 	// ErrBrowserUnavailable 本机没有可用浏览器或调试端口起不来。
 	ErrBrowserUnavailable = errors.New("browser unavailable")
@@ -278,9 +279,90 @@ func (e *Error) WithRetryAfter(d time.Duration) *Error
 
 ```
 
+### `internal/cdp`
+
+来源 commit（该包非测试文件的最近改动）：`ade1c7b`
+
+```
+package cdp // import "flight-mcp/internal/cdp"
+
+Package cdp 实现「服务自己起浏览器 → 用户在弹出页面完成去哪儿登录 → 抓 cookie → 关浏览器删临时 profile」的 CDP
+登录流程（PRD §3.7）。
+
+硬约束（不可放宽）：
+
+  - CDP 端口只监听 127.0.0.1；端口被占用时顺延，最多试 10 个，都不行 ⇒ browser_unavailable（C-9）。
+  - 临时 profile 落在**仓库外**，流程结束（成功或失败）即删（C-10）。
+  - cookie 明文只在本进程内存里流转；日志与错误里**不得**出现明文或片段（C-3 / C-4）。
+  - 本包**不触网**：只连本机回环上的 CDP 端点，不请求任何上游。
+
+本文件是**极简 WebSocket 客户端**（RFC 6455），只够与 Chrome DevTools 协议对话。
+
+为什么自己写：本服务的依赖只有 jsonschema-go 与 MCP SDK，模块缓存里没有任何 WebSocket 库（gorilla / nhooyr /
+x/net 都没有），而 CDP 的命令通道只走 WebSocket。 这里只实现 CDP 需要的那部分：文本帧、掩码、分片续帧、ping/pong。
+
+只连回环地址（C-9）：调用方给的地址必须落在 127.0.0.1 / ::1 上。
+
+CONSTANTS
+
+const (
+	// DefaultPort 是 CDP 端口起始值（与 config.DefaultCDPDebugPort 一致）。
+	DefaultPort = 9222
+	// DefaultPortLimit 是端口顺延上限：起始端口起的 10 个端口都占着 ⇒ browser_unavailable。
+	DefaultPortLimit = 10
+	// DefaultTimeout 是等待人工登录的**无活动**超时（5 分钟，PRD §3.7.3）。
+	DefaultTimeout = 5 * time.Minute
+	// DefaultPollInterval 是轮询间隔。
+	DefaultPollInterval = time.Second
+	// DefaultEndpointTimeout 是等 CDP 端点就绪的时限。
+	DefaultEndpointTimeout = 20 * time.Second
+	// DefaultLoginURL 是去哪儿首页（用户在这个页面里自己完成登录）。
+	DefaultLoginURL = "https://flight.qunar.com/"
+	// EnvChromePath 指定 Chrome/Chromium 可执行文件（**只放路径**，不放任何凭证）。
+	EnvChromePath = "FLIGHT_MCP_CHROME_PATH"
+)
+
+TYPES
+
+type Options struct {
+	// ChromePath 是浏览器可执行文件路径；空 = 自动探测。
+	ChromePath string
+	// Port 是 CDP 端口起始值。
+	Port int
+	// PortLimit 是端口顺延上限。
+	PortLimit int
+	// ProfileParent 是临时 profile 的父目录（必须在仓库外）；空 = 系统临时目录。
+	ProfileParent string
+	// Timeout 是等待人工登录的无活动超时。
+	Timeout time.Duration
+	// PollInterval 是轮询间隔。
+	PollInterval time.Duration
+	// EndpointTimeout 是等 CDP 端点就绪的时限。
+	EndpointTimeout time.Duration
+	// LoginURL 是打开的登录页。
+	LoginURL string
+}
+    Options 是一次 CDP 登录的运行参数。
+
+type Runner struct {
+	// Has unexported fields.
+}
+    Runner 执行 CDP 登录流程。
+
+func NewRunner(cfg config.Config) *Runner
+    NewRunner 按进程配置造一个 CDP 登录执行器。
+
+func (r *Runner) Run(ctx context.Context, ch channelid.ID) ([]credential.CookiePair, error)
+    Run 执行一次 CDP 登录，返回抓到的 cookie 明文。
+
+    返回的 cookie **不得**进日志或响应：调用方负责落盘（C-3 / C-4）。 四类失败按 apperr 的哨兵返回，调用方用
+    apperr.KindCode 拿对外 errorType。
+
+```
+
 ### `internal/channel`
 
-来源 commit（该包非测试文件的最近改动）：`910dc7d`
+来源 commit（该包非测试文件的最近改动）：`c945c8e`
 
 ```
 package channel // import "flight-mcp/internal/channel"
@@ -328,7 +410,7 @@ const (
 	ChannelQunarList channelid.ID = channelid.QunarList
 	// ChannelFliggyDomestic 飞猪国内列表（免签名、免登录）。
 	ChannelFliggyDomestic channelid.ID = channelid.FliggyDomestic
-	// ChannelFliggyIntlCalendar 飞猪国际低价日历（免签名，强限流）。
+	// ChannelFliggyIntlCalendar 飞猪国际低价日历（延后，不在首批；免签名，强限流）。
 	ChannelFliggyIntlCalendar channelid.ID = channelid.FliggyIntlCalendar
 	// ChannelFliggyIntlDetail 飞猪国际明细 poller（二期 experimental；无常量以外的直连实现）。
 	ChannelFliggyIntlDetail channelid.ID = channelid.FliggyIntlDetail
@@ -958,7 +1040,7 @@ type QueryResult struct {
 
 ### `internal/channelid`
 
-来源 commit（该包非测试文件的最近改动）：`345f8df`
+来源 commit（该包非测试文件的最近改动）：`c945c8e`
 
 ```
 package channelid // import "flight-mcp/internal/channelid"
@@ -998,7 +1080,11 @@ const (
 	QunarList ID = "qunar_list"
 	// FliggyDomestic 飞猪国内列表（免签名免登录）。
 	FliggyDomestic ID = "fliggy_domestic"
-	// FliggyIntlCalendar 飞猪国际低价日历（免签名，令牌桶约 5 分钟 1 次）。
+	// FliggyIntlCalendar 飞猪国际低价日历（延后，不在首批；无直连适配器）。
+	//
+	// 常量只声明渠道身份，不代表有直连实现、有没有直连适配器看注册表
+	// （同 internal/channel/registry.go 的注释口径）；首批只做国内线，
+	// 本渠道不在默认渠道集里。
 	FliggyIntlCalendar ID = "fliggy_intl_calendar"
 	// FliggyIntlDetail 飞猪国际明细 poller（x5 人机验证，二期 experimental）。
 	FliggyIntlDetail ID = "fliggy_intl_detail"
@@ -1013,7 +1099,7 @@ func (id ID) String() string
 
 ### `internal/channelset`
 
-来源 commit（该包非测试文件的最近改动）：`58e38ea`
+来源 commit（该包非测试文件的最近改动）：`1a74396`
 
 ```
 package channelset // import "flight-mcp/internal/channelset"
@@ -1046,11 +1132,13 @@ FUNCTIONS
 func New(cfg config.Config) *channel.Registry
     New 按配置装配渠道注册表。
 
-    cfg.Live 为 false（默认）时返回**空注册表**：本进程不发起任何上游请求， 所有渠道在聚合层按「本次不参与」跳过。cfg.Live 为
-    true 时登记首批已实现的 直连渠道：qunar_lowprice（去哪儿低价库）与 fliggy_domestic（飞猪国内）。
+    cfg.Live 为 false（默认）时返回**空注册表**：本进程不发起任何上游请求， 所有渠道在聚合层按「本次不参与」跳过。cfg.Live
+    为 true 时登记已实现的 直连渠道：qunar_lowprice（去哪儿低价库）、fliggy_domestic（飞猪国内）、
+    qunar_list（去哪儿登录态列表，B 类·鉴权类；缺凭证时安静缺席，见 AC-5.6）。
 
-    未登记的渠道（qunar_list 需凭证、fliggy_intl_calendar 与 fliggy_intl_detail
-    首批没有直连实现）**不是错误**：聚合层会把它们如实放进 coverage 的 channelsSkipped，而不是 channelsFailed。
+    未登记的渠道（fliggy_intl_calendar 延后不在首批、fliggy_intl_detail 属二期 C
+    类人机验证，二者首批都没有直连实现）**不是错误**：聚合层会把它们如实放进 coverage 的 channelsSkipped，而不是
+    channelsFailed。
 
 ```
 
@@ -1312,10 +1400,73 @@ const (
 
 ### `internal/credential`
 
-来源 commit（该包非测试文件的最近改动）：`345f8df`
+来源 commit（该包非测试文件的最近改动）：`ade1c7b`
 
 ```
 package credential // import "flight-mcp/internal/credential"
+
+本文件实现凭证的**只读加载**与**落盘**（PRD §3.7.4 的 C-11 / C-12）。
+
+硬约束：
+
+  - 凭证文件权限宽于 0600、所在目录权限宽于 0700 ⇒ 拒绝加载，提示里必须带 chmod（C-11）。
+  - 任何失败分支都**不得**清空 / 覆盖已有凭证与 expiresAt（C-12）：落盘走「临时文件 + rename」，
+    写失败只删临时文件，原文件原封不动。
+  - 指纹是 sha256 前 8 位，可以进日志与响应；cookie 明文只在本进程内存与 0600 文件之间流动。
+
+本文件是「cookie 的域判定」的唯一 owner。
+
+# 为什么必须按域判定
+
+真机实测（docs/item23-live-verify-round2-report.md §1.3 / §6.1）：去哪儿登录 过程中，**外域
+passport**（`mpassport.huazhu.com` / `m.huazhu.com` / `.huazhu.com`）也会带一条**同名**的
+`JSESSIONID`；登录态标志 cookie （`_gc_usr_id_*` / `_gc_s_*`）同样落在外域。
+
+只按 cookie **名**判定 ⇒ 外域的 `JSESSIONID` 一出现就把「登录成功」判掉 （**假成功**），而凭证里其实**没有一条去哪儿域的会话
+cookie** ⇒ 上游回 `code=8`（要求登录或登录态已失效）。
+
+⇒ 会话 cookie 与登录态标志 cookie **一律按域判定**：必须落在**去哪儿域区** （`qunar.com` 或其子域）内才算数。
+
+# 为什么放在这里
+
+`internal/credential` 是 `CookiePair.Domain` 的 owner，也是 `internal/cdp` （登录成功判据）与
+`internal/qunarlist`（列表页注入集合）**双方都已经在 依赖**的包 ⇒ 域判定口径放这里，三处共用同一套函数，不各写一套。
+
+本文件是「去哪儿**登录态标志** cookie」的唯一 owner。
+
+# 为什么要有这个概念
+
+真机实测给出的三组 cookie 名单（**只记名字，不记值**）：
+
+    匿名态（docs/item23-live-verify-round2-report.md §5.3）
+      = QN1 / QN300 / QN99（3 条，域 .qunar.com）—— **一条标志都没有**
+
+    真登录成功（docs/handoff-item23-live-verify-round4-report.md §5.1 / §5.2；
+    第三轮 docs/handoff-item23-live-verify-round3-report.md §226 同形）
+      = .qunar.com 上 26 条，其中**标志 8 条齐备**：
+        _s / _t / _v / _q / _i / _vi / csrfToken / fid
+
+    登录失败（上游回 code=8）的旧凭证
+      （docs/item23-live-verify-round2-report.md §6.1）
+      = 标志 8 条**一条都没有**（它只有 QN1/QN48/QN300/QN601/QN668/
+        ctt_june/ctf_june/cs_june/quinn 等追踪类 cookie）
+
+⇒ **这 8 条是「去哪儿真登录态」的唯一可靠标志**：真会话 8/8 齐备， 匿名态与失败态 0 条。⇒ 判「登录成功」必须锚在它们身上。
+
+# 为什么不能用 `_gc_usr_id_*` / `_gc_s_*`
+
+那两个前缀是**外域华住**（`m.huazhu.com` / `mpassport.huazhu.com`）的 登录态标志（round2 §6.1 第
+18/19 条明写域是 `m.huazhu.com`）—— **真去哪儿会话里一条都没有** ⇒ 拿它当判据 ⇒ 真成功被判失败。
+
+# 为什么不能只看 `JSESSIONID`
+
+`JSESSIONID` 在真会话里落在 `user.qunar.com` / `passport.qunar.com` /
+`rmcsdf.qunar.com`（round4 §5.3）——**兄弟子域**，既不覆盖列表页 host， 也不是登录态本身；而**匿名**访问
+passport.qunar.com 就会带一条**匿名** `JSESSIONID`（docs/item23-live-upstream-report.md
+§2.2）⇒ 只看它（或只看 「域落在去哪儿域区内」）会把匿名会话判成登录成功（**假成功**）。
+
+⇒ 标志 cookie 必须**齐备**，且每条的域都**覆盖列表页 host** （`DomainCoversHost`）—— 与
+internal/qunarlist 注入列表请求用的是**同一套** 域口径：盖不到列表页 host 的 cookie，上游根本收不到。
 
 Package credential 负责渠道凭证的归一化、内存态管理与本地文件只读加载。
 
@@ -1329,6 +1480,12 @@ Package credential 负责渠道凭证的归一化、内存态管理与本地文�
 CONSTANTS
 
 const (
+	// DefaultTTL 是 expires_at 不传时的默认有效期（+24 小时，PRD §4.8）。
+	DefaultTTL = 24 * time.Hour
+	// FileVersion 是凭证文件格式版本。
+	FileVersion = 1
+)
+const (
 	// RequiredFileMode 是凭证文件必须满足的权限（0600）。
 	RequiredFileMode = 0o600
 	// RequiredDirMode 是凭证目录必须满足的权限（0700）。
@@ -1339,8 +1496,95 @@ const (
 const FingerprintLength = 8
     FingerprintLength 是指纹长度：sha256 前 8 位。
 
+const QunarRootDomain = "qunar.com"
+    QunarRootDomain 是去哪儿域区的根域。
+
+    域区 = 该根域**本身 + 它的全部子域**（`.qunar.com` / `user.qunar.com` / `flight.qunar.com`
+    / `m.flight.qunar.com` / `.log.flight.qunar.com` …）。
+
 const SessionCookieName = "JSESSIONID"
     SessionCookieName 是去哪儿会话 cookie 名，登录是否完成的判据。
+
+
+VARIABLES
+
+var (
+	// ErrNotFound 表示凭证不存在（正常状态，不是故障）。
+	ErrNotFound = errors.New("凭证不存在")
+	// ErrPermissionTooWide 表示权限宽于 0600 / 0700（C-11：拒绝加载并提示 chmod）。
+	ErrPermissionTooWide = errors.New("凭证权限过宽")
+	// ErrMalformed 表示凭证文件内容不合法。
+	ErrMalformed = errors.New("凭证文件不合法")
+)
+    加载与落盘的失败原因（调用方用 errors.Is 判定）。
+
+var QunarLoginStateCookieNames = []string{
+	"_s", "_t", "_v", "_q", "_i", "_vi", "csrfToken", "fid",
+}
+    QunarLoginStateCookieNames 是去哪儿**登录态标志** cookie 的名字家族（8 条）。
+
+    真登录会话里这 8 条**齐备**且都在 `.qunar.com`（真机实测 8/8， 见本文件头）。上游认的也是这批标志（round4
+    §5.3：只送这 8 条就能 让上游回 `code=0`；`JSESSIONID` 压根不出现在出站头里）。
+
+    ⚠️ 这是一条**家族**判据（要齐备），不是「有其中一条就算」—— 匿名态若偶然种上其中一条（例如通用的 `_q`），「齐备」仍能挡住。
+
+
+FUNCTIONS
+
+func DefaultExpiresAt(now time.Time) time.Time
+    DefaultExpiresAt 返回默认过期时间：now + 24 小时（PRD §4.8）。
+
+func DomainCoversHost(domain, host string) bool
+    DomainCoversHost 判断 cookie 的域是否覆盖 host（host 本身，或 host 的父域）。
+
+    前导点（".qunar.com"）按父域处理：cookie 域带不带点，浏览器都按父域下发。 方向是「cookie 的域 ⊇ host」——
+    cookie 能带上这个 host。
+
+    判据在等待窗口内**一直不满足**时，调用方必须**如实失败**，不得放宽成 「只看 cookie 名」（那正是外域 passport cookie
+    造成假成功的入口）。
+
+func DomainInScope(domain, scope string) bool
+    DomainInScope 判断 cookie 的域是否落在 scope 域区内（scope 本身**或其子域**）。
+
+    方向与 DomainCoversHost **相反**：这里问「cookie 的域是不是 scope 域区的 一员」（`user.qunar.com`
+    ∈ `qunar.com` 域区），而不是「cookie 的域能不能 带上 scope」。
+
+    **域为空 ⇒ 不在任何一个域区**（域未知就是域未知，不能靠猜）。
+
+func Fingerprint(cookies []CookiePair) string
+    Fingerprint 计算凭证指纹：cookie 集合的 sha256 前 8 位（可进日志与响应）。
+
+    排序后再算 ⇒ 同一组 cookie 无论抓取顺序如何，指纹都相同。
+
+func HasQunarLoginState(cookies []CookiePair, host string) bool
+    HasQunarLoginState 判断 cookie 名单里有没有**去哪儿登录态**。
+
+    判据（两条**都要**满足）：
+
+     1. 标志家族 QunarLoginStateCookieNames **齐备**（每一条都在名单里）；
+     2. 每一条标志 cookie 的域都**覆盖 host**（`DomainCoversHost`）—— 盖不到列表页 host
+        的标志，上游收不到，等于没有。
+
+    host 传列表页 host（`m.flight.qunar.com`）⇒ 只认会**真被发往列表请求**的标志。
+
+    ⚠️ **只看 cookie 名、不看域**是本判据曾经出错的两个方向之一（见本文件头）。
+
+func HasSessionCookie(cookies []CookiePair) bool
+    HasSessionCookie 判断 cookie 列表里是否含**落在去哪儿域区**的会话标识（JSESSIONID）。
+
+    **必须按域判定**：只看 cookie **名**会把**外域 passport cookie** （`mpassport.huazhu.com`
+    / `m.huazhu.com` / `.huazhu.com` 上的同名 `JSESSIONID`）当成去哪儿会话
+    ⇒ 登录被判成成功（**假成功**），而凭证里 其实没有可用的去哪儿会话 cookie ⇒ 上游回 `code=8`。
+    实测依据：docs/item23-live-verify-round2-report.md §1.3 / §6.1。
+
+    域判定的口径在 domain.go（`DomainInScope` + `QunarRootDomain`）， internal/cdp 与
+    internal/qunarlist **共用同一套**。
+
+func Save(path string, cred *Credential) error
+    Save 把凭证落盘到 path。
+
+    落盘是原子的：先写同目录下的临时文件（0600），再 rename 覆盖目标文件。 中途任何失败都只删临时文件 —— 已有凭证与 expiresAt
+    原封不动（C-12）。
 
 
 TYPES
@@ -1372,16 +1616,27 @@ type Credential struct {
 	Fingerprint string `json:"fingerprint"`
 	// LoadedAt 是加载时刻。
 	LoadedAt time.Time `json:"loadedAt"`
+	// LoggedInAt 是这次登录发生的时刻（落盘时写、加载时读回；零值表示未知）。
+	LoggedInAt time.Time `json:"loggedInAt,omitempty"`
 	// ExpiresAt 是凭证过期时间（用户自填，服务端不探测）。
 	ExpiresAt time.Time `json:"expiresAt"`
 }
     Credential 是一个渠道的凭证快照。
 
+func Load(path string, channel string) (*Credential, error)
+    Load 从 path 读取指定渠道的凭证（只读加载器）。
+
+    权限校验（C-11）：文件宽于 0600、目录宽于 0700 ⇒ 拒绝加载，错误里带 chmod 提示。 文件不存在 ⇒
+    ErrNotFound（正常状态：还没登录过）；文件损坏 ⇒ ErrMalformed。
+
 func (c *Credential) Expired(now time.Time) bool
     Expired 判断凭证是否已过期（零值 ExpiresAt 表示不过期）。
 
 func (c *Credential) HasSession() bool
-    HasSession 判断凭证里是否含会话标识（JSESSIONID）。
+    HasSession 判断凭证里是否含**落在去哪儿域区**的会话标识（JSESSIONID）。
+
+    **必须按域判定**（与 HasSessionCookie 同一口径）：外域 passport cookie 上 的同名 `JSESSIONID`
+    不算会话 —— 只看名字会把外域 cookie 当成去哪儿会话 （假成功的入口）。见 domain.go 的注释。
 
 type Store struct {
 	// Has unexported fields.
@@ -1639,7 +1894,7 @@ type Response struct {
 
 ### `internal/mcpserver`
 
-来源 commit（该包非测试文件的最近改动）：`8620d4e`
+来源 commit（该包非测试文件的最近改动）：`ade1c7b`
 
 ```
 package mcpserver // import "flight-mcp/internal/mcpserver"
@@ -1735,9 +1990,13 @@ type AliasesData struct {
     AliasesData 是同一地点在各平台的码。
 
 type ChannelFailed struct {
-	Channel       string `json:"channel"`
-	ErrorType     string `json:"errorType"`
-	Class         string `json:"class,omitempty"`
+	Channel   string `json:"channel"`
+	ErrorType string `json:"errorType"`
+	Class     string `json:"class,omitempty"`
+	// Reason 是失败原因（PRD §3.7.3 末段：失败原因写在该条目的 reason 字段）。
+	//
+	// 只在有明确失败原因时给（reauth_channel 的四类失败）；其余场景留空（不出现该键）。
+	Reason        string `json:"reason,omitempty"`
 	Message       string `json:"message"`
 	RetryAfterSec int    `json:"retryAfterSec,omitempty"`
 }
@@ -2143,10 +2402,15 @@ type ReauthData struct {
 	CredentialFingerprint string `json:"credentialFingerprint"`
 	CredentialExpiresAt   string `json:"credentialExpiresAt"`
 	LoggedInAt            string `json:"loggedInAt"`
+
+	// Has unexported fields.
 }
     ReauthData 是 reauth_channel 的数据体。
 
     硬约束：只允许这五个字段，不得回显 cookie、cookie 片段、请求头原文或浏览器上下文内容。
+
+func (d ReauthData) MarshalJSON() ([]byte, error)
+    MarshalJSON 自定义序列化：失败态只输出 coverage 一个键（PM 裁定 ①）。
 
 type ReauthInput struct {
 	Channel    string `json:"channel,omitempty" jsonschema:"要刷新凭证的渠道，首批只支持 qunar_list"`
@@ -2272,7 +2536,7 @@ type TripInput struct {
 
 ### `internal/price`
 
-来源 commit（该包非测试文件的最近改动）：`58e38ea`
+来源 commit（该包非测试文件的最近改动）：`35c68cd`
 
 ```
 package price // import "flight-mcp/internal/price"
@@ -2306,6 +2570,11 @@ const FliggyPriceBasisDocPath = "../../docs/fliggy-price-basis.md"
     FliggyPriceBasisDocPath 是飞猪国内含税口径的实测结论文档路径（相对仓库根目录）。
 
     路径相对 internal/price 目录，因此是 "../../docs/fliggy-price-basis.md"。
+
+const QunarListPriceBasisDocPath = "../../docs/qunar-list-price-basis.md"
+    QunarListPriceBasisDocPath 是去哪儿列表含税口径的实测结论文档路径（相对仓库根目录）。
+
+    路径相对 internal/price 目录，因此是 "../../docs/qunar-list-price-basis.md"。
 
 
 FUNCTIONS
@@ -2348,6 +2617,12 @@ func ParseYuanToCents(s string) (int64, error)
     ParseYuanToCents 解析上游给的「元」字符串并换算成整数分。
 
     去哪儿低价库的 price 字段就是字符串（如 "329"、"329.5"），解析失败必须报错， 不允许 panic，也不允许静默当成 0。
+
+func QunarListPriceBasisConfirmed() bool
+    QunarListPriceBasisConfirmed 报告去哪儿列表的含税口径是否已实测确证。
+
+    已确证（含税）时，bases 里该渠道的 priceBasis 必须是 tax_included， 且 comparable 由公式自动变为
+    true（PRD §3.2 / AC-2.13）。
 
 func QuoteComparable(q Quote) bool
     QuoteComparable 判断一条具体报价能否参与跨渠道 cheapest 结论。
@@ -2476,6 +2751,21 @@ func ExpectedFliggyDomesticPriceBasis() PriceBasis
     保守取向：判不出来就是 tax_unknown，不得默认猜 tax_excluded（PRD §3.2 priceBasis 行）。
 
     这个函数是「回填判据」，供契约测试与 Step 3 回填流程使用； comparable 仍然由公式自动推出，本函数不参与运行时判定。
+
+func ExpectedQunarListPriceBasis() PriceBasis
+    ExpectedQunarListPriceBasis 推导去哪儿列表渠道「应该」取哪个 priceBasis。
+
+    判定依据与 ExpectedFliggyDomesticPriceBasis 同形：读仓库根目录的
+    docs/qunar-list-price-basis.md（PRD §11 Q10 的回填流程 / §3.3 脚注 ② / AC-2.13）：
+
+      - 该文档不存在 → 口径未实测确证 → tax_unknown；
+      - 该文档存在且结论为「含税」 → tax_included；
+      - 该文档存在且结论为「不含税」 → tax_excluded；
+      - 该文档存在但结论写不出来（写的是「未知」/「无法确证」，或压根没有结论行）→ tax_unknown。
+
+    保守取向同前：判不出来就是 tax_unknown，不得默认猜 tax_excluded（PRD §3.2 priceBasis 行）。
+
+    这个函数是「回填判据」，供契约测试与回填流程使用；comparable 仍然由公式自动推出， 本函数不参与运行时判定。
 
 type QueryRequest struct {
 	// Dep 是出发城市名或三字码（任一平台码均可，渠道内部逐个解析）。
@@ -2633,6 +2923,160 @@ type Segment struct {
 
 ```
 
+### `internal/qunarlist`
+
+来源 commit（该包非测试文件的最近改动）：`5eeddd2`
+
+```
+package qunarlist // import "flight-mcp/internal/qunarlist"
+
+本文件是「采集会话 = 发请求会话」这条约束在 Go 侧的落点： 凭证 cookie 的作用域判定与**注入集合**的挑选。
+
+# 域判定口径
+
+**沿用凭证面记录的 Domain**：internal/credential 把 cookie 连同它的域一起带出来
+（CookiePair.Domain），这里**不另立一套域清单**，只做「覆盖关系」判断 —— cookie 的域必须覆盖列表页 host（host
+本身或其父域），才允许注入浏览器上下文。
+
+判据与 internal/httpx 的 host 白名单同形（host 本身或其子域），方向相反： httpx 问「这个 host
+能不能被访问」，这里问「这个 cookie 的域能不能带上这个 host」。
+
+覆盖关系由 **internal/credential 的 `DomainCoversHost`** 判定 —— 与
+internal/credential、internal/cdp **共用同一套域判定口径**，不各写一套。
+
+# 空域 cookie 不注入
+
+「Domain 为空 ⇒ 按列表页 URL 兜底作用域」这条兜底**已取消**：域未知的 cookie
+可能是**别的域**的会话（跨域 cookie 冒充去哪儿域会话的入口），按列表页 URL 兜底等于把它当成去哪儿域的
+cookie 注入浏览器上下文。 真机实测：凭证里 25 条 cookie **全部带非空域**，但「空域 ⇒ 兜底」这条分支
+在别的凭证上仍是实打实的跨域入口（docs/item23-live-verify-round2-report.md §6.1）。
+
+# 明文纪律（C-3 / C-4）
+
+cookie 值只在内存与 0600 载荷文件之间流动；日志 / 错误文案 / 报告里只允许 cookie 名字。
+
+Package qunarlist 是去哪儿登录态列表渠道（qunar_list）的适配器。
+
+# 这个渠道为什么特殊
+
+上游是 `POST https://m.flight.qunar.com/flight/api/touchInnerList`：
+
+  - **要登录态**：Cookie 里必须有 JSESSIONID（第 1 期的凭证加载器提供）；
+  - **要签名**：body 里必须有 Bella（浏览器环境算出来的自研签名， 纯 Go 复现没有成功先例 ⇒ 由 Node/Playwright
+    sidecar 提供）。
+
+# 职责划分
+
+  - internal/credential：唯一的凭证面（只读加载器，0600 文件）；
+  - internal/sidecar：与 sidecar 的 stdio JSON-RPC 通道（**只走控制数据**）；
+  - 本包：请求构造 → 注入 cookie 与签名头 → 发请求 → 解析 → 归一化明细级 Quote， 以及上游业务码 → apperr 分类的映射。
+
+# 密钥面纪律（C-3 / C-4）
+
+Cookie / Bella / pre 等明文只在内存与**仓库外的 0600 临时文件**之间流动；
+它们**不得**进日志、进错误文案、进工具返回值。本包的错误文案一律不含明文， 并额外对可能带上载荷的文本做一次脱敏。
+
+CONSTANTS
+
+const (
+	// InnerListURL 是上游列表接口。
+	InnerListURL = "https://m.flight.qunar.com/flight/api/touchInnerList"
+	// ListPageURL 是列表页（Referer 用）。
+	ListPageURL = "https://m.flight.qunar.com/ncs/page/flightlist"
+	// UserAgent 是上游登记的 UA。
+	UserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+    上游接口与固定请求头（PRD §3.6.2 / reference/channel-facts.yaml 的 qunar_list 段）。
+
+
+TYPES
+
+type Adapter struct {
+	// Has unexported fields.
+}
+    Adapter 是 qunar_list（去哪儿登录态列表）的渠道适配器。
+
+    它同时满足 internal/channel 的 Adapter（ID）与 Querier（Query）契约， 由
+    internal/channelset 登记进注册表。
+
+func New(opts Options) *Adapter
+    New 造一个 qunar_list 适配器。
+
+func (a *Adapter) ID() channelid.ID
+    ID 返回渠道标识。
+
+func (a *Adapter) Query(ctx context.Context, req price.QueryRequest) (price.QueryResult, error)
+    Query 查一次去哪儿列表报价。
+
+    失败语义（PRD §7.1 + 缺口报告 §2.5）：
+
+      - 本地没有凭证 / 凭证里没有会话标识 / 凭证已过期 ⇒ apperr.ErrNoCredential （聚合层据此进
+        coverage.channelsSkipped，reason=no_credential，**不算错误**）；
+      - 凭证文件存在但内容非法（malformed）或权限过宽 ⇒ 聚合层据此进
+        coverage.channelsSkipped，reason=malformed_credential；
+      - 上游 code=7 / bstatus.code=10004 ⇒ apperr.ErrRiskControl（风控优先）；
+      - 上游 code=8 / 登录页 HTML ⇒ apperr.ErrAuthRequired；
+      - 上游 code=-1 / bstatus.code=1999 ⇒ apperr.ErrSignatureFailed（**不是**无数据）；
+      - sidecar 未就绪 / 超时 ⇒ apperr.ErrChannelUnavailable。
+
+type Mode int
+    Mode 决定列表请求由谁发出。
+
+const (
+	// ModeSignThenPost：Go 侧构造请求体与请求头，**自己**发列表请求（默认）。
+	//
+	// Cookie 来自第 1 期的凭证加载器（唯一的凭证面），签名头来自 sidecar。
+	ModeSignThenPost Mode = iota
+	// ModeSidecarSearch：sidecar 算签名并**自己**发列表请求（浏览器侧会话的路径）。
+	//
+	// 响应体同样走 0600 文件回传，Go 侧只负责解析与归一化。
+	ModeSidecarSearch
+)
+type Options struct {
+	// CredentialPath 是凭证文件路径（**只放路径**，绝不放明文）。
+	CredentialPath string
+	// Sidecar 是 sidecar 客户端。
+	Sidecar Sidecar
+	// HTTPClient 是发列表请求用的客户端；nil 表示用默认客户端（20s 超时）。
+	HTTPClient *http.Client
+	// Mode 决定由谁发列表请求。
+	Mode Mode
+	// Endpoint 是上游列表接口地址；空表示用 InnerListURL。
+	//
+	// **只给离线测试用**（把请求指到 httptest 服务器）；生产留空。
+	Endpoint string
+	// Now 供测试注入时钟；nil 表示 time.Now。
+	Now func() time.Time
+}
+    Options 是适配器参数。
+
+type Sidecar interface {
+	// Sign 算签名：输入读 inputPath，签名载荷写 outputPath。
+	Sign(ctx context.Context, inputPath, outputPath string) (sidecar.Result, error)
+	// Search 算签名并发列表请求：响应载荷写 outputPath。
+	Search(ctx context.Context, inputPath, outputPath string) (sidecar.Result, error)
+}
+    Sidecar 是 sidecar 能力的最小契约（测试注入假实现，不起浏览器、不触网）。
+
+```
+
+**符号位置（`grep -n` 实测，非凭印象）**：
+
+| 符号 | 位置 |
+|---|---|
+| `InnerListURL` | `internal/qunarlist/envelope.go:33` |
+| `ListPageURL` | `internal/qunarlist/envelope.go:35` |
+| `UserAgent` | `internal/qunarlist/envelope.go:37` |
+| `Adapter` | `internal/qunarlist/adapter.go:63` |
+| `New` | `internal/qunarlist/adapter.go:70` |
+| `(*Adapter).ID` | `internal/qunarlist/adapter.go:88` |
+| `(*Adapter).Query` | `internal/qunarlist/adapter.go:124` |
+| `Mode` | `internal/qunarlist/adapter.go:20` |
+| `ModeSignThenPost` | `internal/qunarlist/adapter.go:26` |
+| `ModeSidecarSearch` | `internal/qunarlist/adapter.go:30` |
+| `Options` | `internal/qunarlist/adapter.go:42` |
+| `Sidecar` | `internal/qunarlist/adapter.go:34` |
+
 ### `internal/redact`
 
 来源 commit（该包非测试文件的最近改动）：`c0bcc93`
@@ -2738,9 +3182,168 @@ func (r *Redactor) URL(rawURL string) string
 
 ```
 
+### `internal/sidecar`
+
+来源 commit（该包非测试文件的最近改动）：`1a74396`
+
+```
+package sidecar // import "flight-mcp/internal/sidecar"
+
+Package sidecar 是 Node/Playwright sidecar 的 stdio JSON-RPC 客户端。
+
+协议：一行一个 JSON 对象（NDJSON），请求与响应都是 JSON-RPC 2.0 的形状。
+
+    请求：{"jsonrpc":"2.0","id":1,"method":"sign","params":{"inputPath":"…","outputPath":"…"}}
+    成功：{"jsonrpc":"2.0","id":1,"result":{"ok":true,"fingerprint":"ab12cd34"}}
+    失败：{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"…"}}
+
+# 密钥面纪律（C-3 / C-4）
+
+JSON-RPC 通道上**只走控制数据**：方法名、ok、指纹、错误分类。 Bella / pre / Cookie / 请求体 / 响应体这些载荷一律走
+**0600 文件**（仓库外的临时目录）， 由本包的调用方（internal/qunarlist）负责创建与销毁。 sidecar 自己的 stdout /
+stderr 也不得出现明文 —— 客户端只把 stderr 记成 「末几行 + 长度」用于诊断，且**不**把它拼进对外错误文案。
+
+# 生命周期
+
+进程**懒启动**：New 只登记参数，第一次 Call 才 spawn；Close 负责收掉进程。
+
+CONSTANTS
+
+const (
+	// DefaultTimeout 是单次调用的默认超时（缺口报告 §4 第 2 期：sidecar 超时 20s）。
+	DefaultTimeout = 20 * time.Second
+
+	// DefaultScriptRelPath 是 sidecar 入口脚本相对仓库根的路径。
+	DefaultScriptRelPath = "scripts/qunar-bella-sidecar/main.js"
+)
+const (
+	// FileMode 是载荷文件的权限。
+	FileMode = 0o600
+	// DirMode 是载荷目录的权限。
+	DirMode = 0o700
+)
+    载荷载体的权限：0600（明文载荷只允许落在内存与 0600 文件之间 —— C-3 / C-4）。
+
+
+VARIABLES
+
+var (
+	// ErrNotReady 表示 sidecar 进程没起来、或者已经退出（管道关闭）。
+	ErrNotReady = errors.New("sidecar 未就绪")
+	// ErrTimeout 表示本次调用超过预算。
+	ErrTimeout = errors.New("sidecar 调用超时")
+	// ErrRemote 表示 sidecar 返回了 JSON-RPC 错误对象。
+	ErrRemote = errors.New("sidecar 返回错误")
+	// ErrClosed 表示客户端已被关闭。
+	ErrClosed = errors.New("sidecar 客户端已关闭")
+)
+    失败原因（调用方用 errors.Is 判定）。
+
+
+FUNCTIONS
+
+func DefaultScriptPath() string
+    DefaultScriptPath 返回 sidecar 入口脚本的默认路径（相对仓库根定位）。
+
+    取法与 internal/cdp 的 moduleRoot 同口径：源码路径取不到时（-trimpath 之类的构建） 回落到「从工作目录向上找
+    go.mod」。取不到时返回空串（调用方据此报「未就绪」）。
+
+func ReadFile(path string, value any) error
+    ReadFile 读一个 JSON 载荷文件。
+
+func WriteFile(path string, value any) error
+    WriteFile 把载荷写成 JSON 文件（0600）。
+
+    目录不存在时按 0700 建；写完再显式 chmod 一次（umask 只会把权限改窄， 但这里要保证「**不宽于** 0600」这条硬约束）。
+
+
+TYPES
+
+type Client struct {
+	// Has unexported fields.
+}
+    Client 是 sidecar 的 stdio JSON-RPC 客户端（零值不可用，用 New 创建）。
+
+func New(opts Options) *Client
+    New 造一个客户端：**不启动进程**（第一次 Call 时懒启动）。
+
+func (c *Client) Call(ctx context.Context, method string, params map[string]any, out *Result) error
+    Call 发一次 JSON-RPC 调用，结果写进 out（out 可为 nil）。
+
+func (c *Client) Close() error
+    Close 收掉 sidecar 进程。
+
+func (c *Client) Ping(ctx context.Context) (Result, error)
+    Ping 做一次离线握手（sidecar 不起浏览器、不触网）。
+
+func (c *Client) Search(ctx context.Context, inputPath, outputPath string) (Result, error)
+    Search 让 sidecar 算签名**并**发列表请求：响应写到 outputPath（0600）。
+
+func (c *Client) Sign(ctx context.Context, inputPath, outputPath string) (Result, error)
+    Sign 让 sidecar 算签名：输入从 inputPath 读，签名载荷写到 outputPath（0600）。
+
+    两个路径都由调用方在**仓库外**的临时目录里创建。
+
+func (c *Client) StderrTail() []string
+    StderrTail 返回 sidecar 最近的 stderr 行（诊断用，可能为空）。
+
+type Options struct {
+	// ScriptPath 是 sidecar 入口脚本路径；空表示用 DefaultScriptPath()。
+	ScriptPath string
+	// NodePath 是 node 可执行文件路径；空表示用 PATH 里的 node。
+	NodePath string
+	// WorkDir 是 sidecar 进程的工作目录；空表示用脚本所在目录。
+	WorkDir string
+	// Timeout 是单次调用超时；零表示 DefaultTimeout。
+	Timeout time.Duration
+}
+    Options 是客户端参数。
+
+type Result struct {
+	// OK 是 sidecar 的成功标志。
+	OK bool `json:"ok"`
+	// Fingerprint 是 sha256 前 8 位指纹（可进日志）。
+	Fingerprint string `json:"fingerprint,omitempty"`
+	// Name / Version / Protocol 只在 ping 的响应里出现。
+	Name     string `json:"name,omitempty"`
+	Version  string `json:"version,omitempty"`
+	Protocol string `json:"protocol,omitempty"`
+}
+    Result 是 sidecar 成功响应的 result 体。
+
+    这里只有控制数据：指纹可以进日志与响应，其余字段一律不是载荷。
+
+```
+
+**符号位置（`grep -n` 实测，非凭印象）**：
+
+| 符号 | 位置 |
+|---|---|
+| `DefaultTimeout` | `internal/sidecar/client.go:40` |
+| `DefaultScriptRelPath` | `internal/sidecar/client.go:43` |
+| `FileMode` | `internal/sidecar/file.go:13` |
+| `DirMode` | `internal/sidecar/file.go:15` |
+| `ErrNotReady` | `internal/sidecar/client.go:58` |
+| `ErrTimeout` | `internal/sidecar/client.go:60` |
+| `ErrRemote` | `internal/sidecar/client.go:62` |
+| `ErrClosed` | `internal/sidecar/client.go:64` |
+| `DefaultScriptPath` | `internal/sidecar/client.go:410` |
+| `ReadFile` | `internal/sidecar/file.go:44` |
+| `WriteFile` | `internal/sidecar/file.go:22` |
+| `Result` | `internal/sidecar/client.go:70` |
+| `Options` | `internal/sidecar/client.go:96` |
+| `Client` | `internal/sidecar/client.go:108` |
+| `New` | `internal/sidecar/client.go:128` |
+| `(*Client).Call` | `internal/sidecar/client.go:181` |
+| `(*Client).Close` | `internal/sidecar/client.go:165` |
+| `(*Client).Ping` | `internal/sidecar/client.go:136` |
+| `(*Client).Search` | `internal/sidecar/client.go:155` |
+| `(*Client).Sign` | `internal/sidecar/client.go:145` |
+| `(*Client).StderrTail` | `internal/sidecar/client.go:344` |
+
 ### `internal/suggest`
 
-来源 commit（该包非测试文件的最近改动）：`7e499ef`
+来源 commit（该包非测试文件的最近改动）：`4b43523`
 
 ```
 package suggest // import "flight-mcp/internal/suggest"
@@ -3245,7 +3848,7 @@ type Violation struct {
 | 渠道 `go_id` | 渠道标签 | `kind` | `priceBasis` | `comparable` | 默认 `detailLevel` | `note`（固定文案，逐字） |
 |---|---|---|---|---|---|---|
 | `qunar_lowprice` | 去哪儿低价库 | `route_min` | `tax_included` | **false** | `lowest` | 去哪儿为航线级聚合参考价，新机场可能偏高 |
-| `qunar_list` | 去哪儿列表 | `flight_detail` | `tax_unknown` | **false** | `list` | 来自登录态渠道，口径待实测确证；与航线级聚合价口径不同，可能更低 |
+| `qunar_list` | 去哪儿列表 | `flight_detail` | `tax_excluded` | **false** | `list` | 来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低 |
 | `fliggy_domestic` | 飞猪国内 | `flight_detail` | `tax_unknown` | **false** | `list` | 飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价 |
 | `fliggy_intl_calendar` | 飞猪国际日历 | `route_min` | `tax_included` | **false** | `calendar` | 日期粒度最低价，无起降时刻，仅供国际线日期级比价 |
 | `fliggy_intl_detail` | 飞猪国际明细 | `flight_detail` | `tax_included` | **true** | `list` | 国际线明细级报价（fixture 回放口径） |
@@ -3319,6 +3922,7 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 
   每包上方的「来源 commit」= 该包**非测试文件**的最近改动（`git log -1 --format=%h -- <pkg> ':!*_test.go'`）。
 
+  > **2026-12-07 补齐刷新**（item 23 第 1 期，来源 commit `1a74396`）：§1 **新增 `internal/sidecar` 与 `internal/qunarlist` 两节**⇒ 现共 **17 个包**；两节按同一生成方式给出 `go doc -all` **原始输出**，并额外附 **`grep -n` 实测的符号位置表**（逐符号 `文件:行号`）。**基线指针不变**（§1 与 §6.2 仍指 `a71f06a`）。
   > 本次刷新（基线 `a71f06a`）共 **15 个包**；相对上一版（基线 `c500ec7`，14 个包）**新增 `internal/channelset`**（渠道装配层，第三批 `58e38ea` 引入）。其余 14 个包的「来源 commit」全部前移，其中变动最大的是 `internal/mcpserver`（`2068d53` → `8620d4e`，聚合层 + 出参层 + 失败包络全部落地）与 `internal/channel`（`3ff6146` → `910dc7d`，新增 `Querier` / `PlaceQuerier` 两个能力接口）。
 - §2 / §3 的表格内容**逐字取自** `internal/apperr` 与 `internal/price` 的包注释与 `bases` 表，**不是 PM 另写的口径**。
 - **发现不一致请报 PM**，由 PM 决定改代码还是改文档——**不要在本文里改口径**。
@@ -3342,20 +3946,28 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 
 | 项 | 值 | 来源（`grep -n` 实测，非凭印象） |
 |---|---|---|
-| PRD 版本号 | **v1.9** | `docs/spec/prd-flight-mcp.md:3` → `- 文档版本：**v1.9**` |
-| 规格版本号 | **v1.5** | `docs/spec/skill-flight-price-planner.md:3` → `- 文档版本：**v1.5**` |
-| **基线 commit sha** | **`a71f06a`** | = 本次刷新**开工时**的 `main` HEAD（`git rev-parse HEAD`）。其后只有 `519fd5a` / `9703de2` 两条**纯文档**提交，`internal/**` **无任何改动** ⇒ §1 与本节对当前 `main` 同样成立 |
-| 规格文件自身 commit | `94ac67b` | `git log -1 -- docs/spec/skill-flight-price-planner.md`（v1.5 落库） |
-| PRD 文件自身 commit | `a1b7013` | `git log -1 -- docs/spec/prd-flight-mcp.md`（v1.9 澄清五条落库） |
-| 实现物（被测对象）commit | `b5f3624` | `git log -1 -- skills/flight-price-planner/SKILL.md`（**实现物会继续变，不进基准**） |
+| PRD 版本号 | **v1.15** | `docs/spec/prd-flight-mcp.md:3` → `- 文档版本：**v1.15**` |
+| 规格版本号 | **v1.12** | `docs/spec/skill-flight-price-planner.md:3` → `- 文档版本：**v1.12**` |
+| **基线 commit sha** | **`55f62c1`** | = §1 **代码快照基线**（`internal/**` 对齐到哪一笔）：2026-12-07 二次刷新后由 `a71f06a` 前移至 `55f62c1`（本分支 `feature/qunar-list-adapter` 上的提交；**`main` 仍停在 `ed50bfd`**）。⚠️ **该 sha 只表示「§1 快照基线」，不是「L4 golden 在哪一笔上跑的」**——L4 基准是**内容**（规格 v1.12 的 §3.1 / §3.3 / §6 / §7.1 / §8 五节 + 实现物 `SKILL.md`）。⚠️ **2026-12-07（V2′ 回填批次）：§1 相对当前 `internal/**` 已漂移** —— `internal/price/basis.go` 的 `bases` 表改了（`qunar_list` ⇒ `tax_excluded` / `taxConfirmed: true` / 新 `note`）、`QunarListPriceBasisConfirmed()` 语义改成「!= `tax_unknown`」⇒ **§1 的 `internal/price` 小节须重刷、§6.2 的 sha 须随之前移**（§6.3 规则 3；**§1 刷新是独立派工**）。**L4 只取五节、不取 §1 ⇒ 该漂移不影响 L4 结论**。 |
+| 规格文件自身 commit | `94ac67b`（**已过期**） | `git log -1 -- docs/spec/skill-flight-price-planner.md`（v1.5 落库那笔；**当前以 `git log -1` 输出为准**，现承载 v1.12） |
+| PRD 文件自身 commit | `a1b7013`（**已过期**） | `git log -1 -- docs/spec/prd-flight-mcp.md`（v1.9 澄清五条落库那笔；**当前以 `git log -1` 输出为准**，现 v1.15） |
+| 实现物（被测对象）commit | `b5f3624`（**已过期**） | `git log -1 -- skills/flight-price-planner/SKILL.md`（**实现物会继续变，不进基准**） |
 
 > **变更记录**
 > - **2026-12-06（建立）**：首次锁定。基准＝规格 v1.5 的 §3.1 / §3.3 / §6 / §7.1 / §8；PRD v1.9 作条件性第二来源；仓库基线 `a71f06a`。
+> - **2026-12-07（基准指针前移）**：规格 v1.8 → **v1.9**（§6.4 补一行「凭证格式非法」逐字话术）、PRD 指针 v1.9 → **v1.11** ⇒ **L4 golden 基准换 v1.9**，已按 §6.3 规则 4 复跑（结论见 `docs/qunar-list-p2-fix-report.md`）。**§1 符号清单本轮未刷新**（独立派工）⇒ §1 相对当前 `internal/**` 已不完整；**L4 只取五节、不取 §1，故不影响本轮结论**。
+> - **2026-12-07（§1 符号清单补齐）**：§1 符号清单补齐 `internal/sidecar` / `internal/qunarlist`；§6.2 指针不变。（本轮**只补两个新包**，既有小节逐字不动；`a71f06a` 之后其余导出符号变动——`internal/credential` 的 `DefaultTTL`、`internal/mcpserver` 的 `Reason` 字段——**不在本轮范围**，另派工补。）
+> - **2026-12-07（§1 五个既有小节与当前 `internal/**` 对齐）**：§1 五个既有小节（`internal/channel` / `internal/channelid` / `internal/channelset` / `internal/credential` / `internal/mcpserver`）的代码块与「来源 commit」行**整体重刷为当前 `internal/**` 状态**（`credential` 补 `DefaultTTL` / `FileVersion`、`mcpserver` 补 `ChannelFailed.Reason`、三处注释文字同步）；**§6.2 指针不变**（基线仍为 `a71f06a`，PRD v1.11 / 规格 v1.9）。
+> - **2026-12-07（PRD 指针前移）**：PRD v1.11 → **v1.12**（§3.7.2 第 6 步澄清「登录成功判据**按域**」：会话 cookie 必须域覆盖去哪儿域区，外域 passport cookie 不算会话）⇒ §6.2 的 PRD 版本号与来源行一并更新。**规格版本不动（仍 v1.9）** ⇒ **L4 golden 基准仍是规格 v1.9 的五节，本次不重跑**（PRD 不是基准文件，只是 §6.1 说的**条件性第二来源**；本次 PRD 改动**不涉及**规格那五节引用的 PRD 逐字文案 —— §3.7.3 的四类失败文案一字未动）。**§1 符号清单本轮未刷新**（`internal/credential` 新增了域判定导出符号 `DomainCoversHost` / `DomainInScope` / `QunarRootDomain`，§1 相对当前实现已不完整；**L4 只取五节、不取 §1，故不影响本轮结论**）。
+> - **2026-12-07（覆盖缺口说明对齐批次：基准指针前移）**：规格 v1.9 → **v1.10**（§6.2「渠道覆盖缺口」模板去掉 `{渠道名}` 与「不覆盖」之间的空格 —— 原模板填出来带空格、与 §8.1 golden 块**自相矛盾**；§7.1 表下注补一段 `coverage` 取值口径）、PRD 指针 v1.12 → **v1.13**（§3.4 偏差表与处理列统一到「大兴/浦东/天府」、`coverage.note` 取值规则写死、追认 `data.notes[]` 双写、§7.1「渠道正常但无报价」行 coverage 列写明读法、新增 AC-5.11）⇒ §6.2 的版本号与来源行一并更新。**⇒ L4 golden 基准换规格 v1.10 的五节（§3.1 / §3.3 / §6 / §7.1 / §8）**，**§6 与 §7.1 落在基准五节内 ⇒ 按 §6.3 规则 4 需复跑**（PM 另派独立 worker；本次只交改动 + 逐字对平 + 受影响条目清单）。**§1 符号清单本轮未刷新** ⇒ §6.2 的**基线 commit sha 仍为 `a71f06a`**（**L4 只取五节、不取 §1，不影响 L4 结论**）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧同步头部指针。
+> - **2026-12-07（登录成功判据换锚批次：基准指针前移）**：规格 v1.10 → **v1.11**（§6.4 表的 `login_state_missing` 逐字跟着 PRD 改：括号里由「缺 JSESSIONID」改成「**缺登录态标志**」）、PRD 指针 v1.13 → **v1.14**（§3.7.2 第 6 步成功判据**换锚**：从「域合格的 `JSESSIONID` 且（曾观测到登录页 或 域合格的 `_gc_*`）」换成「`.qunar.com` 上那 8 条**登录态标志** cookie 齐备且域覆盖列表页 host」；§3.7.3 / §7.1 / §4.0 错误语义表 / §4.8 AC 表同步）⇒ §6.2 的版本号与来源行一并更新。**⇒ L4 golden 基准换规格 v1.11 的五节（§3.1 / §3.3 / §6 / §7.1 / §8）**，**§6（§6.4 落在 §6 内）落在基准五节内 ⇒ 按 §6.3 规则 4 需复跑**（PM 另派独立 worker；本次只交改动 + 逐字对平 + 受影响条目清单）。**§1 符号清单本轮未刷新**（`internal/credential` 新增 `QunarLoginStateCookieNames` / `HasQunarLoginState`，`internal/cdp` 的 `loginSucceeded` 换成单参签名）⇒ §6.2 的**基线 commit sha 仍为 `a71f06a`**（**L4 只取五节、不取 §1，不影响 L4 结论**）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧同步头部指针。
+> - **2026-12-07（§1 二次刷新：18 包逐字节一致 + 基线指针前移）**：§1 重刷 4 个漂移小节（`internal/apperr` / `internal/credential` / `internal/price` / `internal/qunarlist`）、**补建 `internal/cdp` 一节**（§1 此前 17 节 → 现 **18 节** = 仓库 `go list ./internal/...` 的 18 个包）、全部小节「来源 commit」行按 §5 口径（`:!*_test.go`）前移；PM 独立复核 **18/18 包逐字节 diff = 0 行**（worker 提交 `03226aa`，父 `55f62c1`）⇒ **§6.2 基线 sha `a71f06a` → `55f62c1`**（§6.3 规则 3：§1 基线前移 ⇒ 本节同步前移）。**规格 v1.11 / PRD v1.14 均未动 ⇒ L4 golden 基准物未变 ⇒ 不重跑**（结论 35/0/1 仍有效）。
+> - **2026-12-07（`qunar_list` 税口径实测确证批次：基准指针前移）**：规格 v1.11 → **v1.12**（§3.3 固定映射表 `qunar_list` 行的 `note` 列随 PRD v1.15 逐字切换：「口径待实测确证」→「票面价不含机建与燃油」；`comparable` 仍 `false`，其余一律未动）、PRD 指针 v1.14 → **v1.15**（`qunar_list` 的 `priceBasis` 由 `tax_unknown` 实测确证为 `tax_excluded`）⇒ §6.2 的版本号与来源行一并更新，**§3 的「渠道 → kind / priceBasis / comparable 对照表」`qunar_list` 行同步**（`tax_excluded` + 新 `note`）。**⇒ L4 golden 基准换规格 v1.12 的五节（§3.1 / §3.3 / §6 / §7.1 / §8）**，**§3.3 落在基准五节内 ⇒ 按 §6.3 规则 4 需复跑**（PM 另派独立 worker；本次只交改动 + 逐字对平 + 受影响条目清单 D-06）。**§1 符号清单本轮未刷新**（`internal/price/basis.go` 改了 ⇒ §1 的 `internal/price` 小节已漂移，sha 须在 §1 刷新后前移；**L4 只取五节、不取 §1，不影响 L4 结论**）。**用例集在仓库外**（测试侧维护）⇒ 由测试侧同步头部指针与 AC-2.9 / AC-2.11 期望值。
 
 ### 6.3 使用规则
 
 1. **L4 比对只认这五节**：规格其余章节（§1 / §2 / §4 / §5 / §9 / §10 / §11）**不是**本次比对对象。
 2. **PRD 的参与是有条件的**：见 §6.1 末行 —— 规格那五节里凡标「PRD 逐字」的文案，PRD 才作为第二来源参与三方对照。
-3. **基准与符号清单同基线**：本项比的是「skill 呈现」；工具返回什么字段、签名是什么，以 **§1 + §2 + §3** 为准（基线同为 `a71f06a`）。§1 的基线若前移，**本节的基线须同步前移**并更新 §6.2 的 sha。
+3. **基准与符号清单同基线**：本项比的是「skill 呈现」；工具返回什么字段、签名是什么，以 **§1 + §2 + §3** 为准（基线同为 `55f62c1`）。§1 的基线若前移，**本节的基线须同步前移**并更新 §6.2 的 sha。**注（2026-12-07 PM 澄清）**：这里的「基线」指**代码快照基线**（§1 与当前 `internal/**` 对齐到哪一笔），**不等于「L4 golden 在哪一笔上跑的」**；L4 基准是**内容**（规格那五节 + 实现物 `SKILL.md`），**规格或 `SKILL.md` 一动才需按规则 4 重跑**（本轮二者均未动 ⇒ 不重跑）。
 4. **基准变了怎么办**：PRD / 规格任一改版本号 ⇒ **§6.2 的版本号与 sha 一并更新**，并在 §6.2 的变更记录下**追加一行**；**不要**在没更新本文的情况下重跑 L4（否则结论指向旧基准）。
 5. **发现不一致请报 PM**：由 PM 决定改实现物还是改基准——**不要在本文里改口径**（同 §5 末条）。

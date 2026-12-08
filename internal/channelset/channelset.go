@@ -29,8 +29,11 @@ import (
 	"flight-mcp/internal/channel"
 	"flight-mcp/internal/channel/fliggy"
 	"flight-mcp/internal/channel/qunar"
+	"flight-mcp/internal/channelid"
 	"flight-mcp/internal/config"
 	"flight-mcp/internal/httpx"
+	"flight-mcp/internal/qunarlist"
+	"flight-mcp/internal/sidecar"
 )
 
 // allowedHosts 是出站域名白名单（PRD C-8 / AC-13.9）。
@@ -45,13 +48,13 @@ var allowedHosts = []string{
 // New 按配置装配渠道注册表。
 //
 // cfg.Live 为 false（默认）时返回**空注册表**：本进程不发起任何上游请求，
-// 所有渠道在聚合层按「本次不参与」跳过。cfg.Live 为 true 时登记首批已实现的
-// 直连渠道：qunar_lowprice（去哪儿低价库）与 fliggy_domestic（飞猪国内）。
+// 所有渠道在聚合层按「本次不参与」跳过。cfg.Live 为 true 时登记已实现的
+// 直连渠道：qunar_lowprice（去哪儿低价库）、fliggy_domestic（飞猪国内）、
+// qunar_list（去哪儿登录态列表，B 类·鉴权类；缺凭证时安静缺席，见 AC-5.6）。
 //
-// 未登记的渠道（qunar_list 需凭证；fliggy_intl_calendar 延后不在首批、
-// fliggy_intl_detail 属二期 C 类人机验证，二者首批都没有直连实现）
-// **不是错误**：聚合层会把它们如实放进 coverage 的
-// channelsSkipped，而不是 channelsFailed。
+// 未登记的渠道（fliggy_intl_calendar 延后不在首批、fliggy_intl_detail 属二期
+// C 类人机验证，二者首批都没有直连实现）**不是错误**：聚合层会把它们如实放进
+// coverage 的 channelsSkipped，而不是 channelsFailed。
 func New(cfg config.Config) *channel.Registry {
 	registry := channel.NewRegistry()
 	if !cfg.Live {
@@ -67,6 +70,18 @@ func New(cfg config.Config) *channel.Registry {
 		return registry
 	}
 	if err := registry.Register(qunar.NewWithCache(httpCfg, opts, qunar.NewCache(qunar.CacheTTL))); err != nil {
+		return registry
+	}
+	// qunar_list（B 类·鉴权类）：凭证就绪即启用；没凭证就安静缺席
+	//（coverage.channelsSkipped，reason=no_credential —— AC-5.6）。
+	//
+	// 签名（Bella）由 Node/Playwright sidecar 提供：sidecar.New **懒启动**，
+	// 这里不 spawn 进程 ⇒ 本机没装 node / playwright 也不会拖垮其它渠道
+	//（真到查询时才是渠道级失败 ChannelUnavailable）。
+	if err := registry.Register(qunarlist.New(qunarlist.Options{
+		CredentialPath: cfg.CredentialPathFor(channelid.QunarList),
+		Sidecar:        sidecar.New(sidecar.Options{}),
+	})); err != nil {
 		return registry
 	}
 	return registry

@@ -1,0 +1,39 @@
+{
+  "_comment": "合成夹具：按 reference/channel-facts.yaml 的 qunar_list 响应字段结构构造，**不是**真实上游录制的响应（去哪儿登录态从未跑通，仓库里没有真实载荷样本）。字段名与取值都取自 yaml 的 response / normalization_fallback 段。第二条刻意用 fallback 字段名（flightNo / depAirport / flyTime / stops / aircraft）。",
+  "code": 0,
+  "ret": true,
+  "msg": null,
+  "data": {
+    "flights": [
+      {
+        "flightCode": "MU5101",
+        "flightNo": "MU5101",
+        "airlineName": "东方航空",
+        "depAirportName": "北京首都",
+        "depTerminal": "T2",
+        "depTime": "08:00",
+        "arrAirportName": "上海虹桥",
+        "arrTerminal": "T1",
+        "arrTime": "10:20",
+        "duration": "2h20m",
+        "stop": 0,
+        "planeType": "波音737-800",
+        "price": 780
+      },
+      {
+        "flightNo": "CA1501",
+        "airline": "中国国航",
+        "depAirport": "PEK",
+        "depTerm": "T3",
+        "depTime": "09:00",
+        "arrAirport": "SHA",
+        "arrTerm": "T2",
+        "arrTime": "11:30",
+        "flyTime": "2h30m",
+        "stops": 1,
+        "aircraft": "空客A320",
+        "price": 640
+      }
+    ]
+  }
+}

@@ -31,7 +31,6 @@ package mcpserver
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -40,6 +39,7 @@ import (
 	"flight-mcp/internal/channel"
 	"flight-mcp/internal/channelid"
 	"flight-mcp/internal/coverage"
+	"flight-mcp/internal/credential"
 	"flight-mcp/internal/price"
 )
 
@@ -57,7 +57,10 @@ const (
 	fixedNote = "价格为查询时刻报价，不保证可出票"
 
 	// qunarPartialNote 是去哪儿低价库的固定说明（PRD §7.5 第一条）。
-	qunarPartialNote = "去哪儿低价库不覆盖新机场，该渠道价格可能偏高"
+	//
+	// 逐字以 PRD §3.4 / §4.1 为准（PRD v1.13 收口）：机场写法统一成
+	// 「大兴/浦东/天府」，不再写「新机场」。
+	qunarPartialNote = "去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高"
 )
 
 // defaultChannels 是默认参与比价的渠道（PRD §3.1 / §4.1：首批只做国内线 ——
@@ -137,8 +140,13 @@ type aggResult struct {
 	// DepAirports / ArrAirports 是本次实际查过的机场码（合并去重、顺序稳定）。
 	DepAirports []string
 	ArrAirports []string
-	// Partial 表示本次覆盖不完整（有渠道失败 / 被截断 / 用了不覆盖新机场的低价库）。
+	// Partial 表示本次覆盖不完整（有渠道失败 / 被截断 / 用了不覆盖大兴/浦东/天府的低价库）。
 	Partial bool
+	// CoverageGap 表示本次存在**覆盖缺口**（去哪儿低价库参与了比价，且本次有成功渠道）。
+	//
+	// 它决定 `coverage.note` 的取值（PRD §3.4 / §4.1）：**有缺口** ⇒ 逐字承载
+	// qunarPartialNote；**无缺口** ⇒ 空字符串。同一句在 `data.notes[]` 同步双写。
+	CoverageGap bool
 	// Notes 是面向用户的说明。
 	Notes []string
 	// NotFound 是因城市解析不到而未参与的渠道（不进任何集合，边界清单第 22 行）。
@@ -285,9 +293,13 @@ func (a *aggregator) query(ctx context.Context, ids []channelid.ID, routes []rou
 		// 全部尝试的渠道都失败：整体结论由 verdict 给出。
 		res.Partial = true
 	}
-	// 去哪儿低价库不覆盖新机场 ⇒ 必须带上说明（PRD §7.5 第一条）。
+	// 去哪儿低价库不覆盖大兴/浦东/天府 ⇒ 必须带上说明（PRD §7.5 第一条）。
+	//
+	// 同一句**双写**：进 `data.notes[]`（逐条列表），并由 CoverageGap 决定
+	// `coverage.note`（单值摘要）的取值（PRD §3.4 / §4.1）。
 	if containsChannel(ids, channelid.QunarLowprice) && len(cov.ChannelsSucceeded) > 0 {
 		res.Partial = true
+		res.CoverageGap = true
 		res.Notes = append(res.Notes, qunarPartialNote)
 	}
 	if len(cov.ChannelsFailed) > 0 {
@@ -334,11 +346,14 @@ func (a *aggregator) queryChannel(ctx context.Context, id channelid.ID, r routeQ
 			Reason: coverage.ReasonNotApplicable, Message: "人机验证渠道首批不接入直连（二期 sidecar）"}
 	}
 	// B 类（需凭证）渠道：没有可用凭证就安静缺席（不是故障）。
-	if capability.AuthClass == channel.AuthClassCredential {
-		return channelResult{ID: id, Status: coverage.StatusSkipped,
-			Reason:  coverage.ReasonNoCredential,
-			Message: "鉴权渠道本次未参与：本地没有可用凭证（本批未接入凭证加载与 CDP 登录）"}
-	}
+	//
+	// **渠道已登记直连适配器时交给适配器判定**：适配器按本地凭证的真实状态返回
+	// 「压根没有凭证」（⇒ skipped/no_credential，AC-5.6）或「凭证格式非法」
+	// （⇒ skipped/malformed_credential）；本层不再提前跳过。
+	// 没登记适配器（未开启真实触网 / 本批没有实现）⇒ 本层**不自造话术**，
+	// 与其它渠道一样落到下面的统一分支：skipped/not_applicable。
+	// 这一档是「本进程没实现 / 没开真实触网」，**不是**「用户没登录」，
+	// 所以不套 PRD §7.1 的缺凭证逐字行（那会把用户引去登录一个根本没实现的渠道）。
 	querier, ok := a.registry.QuerierOf(id)
 	if !ok {
 		return channelResult{ID: id, Status: coverage.StatusSkipped,
@@ -356,6 +371,21 @@ func (a *aggregator) queryChannel(ctx context.Context, id channelid.ID, r routeQ
 		// 「渠道正常但确实无价」不是错误：算成功（边界清单第 20 行）。
 		if errors.Is(err, apperr.ErrNoData) {
 			return channelResult{ID: id, Status: coverage.StatusSucceeded}
+		}
+		// 「压根没有凭证」也不是错误：鉴权渠道安静缺席（PRD §4.1 / AC-5.6）——
+		// 进 channelsSkipped（reason=no_credential，诊断 errorType=CredentialRequired），
+		// **不进 channelsFailed**，**不触发** AllChannelsUnavailable。
+		if errors.Is(err, apperr.ErrNoCredential) {
+			return channelResult{ID: id, Status: coverage.StatusSkipped,
+				Reason:  coverage.ReasonNoCredential,
+				Message: "本次比价未包含去哪儿列表渠道——登录一次就能补上完整航班明细。"}
+		}
+		// 凭证文件在、但本地判定不可用（格式非法 / 权限宽于 0600）⇒ 同样不触网、
+		// 不算失败：进 channelsSkipped（reason=malformed_credential）。
+		if errors.Is(err, credential.ErrMalformed) || errors.Is(err, credential.ErrPermissionTooWide) {
+			return channelResult{ID: id, Status: coverage.StatusSkipped,
+				Reason:  coverage.ReasonMalformedCredential,
+				Message: "去哪儿列表渠道的凭证格式异常，重新登录一次就能恢复；本次比价仍基于其他渠道完成。"}
 		}
 		// 被整体墙钟预算掐断 ⇒ 这个渠道**未完成**、没给出结论
 		// （整体超时的判据是「没有任何渠道结论」）。
@@ -594,22 +624,18 @@ func coverageDTO(res aggResult) Coverage {
 	return out
 }
 
-// CoverageNote 汇总本次覆盖情况的一句话说明（PRD §7.5）。
+// CoverageNote 承载本次覆盖缺口的说明（PRD §3.4 / §4.1）。
+//
+// **有覆盖缺口时**逐字承载「去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高」；
+// **无覆盖缺口时为空字符串**。同一句在 `data.notes[]` 同步双写（PRD §4.1 追认）。
+//
+// 「本次比价基于 N 个渠道」**不进 MCP 字段** —— 它是 skill 输出层的逐字话术
+// （PRD §7.5 / 规格 §6.2），skill 从 `coverage.channelsSucceeded` 自算 N。
 func (r aggResult) CoverageNote() string {
-	parts := make([]string, 0, 3)
-	if len(r.Coverage.ChannelsSucceeded) > 0 {
-		parts = append(parts, "本次比价基于 "+strconv.Itoa(len(r.Coverage.ChannelsSucceeded))+" 个渠道")
+	if !r.CoverageGap {
+		return ""
 	}
-	if len(r.Coverage.ChannelsFailed) > 0 {
-		parts = append(parts, strconv.Itoa(len(r.Coverage.ChannelsFailed))+" 个渠道失败")
-	}
-	if len(r.Coverage.ChannelsSkipped) > 0 {
-		parts = append(parts, strconv.Itoa(len(r.Coverage.ChannelsSkipped))+" 个渠道未参与")
-	}
-	if len(parts) == 0 {
-		return "本次没有渠道参与查询"
-	}
-	return strings.Join(parts, "，")
+	return qunarPartialNote
 }
 
 // containsChannel 判断渠道集合里有没有某个渠道。

@@ -20,6 +20,8 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -45,6 +47,19 @@ const (
 	DefaultLoginURL = "https://flight.qunar.com/"
 	// EnvChromePath 指定 Chrome/Chromium 可执行文件（**只放路径**，不放任何凭证）。
 	EnvChromePath = "FLIGHT_MCP_CHROME_PATH"
+	// stableObservations 是「同一个 URL 连续观测到多少次才算稳定」的阈值。
+	//
+	// 真机实测（docs/item23-live-upstream-report.md §2.1）：匿名打开落地页
+	// https://flight.qunar.com/ 会被去哪儿 302 到 https://www.qunar.com/，
+	// 落地页只存活约 1 秒（t+0.0s 是 flight、t+1.0s 已是 www）⇒ 落地页往往
+	// 来不及「稳定」；而人工登录后的停留是十几秒 ⇒ 稳定判定能把二者区分开。
+	stableObservations = 2
+	// listPageHost 是去哪儿列表页的 host —— 「这条 cookie 会不会真被发往
+	// 列表请求」的判据目标。
+	//
+	// 与 internal/qunarlist 的 listPageHost 同值（那边是包内私有常量）。
+	// 两边都用 internal/credential.DomainCoversHost 判定覆盖关系。
+	listPageHost = "m.flight.qunar.com"
 )
 
 // Options 是一次 CDP 登录的运行参数。
@@ -180,17 +195,78 @@ func pickPort(start, limit int) (int, error) {
 }
 
 // makeProfileDir 在仓库外建临时 profile 目录（0700，用完即删）。
+//
+// 运行时兜底（item 22 第 1 期复核 P3-1）：profile 目录**不得落在仓库根之下**
+// —— 与 internal/cdp/cdp_test.go 的「临时 profile 不得落在仓库内」同口径。
+// 环境变量 FLIGHT_MCP_CHROME_PROFILE_DIR 可以指向任意路径，这里兜住：命中即报错，
+// 流程失败（错误分类仍是 browser_unavailable，**逐字文案不动**）。
 func makeProfileDir(parent string) (string, error) {
 	if parent == "" {
 		parent = os.TempDir()
 	}
-	if _, err := os.Stat(parent); os.IsNotExist(err) {
-		if err := os.MkdirAll(parent, 0o700); err != nil {
+	abs, err := filepath.Abs(parent)
+	if err != nil {
+		return "", err
+	}
+	if insideRepo(abs) {
+		return "", fmt.Errorf("profile 目录不得落在仓库内：%s", abs)
+	}
+	if _, err := os.Stat(abs); os.IsNotExist(err) {
+		if err := os.MkdirAll(abs, 0o700); err != nil {
 			return "", err
 		}
-		_ = os.Chmod(parent, 0o700)
+		_ = os.Chmod(abs, 0o700)
 	}
-	return os.MkdirTemp(parent, "flight-mcp-cdp-")
+	return os.MkdirTemp(abs, "flight-mcp-cdp-")
+}
+
+// moduleRoot 返回仓库根（模块根）目录；取不到时返回空串（此时不做仓库内拦截）。
+//
+// 取法与 cdp_test.go 的 repoRoot 同口径：internal/cdp 包目录的上两级 = 模块根；
+// 源码路径取不到时（-trimpath 之类的构建）回落到「从工作目录向上找 go.mod」。
+func moduleRoot() string {
+	if _, file, _, ok := runtime.Caller(0); ok {
+		root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
+		if isModuleRoot(root) {
+			return root
+		}
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	for dir := wd; ; {
+		if isModuleRoot(dir) {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
+}
+
+// isModuleRoot 判断 dir 是不是本模块的根（go.mod 里 module 名为 flight-mcp）。
+func isModuleRoot(dir string) bool {
+	raw, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(raw), "module flight-mcp")
+}
+
+// insideRepo 判断 path 是否落在仓库根之下（仓库根本身也算在内）。
+func insideRepo(path string) bool {
+	root := moduleRoot()
+	if root == "" {
+		return false
+	}
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return false
+	}
+	return rel == "." || !strings.HasPrefix(rel, "..")
 }
 
 // launchChrome 真启动浏览器（生产路径）。
@@ -415,9 +491,32 @@ func (s *cdpSession) pageURL(ctx context.Context) string {
 //
 // 判据：
 //
-//   - 抓到含 JSESSIONID 的 cookie ⇒ 成功。
-//   - 用户从登录页回到了业务页却仍没有 JSESSIONID ⇒ login_state_missing。
+//   - 抓到**齐备的登录态标志 cookie**（8 条家族，每条的域都覆盖列表页 host）
+//     ⇒ 成功（见 loginSucceeded）。
+//   - 用户从登录页回到了业务页却仍没拿到**登录态标志** ⇒ login_state_missing
+//     （既有失败类与逐字文案，**不新造**）。
 //   - timeout 内**没有任何变化**（cookie 集合不变）⇒ login_abandoned。
+//
+// login_state_missing 的两条命中路径（任一即可，item 22 第 1 期复核 P2-1）：
+//
+// ① sawLoginPage：轮询**观测到过**登录页 URL（passport.qunar.com / 含 login 的路径），
+// 现在落在含 qunar.com 的业务页 —— 登录页确实走完了。
+// （命中前会**再取一次 cookie** 重判：标志 cookie 可能比页面跳转晚一步落进
+// cookie 列表 ⇒ 只看循环开头那份快照会把「刚登成」误判成失败。）
+// ② 当前页 URL 与**基线 URL** 不同、且当前页连续稳定 ≥ stableObservations 次 ——
+// 默认打开的 https://flight.qunar.com/ **不含 "login"**，用户跳转快、1 秒轮询没抓到
+// 中间那帧 passport 页时路径① 恒不成立，会被误判成 login_abandoned；路径② 兜住
+// 这种情况。
+//
+// **基线 URL 要「稳定后才记」**（真机登录轮暴露的缺陷 1）：只有同一个 URL 连续观测到
+// ≥ stableObservations 次才记为基线；第一次观测到的 URL 只是候选，不立刻当基线。
+// 匿名打开落地页会被去哪儿 302 到 https://www.qunar.com/（落地页只存活约 1 秒），
+// 若把落地页立刻当基线，第 2 次轮询就会命中路径② ⇒ 2 秒内误判 login_state_missing，
+// owner 连操作窗口都没有。稳定之后（重定向目标是稳定的）基线落在重定向后的页面上，
+// 路径② 不会再被这次自动跳转命中。
+//
+// 登录页 URL 本身不算业务页（isLoginURL 优先判定），所以「一直停在登录页」不会被
+// 路径② 误伤成 login_state_missing。
 func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credential.CookiePair, error) {
 	timeout := opts.Timeout
 	if timeout <= 0 {
@@ -430,10 +529,24 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 	last := ""
 	lastChange := time.Now()
 	sawLoginPage := false
+	// initialURL 是基线 URL：**同一个 URL 连续观测到 ≥ stableObservations 次**才记
+	// （第一次观测到的只是候选，不立刻当基线）。
+	initialURL := ""
+	// lastURL / runCount 记「同一个 URL 连续出现了几次」（稳定性计数）。
+	lastURL := ""
+	runCount := 0
 	for {
 		cookies, err := sess.cookies(ctx)
 		if err == nil {
-			if credential.HasSessionCookie(cookies) {
+			if loginSucceeded(cookies) {
+				// 判据满足 ⇒ **重新取一次** cookie 再返回：返回的快照必须包含
+				// **刚种下的**标志 cookie，而不是判据满足前的那份旧快照。
+				// 重新取的那份若仍满足判据就返回它；万一取不到（CDP 抖动）或
+				// 判据不再成立，就退回**满足判据的那份**（它必然含齐备的
+				// 登录态标志）—— 两条路都不会返回一个「没有登录态标志」的快照。
+				if fresh, ferr := sess.cookies(ctx); ferr == nil && loginSucceeded(fresh) {
+					return fresh, nil
+				}
 				return cookies, nil
 			}
 			if fp := credential.Fingerprint(cookies); fp != last {
@@ -442,12 +555,35 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 			}
 		}
 		if pageURL := sess.pageURL(ctx); pageURL != "" {
+			// 稳定性计数：同一个 URL 连续出现 ≥ stableObservations 次才算「稳定」。
+			if pageURL == lastURL {
+				runCount++
+			} else {
+				lastURL = pageURL
+				runCount = 1
+			}
 			switch {
 			case isLoginURL(pageURL):
 				sawLoginPage = true
-			case sawLoginPage && strings.Contains(pageURL, "qunar.com"):
-				// 登录页走完了却没拿到会话标识。
-				return nil, cdpErr(apperr.ErrLoginStateMissing, "登录页已离开但没拿到 JSESSIONID")
+			case strings.Contains(pageURL, "qunar.com"):
+				// 基线只在「稳定」后才记（重定向是 1 秒瞬态，落地页来不及当基线）。
+				if initialURL == "" && runCount >= stableObservations {
+					initialURL = pageURL
+				}
+				// 路径①：观测到过登录页，现在落在业务页 ⇒ 登录页确实走完了。
+				if sawLoginPage {
+					// **再取一次 cookie 并重判**：登录成功后浏览器会跳到业务页，
+					// 而标志 cookie 可能比这一帧的跳转晚一步进 cookie 列表
+					// ⇒ 只看循环开头那份快照会把「刚登成」误判成「没拿到登录态」。
+					if fresh, ferr := sess.cookies(ctx); ferr == nil && loginSucceeded(fresh) {
+						return fresh, nil
+					}
+					return nil, cdpErr(apperr.ErrLoginStateMissing, "登录页已离开但没拿到登录态标志")
+				}
+				// 路径②：当前 URL 与基线不同 **且** 连续稳定 ≥ stableObservations 次。
+				if initialURL != "" && !sameURL(pageURL, initialURL) && runCount >= stableObservations {
+					return nil, cdpErr(apperr.ErrLoginStateMissing, "登录页已离开但没拿到登录态标志")
+				}
 			}
 		}
 		if time.Since(lastChange) >= timeout {
@@ -461,8 +597,45 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 	}
 }
 
+// loginSucceeded 判断是否登录成功。
+//
+// 判据 = **登录态标志 cookie 齐备**（8 条家族，每条的域都覆盖列表页 host），
+// 口径与定义都在 internal/credential（`HasQunarLoginState` /
+// `QunarLoginStateCookieNames`）。
+//
+// # 为什么不再看 `JSESSIONID`
+//
+// 真机实测的三组名单（见 internal/credential/loginstate.go 的文件头）：
+//
+//   - **匿名**访问 passport.qunar.com 就会带一条**匿名** `JSESSIONID`
+//     （docs/item23-live-upstream-report.md §2.2），而它的域
+//     （`passport.qunar.com`）**落在去哪儿域区内** ⇒ 旧判据
+//     「域合格的 JSESSIONID 且曾观测到登录页」在**用户只是打开过登录页、
+//     并没有登成**时就成立 ⇒ **假成功** ⇒ 返回的凭证里没有上游认的登录态
+//     ⇒ 上游回 `code=8`。
+//   - **真登录成功**时，`JSESSIONID` 落在 `user.qunar.com` /
+//     `passport.qunar.com` / `rmcsdf.qunar.com`（**兄弟子域**，不覆盖列表页
+//     host，round4 §5.3）—— 上游认的**不是**它，是那 8 条标志。
+//
+// ⇒ 判据锚在标志家族上：真会话 8/8 齐备 ⇒ 必判成功；匿名态 / 登录失败态
+// 0 条 ⇒ 必判失败。
+//
+// # 为什么不再看 `_gc_usr_id_*` / `_gc_s_*`
+//
+// 那两个前缀是**外域华住**（`m.huazhu.com` / `mpassport.huazhu.com`）的登录态
+// 标志（round2 §6.1 第 18/19 条），**真去哪儿会话里一条都没有** ⇒
+// 拿它当判据 ⇒ 真成功被判失败。
+func loginSucceeded(cookies []credential.CookiePair) bool {
+	return credential.HasQunarLoginState(cookies, listPageHost)
+}
+
 // isLoginURL 判断是不是登录页（去哪儿 passport / 通用 login 路径）。
 func isLoginURL(u string) bool {
 	lower := strings.ToLower(u)
 	return strings.Contains(lower, "passport.qunar.com") || strings.Contains(lower, "login")
+}
+
+// sameURL 比较两个页面 URL 是否指向同一个资源（忽略末尾斜杠）。
+func sameURL(a, b string) bool {
+	return strings.TrimSuffix(a, "/") == strings.TrimSuffix(b, "/")
 }
