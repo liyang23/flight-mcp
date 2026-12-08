@@ -4006,7 +4006,7 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 | 规格版本号 | **v1.12** | `docs/spec/skill-flight-price-planner.md:3` → `- 文档版本：**v1.12**` |
 | **基线 commit sha** | **`55b72a8`** | = §1 **代码快照基线**（`internal/**` 对齐到哪一笔）：**最近一笔改动 `internal/**` 的提交**（`git log -1 --format=%h -- internal/` 实测；该笔是 `feature/qunar-list-adapter` 合入 `main` 的合并 commit，**已在 `main` 上**），2026-12-08 三次刷新后由 `55f62c1` 前移至此。⚠️ **该 sha 只表示「§1 代码快照基线」，不是「L4 golden 在哪一笔上跑的」**——L4 基准是**内容**（规格 v1.12 的 §3.1 / §3.3 / §6 / §7.1 / §8 五节 + 实现物 `SKILL.md`）。✅ **本次已把 §1 与当前 `internal/**` 对齐**：`internal/price` 一节按 `go doc -all` 原始输出重刷（`d6f68e0` 的 `tax_excluded` 口径那笔），**18/18 包逐字节一致**（逐包字节数 + sha256 见 §5）；`git log 55b72a8..HEAD -- internal/` **为空** ⇒ 自该笔起 `internal/**` 未再改动。⚠️ **本项刷新在第 1 步规格订正提交 `fe330b7` 之后进行**（`internal/**` 自 `55b72a8` 起未变，故 §1 快照内容 ≡ `55b72a8` 的 `internal/**`）。**L4 只取五节、不取 §1 ⇒ §1 的漂移不影响 L4 结论**。 |
 | 规格文件自身 commit | `fe330b7` | `git log -1 -- docs/spec/skill-flight-price-planner.md`（2026-12-08 §6.4 两格「来源」列事实订正那笔；承载 v1.12，**版本号本轮未动**） |
-| PRD 文件自身 commit | `3f1f0c8` | `git log -1 -- docs/spec/prd-flight-mcp.md`（PRD `route.depCode` 口径澄清 + 上一轮 L4 复跑报告入库那笔；承载 v1.15） |
+| PRD 文件自身 commit | `d577283` | `git log -1 -- docs/spec/prd-flight-mcp.md`（PRD `route.depCode` 口径澄清 + 上一轮 L4 复跑报告入库那笔；承载 v1.15） |
 | 实现物（被测对象）commit | `55b72a8` | `git log -1 -- skills/flight-price-planner/SKILL.md`（**实现物会继续变，不进基准**） |
 
 > **变更记录**
