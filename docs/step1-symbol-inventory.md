@@ -3940,14 +3940,14 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
   | `internal/channelid` | 1943 | `44c79d622d82b9b6` |
   | `internal/channelset` | 2126 | `5789c6480a4b2d0b` |
   | `internal/config` | 2923 | `3ac0e023efa71077` |
-  | `internal/coverage` | 8897 | `cbf6ca115caf22a1` |
+  | `internal/coverage` | 8897 | `cbf6ca115941724a` |
   | `internal/credential` | 11654 | `9a794cada04b0938` |
-  | `internal/geo` | 3414 | `dbc2fa1e214551d1` |
+  | `internal/geo` | 3414 | `dbc2fa9e214551d1` |
   | `internal/httpx` | 6141 | `e74b9b53526cd535` |
   | `internal/mcpserver` | 29902 | `be0424e1e92b5459` |
   | `internal/price` | 16807 | `9ad2e54f56b315ef` |
   | `internal/qunarlist` | 6145 | `c8add464c2592678` |
-  | `internal/redact` | 3554 | `1ba7ea966daf5a96` |
+  | `internal/redact` | 3554 | `1ba4b7ae85a960f6` |
   | `internal/sidecar` | 5095 | `a3e9a3ce2245f028` |
   | `internal/suggest` | 20551 | `d494e11a90e9f79c` |
 
