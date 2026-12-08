@@ -963,6 +963,20 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 7. **item 23 现状**：测试侧回填完成 ⇒ **item 23 只剩 F6 待 owner 拍板**（三选一：① **授权 1 组上游实测重验**〔推荐 —— **需 owner 重新授权上游请求**，第 6 轮 3/3 已用尽〕/ ② 派口径收口批次（PRD + 规格 + `SKILL.md` + 用例集 + L4 全套）/ ③ 维持现状 + 登记风险）。**F6 一有结论即可结项。**
 8. **仍未销账**：`login_abandoned` **无真机触发记录**；**F3**（登录态账号级优惠）；台账重复段号（§6.21 / §6.22 各两次）重编号；**item 26 提额**购买动作须 owner 在 Orca 界面自己做；**owner 一次真机登录窗口**（下一批交工后由 PM 代拉）。
 
+**三十九、item 22 下一批落地（落地页改 passport + 登录中不得自毁 + 路径①/② 归属判定）+ PRD v1.15 澄清② + 符号清单四次刷新（2026-12-08，研发执行 / PM 复核并补文档）**
+
+1. **worker `ctx_e6d3e10a3557` 交工（commit `f39b276`）**：4 个文件 / +885 / −22 —— `internal/cdp/cdp.go`（+171/−21，生产逻辑）、`internal/cdp/cdp_test.go`（+18/−1，**纯附加**）、新增 `internal/cdp/waitlogin_slowlogin_test.go`（+334，8 条用例）、报告 `docs/handoff-item22-landing-page-fix-report.md`（+362）。自述验收：`gofmt -l .` / `go build ./...` / `go vet ./...` **零输出**、`go test ./... -count=1` **0 FAIL**（19 包 / 顶层 **428 → 436**（+8）/ 子用例 206）、`scripts/verify-fixtures.sh` **28 / 0 / 0**、提交后工作树干净。
+2. **PM 复核①（对外零变化）**：diff **只落 `internal/cdp`**（3 文件）+ 报告 ⇒ `internal/mcpserver/reauth.go`（**四条对外失败文案**）、`internal/price`（`priceBasis` / `comparable`）、`internal/credential`（域判定）、**8 条登录态标志成功判据**（`loginSucceeded`）**均未触碰** ⇒ **对外字段集 / 固定文案 / `priceBasis` / `comparable` 一字未改**。
+3. **PM 复核②（既有断言）**：`internal/cdp/cdp_test.go` 的改动经逐行核 = **假 CDP 桩件的纯附加**（`extraTargets` 字段 + setter + `respond()` 里拼 `targetInfos`）⇒ **既有断言一条未删未改**；新增用例在**新文件**里 ⇒ 未污染既有用例集。
+4. **PM 复核③（归属判定，与 worker 报告一致）**：`login_state_missing` 全仓两个产出点（`cdp.go:606` = 路径① / `:624` = 路径②）、两条路径互斥（`sawLoginPage` 早退在前）⇒ **11 s = 路径②**（默认落地页全程无登录帧 ⇒ 路径① 结构上不可达；10 s SPA 变址 + 1 次稳定 ⇒ **已被 `6fc9995` 两道门覆盖**）；**41 s = 路径①**（passport 落地页下 `sawLoginPage` 第一帧即真 ⇒ 路径② 结构上不可达 ⇒ 当时**零证据要求** ⇒ 本批落点）⇒ **本批把「登录页走完了」改成「有证据才成立」**（门A 还在登录流程域 / 门B owner 刚有动静 / 门C 安静够久），**路径② 同步补门A / 门B**（原两道门保留）。
+5. **PM 复核④（超时常量对上 PRD）**：`cdp.go:41` `DefaultTimeout = 5 * time.Minute`（注释即写「等待人工登录的**无活动**超时（5 分钟，PRD §3.7.3）」）⇒ **与 PRD §3.7.3「默认 5 分钟无活动即判定放弃」一致**；新增宽限期 `graceFor(timeout) = min(timeout/4, 30s)` ⇒ 生产值 **30 s**，**远早于** 5 分钟无活动 ⇒ **宽限期不会把 `login_state_missing` 挤成 `login_abandoned`**（上一批 PM 裁定的「超时常量须对齐 PRD 口径」**已达成**）。
+6. **PM 复核⑤（门A 覆盖「不含 `login`」的流程页）**：新增 `loginFlowHosts = {passport.qunar.com, user.qunar.com, rmcsdf.qunar.com, captcha.qunar.com}` ⇒ 短信校验页 / 滑块页 / 风控页（**常在别的 host、URL 不含 `login`**）也算「还在登录中」（上一批 PM 裁定第 3 条**已达成**）；多标签场景另由 `anyLoginFlowOpen(urls)` 覆盖（`pageURL` → `pageURLs`）。
+7. **PM 自主发现并登记的已知边界**：`user.qunar.com` / `rmcsdf.qunar.com` 计入登录流程域 ⇒ **「owner 确实登成了、但 8 条标志没到」会在 5 分钟无活动后落 `login_abandoned`（而非 `login_state_missing`）** —— 这是**有意选「宁可多等、不可误杀」**（去掉这两个 host 会让「等短信验证码等太久」重新被误判成失败）⇒ **登记进 PRD 澄清②**，**不另派批次**。
+8. **PM 自改 PRD v1.15 澄清②（commit `e7dc93b`，版本号不动、PRD 仍 v1.15）**：**§3.7.2 第 4 步**原写的 `https://flight.qunar.com/` **匿名访问 302 到无登录表单的 `www.qunar.com` 首页** ⇒ 生产已改 `PassportLoginURL` ⇒ **属文档漂移** ⇒ 第 4 步改写为「打开去哪儿**登录页** = `https://passport.qunar.com/passport/login.jsp`（或列表页对应登录入口）」，并把「**登录页走完了 = 有证据才成立**」与三道证据门写明 + 登记第 7 条的已知边界。**规格（`skill-flight-price-planner.md`）与 `SKILL.md` 均不提落地页 URL** ⇒ **L4 golden 基准物未变 ⇒ 不复跑**（结论 **35 / 0 / 1** 仍有效）；**四类失败的 `errorType` 取值集合与逐字文案一字未动**（变的只是哪个场景落到哪一类）。
+9. **PM 自改符号清单（commit `7c2d00b`）**：§1 `internal/cdp` 一节代码块按 `go doc -all ./internal/cdp` 原始输出重刷（**3263 → 4593 字节**，新增导出常量 `PassportLoginURL`）+ 该节「来源 commit」`ade1c7b` → `f39b276` + §0 / §一 / §5 逐字节自证表 / §6.2 基线指针（`6fc9995` → **`f39b276`**）+ §6.2「PRD 文件自身 commit」→ `e7dc93b`。**PM 独立复核：`go doc -all ./internal/<包>` 与 §1 各节代码块逐字节比对 = 18/18 SAME**（§1 小节数仍 18 = `go list ./internal/...` 包数）。
+10. **踩坑登记（复核方法）**：`go doc -all internal/coverage`（**裸路径**）会命中 **Go 标准库的 `internal/coverage`**（不是本仓的包）⇒ 复核**必须带 `./` 前缀**；本仓 `internal/coverage` 一节内容**未变**（8897 字节 / `cbf6ca115941724a`）。
+11. **仍未销账**：**owner 一次真机登录**（下一步由 PM 代拉一次系统 Chrome 窗口 + 调试端口 + 仓库外 profile，**登录与仓库内 `reauth_channel` 端到端复验合并成一次**；**别在日常 Chrome 里登录** —— 无调试端口抓不到 cookie）；**`login_abandoned` 仍无真机触发记录**；**item 23 的 F6** 待 owner 拍板；**F3**（登录态账号级优惠）；台账重复段号（§6.21 / §6.22 各两次）重编号；**item 26 提额**购买动作须 owner 在 Orca 界面自己做。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
