@@ -508,6 +508,28 @@ func (s *cdpSession) pageURL(ctx context.Context) string {
 // 中间那帧 passport 页时路径① 恒不成立，会被误判成 login_abandoned；路径② 兜住
 // 这种情况。
 //
+// **路径② 要过两道「证据门」**（真机第 6 轮复现的缺陷，见下）：路径② 的语义是
+// 「**登录页走完了**」（PRD §3.7.3：login_state_missing 的触发条件是「登录页走完了，
+// 但拿不到登录态」）⇒ 判失败之前要有**证据**，不能只看「URL 变了」。
+//
+// 真机复现（第 6 轮真机验证，docs/handoff-item23-live-verify-round6-report.md §8）：
+// 落地页 https://flight.qunar.com/ 被 302 到 https://www.qunar.com/，那个首页
+// **SPA 约 10 s 后自己改一次 URL**（SPA 会给自己加 `_firstScreen` / `_gogokid`
+// 之类参数）⇒ 「URL 变了且连续稳定 2 次」在 **owner 动手之前**就成立 ⇒ 工具
+// 自毁关窗 ⇒ 对外 login_state_missing（11 s / 41 s 两轮复现）⇒ owner 连操作
+// 窗口都没有。
+//
+//	门① **换页了**：新旧 URL 只差 query / fragment ⇒ 是**同一个文档**（SPA 用
+//	     pushState / replaceState 换地址）⇒ 是落地页自己的参数级变址，不是
+//	     用户离开登录页。
+//	门② **还在工具打开的那个站点上**：当前页 host 与**落地页 URL** 的 host 不同
+//	     ⇒ 浏览器已被**重定向**甩到别的站点（302 目标）⇒ 那里的 URL 变化是
+//	     **那个站点自己的 SPA 行为**，不是用户离开登录页的证据。
+//
+// 任一道门不成立 ⇒ **不判失败**：把基线挪到当前 URL（这样后面真正的换页仍能
+// 命中路径②），继续等 owner 操作 ⇒ owner 什么都不做时，最后如实报
+// login_abandoned（而不是谎称「看起来成功了却没拿到登录态」）。
+//
 // **基线 URL 要「稳定后才记」**（真机登录轮暴露的缺陷 1）：只有同一个 URL 连续观测到
 // ≥ stableObservations 次才记为基线；第一次观测到的 URL 只是候选，不立刻当基线。
 // 匿名打开落地页会被去哪儿 302 到 https://www.qunar.com/（落地页只存活约 1 秒），
@@ -535,6 +557,9 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 	// lastURL / runCount 记「同一个 URL 连续出现了几次」（稳定性计数）。
 	lastURL := ""
 	runCount := 0
+	// landingHost 是**工具打开的落地页**的 host —— 路径② 的证据门② 要用。
+	// 空串 = 未知（落地页 URL 没配 / 解析不了）⇒ 该门不生效（保持旧行为）。
+	landingHost := hostOf(opts.LoginURL)
 	for {
 		cookies, err := sess.cookies(ctx)
 		if err == nil {
@@ -582,7 +607,22 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 				}
 				// 路径②：当前 URL 与基线不同 **且** 连续稳定 ≥ stableObservations 次。
 				if initialURL != "" && !sameURL(pageURL, initialURL) && runCount >= stableObservations {
-					return nil, cdpErr(apperr.ErrLoginStateMissing, "登录页已离开但没拿到登录态标志")
+					// 路径② 是「登录页走完了」的**代理信号** ⇒ 判失败之前要有**证据**
+					// （两道证据门见函数头注释）：落地页自己（或它 302 到的那个站点
+					// 自己的 SPA）的地址变化**不是**「用户离开登录页」的证据 ⇒
+					// 不判失败，挪基线、继续等 owner。
+					if samePage(pageURL, initialURL) || !onLandingSite(pageURL, landingHost) {
+						initialURL = pageURL
+					} else {
+						// **再取一次 cookie 并重判**（与路径① 同口径，item 22 第 1 期
+						// 复核 P2-1）：登录成功后浏览器会跳到业务页，而标志 cookie 可能
+						// 比这一帧的跳转晚一步进 cookie 列表 ⇒ 只看循环开头那份快照会
+						// 把「刚登成」误判成「没拿到登录态」。
+						if fresh, ferr := sess.cookies(ctx); ferr == nil && loginSucceeded(fresh) {
+							return fresh, nil
+						}
+						return nil, cdpErr(apperr.ErrLoginStateMissing, "登录页已离开但没拿到登录态标志")
+					}
 				}
 			}
 		}
@@ -638,4 +678,50 @@ func isLoginURL(u string) bool {
 // sameURL 比较两个页面 URL 是否指向同一个资源（忽略末尾斜杠）。
 func sameURL(a, b string) bool {
 	return strings.TrimSuffix(a, "/") == strings.TrimSuffix(b, "/")
+}
+
+// samePage 比较两个页面 URL 是否指向**同一个页面**（忽略 query 与 fragment）。
+//
+// 只差 query / fragment 的两个 URL 是**同一个文档**：SPA 用 pushState /
+// replaceState 换地址时，地址变了但页面没换 ⇒ 不能当成「离开了登录页」
+// （真机第 6 轮：落地页的首页 SPA 约 10 s 后自己改一次 URL，见 waitLogin 注释）。
+func samePage(a, b string) bool {
+	ua, err := url.Parse(a)
+	if err != nil {
+		return false
+	}
+	ub, err := url.Parse(b)
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(ua.Scheme, ub.Scheme) &&
+		strings.EqualFold(ua.Host, ub.Host) &&
+		pagePath(ua) == pagePath(ub)
+}
+
+// pagePath 取 URL 的 path 段（空 path 归一成 "/"）。
+func pagePath(u *url.URL) string {
+	if u.Path == "" {
+		return "/"
+	}
+	return u.Path
+}
+
+// onLandingSite 判断当前页是否还在**工具打开的那个站点**上。
+//
+// landingHost 为空（落地页 URL 未知）⇒ 一律当真（不因此拦下路径②）。
+func onLandingSite(pageURL, landingHost string) bool {
+	if landingHost == "" {
+		return true
+	}
+	return strings.EqualFold(hostOf(pageURL), landingHost)
+}
+
+// hostOf 取 URL 的 host（小写）；解析不了返回空串。
+func hostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Host)
 }
