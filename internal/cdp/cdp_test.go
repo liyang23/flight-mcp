@@ -48,6 +48,9 @@ type fakeCDP struct {
 	cookieIdx int
 	pageURLs  []string
 	urlIdx    int
+	// extraTargets 是**常驻**的额外页签（多标签 / 弹窗场景）。
+	// 空 = 只有主页面（既有行为不变）。
+	extraTargets []string
 }
 
 // startFakeCDP 在 127.0.0.1:port 上起一个假 CDP 服务（cookie 全程不变）。
@@ -70,6 +73,15 @@ func startFakeCDPSeq(t *testing.T, port int, cookieSeq [][]map[string]any, pageU
 
 func (f *fakeCDP) close() {
 	_ = f.ln.Close()
+}
+
+// setExtraTargets 设常驻的额外页签（多标签 / 弹窗场景）。
+//
+// 加锁写：respond 读同一个字段时也持锁 ⇒ 竞态检测器干净。
+func (f *fakeCDP) setExtraTargets(urls []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.extraTargets = urls
 }
 
 func (f *fakeCDP) serve() {
@@ -140,8 +152,13 @@ func (f *fakeCDP) respond(cmd cdpCommand) map[string]any {
 			url = f.pageURLs[idx]
 			f.urlIdx++
 		}
+		targets := []map[string]any{{"type": "page", "url": url}}
+		// extraTargets：常驻的额外页签（多标签 / 弹窗场景）。
+		for _, extra := range f.extraTargets {
+			targets = append(targets, map[string]any{"type": "page", "url": extra})
+		}
 		return map[string]any{"id": cmd.ID, "result": map[string]any{
-			"targetInfos": []map[string]any{{"type": "page", "url": url}},
+			"targetInfos": targets,
 		}}
 	default:
 		return map[string]any{"id": cmd.ID, "error": map[string]any{"code": -32601, "message": "method not found"}}

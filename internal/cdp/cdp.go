@@ -43,10 +43,38 @@ const (
 	DefaultPollInterval = time.Second
 	// DefaultEndpointTimeout 是等 CDP 端点就绪的时限。
 	DefaultEndpointTimeout = 20 * time.Second
-	// DefaultLoginURL 是去哪儿首页（用户在这个页面里自己完成登录）。
+	// DefaultLoginURL 是去哪儿**首页（业务页）**。
+	//
+	// ⚠️ 它**不是**生产默认落地页 —— 生产默认是 PassportLoginURL（见 NewRunner）。
+	// 保留这个常量，是因为既有用例拿它当「业务页落地页」，覆盖路径② 的
+	// 「落地页站点内换页 ⇒ login_state_missing」这条判据
+	//（TestRunPathChangeOnLandingSiteStillStateMissing /
+	//  TestRunLoginStateMissingWithoutLoginPageFrame）⇒ **既有断言一条不改**。
 	DefaultLoginURL = "https://flight.qunar.com/"
+	// PassportLoginURL 是去哪儿 **passport 登录页**（手机号 + 滑块 + 短信验证码）。
+	//
+	// PRD §3.7.2 第 4 步原文：「服务：打开去哪儿登录页（https://flight.qunar.com/
+	// 或列表页对应登录入口）」⇒ **打开去哪儿 passport 登录页落在 PRD 已写范围内**
+	// ⇒ 不改 PRD、不改对外契约。
+	//
+	// 为什么必须换（真机事实）：默认落地页 https://flight.qunar.com/ **匿名访问
+	// 会 302 到 https://www.qunar.com/，而那个页面没有登录表单** ⇒
+	// 「打开登录页 → 用户自行登录」这条链在默认落地页下**根本走不通**
+	//（第 6 轮真机报告 §8；PM 实测并截图确认该页有手机号 + 验证码表单）。
+	// 第 6 轮 worker 靠 FLIGHT_MCP_CHROME_PATH 临时指向 passport 页绕过 ⇒
+	// **属规避，不是修复**。
+	PassportLoginURL = "https://passport.qunar.com/passport/login.jsp"
 	// EnvChromePath 指定 Chrome/Chromium 可执行文件（**只放路径**，不放任何凭证）。
 	EnvChromePath = "FLIGHT_MCP_CHROME_PATH"
+	// graceMax 是「登录页走完了」的**宽限期**上限（路径① 用，见 waitLogin 门C）。
+	//
+	// 语义：owner 刚离开登录流程、落到业务页时**不能立刻**判 login_state_missing
+	// —— 他可能正要去点业务页上的「登录」入口。宽限期取 min(等待窗口/4, graceMax)：
+	// 取窗口的**四分之一** ⇒ 保证「宽限期没过、无活动超时先到」不会把
+	// login_state_missing 变成 login_abandoned（PRD §3.7.3 两条失败分支的
+	// 触发条件都还得成立）；上限 30 秒 ⇒ 生产上（等待窗口 5 分钟）宽限期是
+	// 30 秒，远早于「5 分钟无活动即判定放弃」（PRD §3.7.3 login_abandoned 行）。
+	graceMax = 30 * time.Second
 	// stableObservations 是「同一个 URL 连续观测到多少次才算稳定」的阈值。
 	//
 	// 真机实测（docs/item23-live-upstream-report.md §2.1）：匿名打开落地页
@@ -103,7 +131,10 @@ func NewRunner(cfg config.Config) *Runner {
 			Timeout:         DefaultTimeout,
 			PollInterval:    DefaultPollInterval,
 			EndpointTimeout: DefaultEndpointTimeout,
-			LoginURL:        DefaultLoginURL,
+			// 落地页 = 去哪儿 **passport 登录页**（PRD §3.7.2 第 4 步「打开去哪儿
+			// 登录页」）；默认的 flight.qunar.com/ 匿名访问会 302 到没有登录表单的
+			// 首页 ⇒ 「打开登录页 → 用户自行登录」这条链走不通。
+			LoginURL: PassportLoginURL,
 		},
 	}
 }
@@ -464,11 +495,15 @@ func (s *cdpSession) cookies(ctx context.Context) ([]credential.CookiePair, erro
 	return pairs, nil
 }
 
-// pageURL 取当前页面 URL（判断用户是否已离开登录页）；拿不到返回空串。
-func (s *cdpSession) pageURL(ctx context.Context) string {
+// pageURLs 取当前**所有页面标签**的 URL（按 CDP 返回顺序）。
+//
+// 第一个非空项是「主页面」（旧 pageURL 的同口径）；其余项用于判断
+// 「**还有**打开着的登录页」（多标签 / 弹窗场景：owner 在另一个标签里登录，
+// 主标签已经落到业务页）。拿不到返回 nil。
+func (s *cdpSession) pageURLs(ctx context.Context) []string {
 	raw, err := s.call(ctx, "Target.getTargets", nil)
 	if err != nil {
-		return ""
+		return nil
 	}
 	var out struct {
 		TargetInfos []struct {
@@ -477,14 +512,15 @@ func (s *cdpSession) pageURL(ctx context.Context) string {
 		} `json:"targetInfos"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return ""
+		return nil
 	}
+	urls := make([]string, 0, len(out.TargetInfos))
 	for _, t := range out.TargetInfos {
 		if t.Type == "page" && t.URL != "" {
-			return t.URL
+			urls = append(urls, t.URL)
 		}
 	}
-	return ""
+	return urls
 }
 
 // waitLogin 等用户完成登录。
@@ -500,13 +536,36 @@ func (s *cdpSession) pageURL(ctx context.Context) string {
 // login_state_missing 的两条命中路径（任一即可，item 22 第 1 期复核 P2-1）：
 //
 // ① sawLoginPage：轮询**观测到过**登录页 URL（passport.qunar.com / 含 login 的路径），
-// 现在落在含 qunar.com 的业务页 —— 登录页确实走完了。
+// 现在落在含 qunar.com 的业务页 —— 登录页**可能**走完了。
 // （命中前会**再取一次 cookie** 重判：标志 cookie 可能比页面跳转晚一步落进
 // cookie 列表 ⇒ 只看循环开头那份快照会把「刚登成」误判成失败。）
 // ② 当前页 URL 与**基线 URL** 不同、且当前页连续稳定 ≥ stableObservations 次 ——
 // 默认打开的 https://flight.qunar.com/ **不含 "login"**，用户跳转快、1 秒轮询没抓到
 // 中间那帧 passport 页时路径① 恒不成立，会被误判成 login_abandoned；路径② 兜住
 // 这种情况。
+//
+// # 「登录页走完了」必须有证据（PRD §3.7.3）
+//
+// PRD §3.7.3 的 `login_state_missing` 触发条件是「**登录页走完了**，但拿不到登录态」
+// ⇒ 判失败之前要有**证据**，不能只看「URL 变了」或「离开了登录页」。
+//
+// **passport 落地页生效后（见 PassportLoginURL），`sawLoginPage` 从第一帧就为真
+// ⇒ 路径② 结构上不可达 ⇒ 落点必须是路径①**（PM 裁定）。真机 passport 流程是
+// 「手机号 + 滑块 + 短信验证码」，**可能远超过 41 秒**，期间**换页、换 host**
+// （短信校验 / 滑块 / 风控页常在别的 host 上）⇒ 路径① 原来的「登录页之后第一帧
+// 业务页就自毁」正是在 owner 还在操作时关窗。
+//
+// **路径① 三道证据门**（本批新增）：
+//
+//	门A **还在登录流程里**：当前页落在**登录流程域**（见 loginFlowHosts：passport
+//	     登录页 / 短信校验页 / 滑块页 / 风控页），或**还有**打开着的登录流程页签
+//	     ⇒ 登录页**没走完** ⇒ 不判失败。
+//	     （口径**不能只靠 isLoginURL**：passport 流程里**不含 "login" 的 URL**
+//	     也必须算「还在登录中」—— PM 裁定第 4 条。）
+//	门B **owner 刚有动静**：本轮轮询里 cookie 集合变了、或页面地址变了 ⇒ owner
+//	     还在操作 ⇒ 不判失败（下一轮再看）。
+//	门C **安静够久了**：owner 已经**连续安静** ≥ 宽限期（graceFor：等待窗口的
+//	     1/4，上限 graceMax）⇒ owner 大概不会再操作了 ⇒ 才判「登录页走完了」。
 //
 // **路径② 要过两道「证据门」**（真机第 6 轮复现的缺陷，见下）：路径② 的语义是
 // 「**登录页走完了**」（PRD §3.7.3：login_state_missing 的触发条件是「登录页走完了，
@@ -537,8 +596,10 @@ func (s *cdpSession) pageURL(ctx context.Context) string {
 // owner 连操作窗口都没有。稳定之后（重定向目标是稳定的）基线落在重定向后的页面上，
 // 路径② 不会再被这次自动跳转命中。
 //
-// 登录页 URL 本身不算业务页（isLoginURL 优先判定），所以「一直停在登录页」不会被
-// 路径② 误伤成 login_state_missing。
+// **路径① 与路径② 都还要过门A / 门B**（「用户可能还在登录」优先于任何失败判定）。
+//
+// 登录流程页 URL 本身不算业务页（inLoginFlow 优先判定），所以「一直停在登录页 /
+// 短信校验页 / 滑块页」不会被路径①/② 误伤成 login_state_missing。
 func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credential.CookiePair, error) {
 	timeout := opts.Timeout
 	if timeout <= 0 {
@@ -548,6 +609,8 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 	if poll <= 0 {
 		poll = DefaultPollInterval
 	}
+	// grace 是「登录页走完了」的**宽限期**（门C，见函数头注释）。
+	grace := graceFor(timeout)
 	last := ""
 	lastChange := time.Now()
 	sawLoginPage := false
@@ -561,6 +624,10 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 	// 空串 = 未知（落地页 URL 没配 / 解析不了）⇒ 该门不生效（保持旧行为）。
 	landingHost := hostOf(opts.LoginURL)
 	for {
+		// changed = 「本轮轮询里 owner 好像还在动」（cookie 变了 / 页面地址变了）。
+		// 判失败前用它给 owner 一点余量：刚刚还有动静 ⇒ 别急着收摊（门B）。
+		changed := false
+
 		cookies, err := sess.cookies(ctx)
 		if err == nil {
 			if loginSucceeded(cookies) {
@@ -577,33 +644,51 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 			if fp := credential.Fingerprint(cookies); fp != last {
 				last = fp
 				lastChange = time.Now()
+				changed = true
 			}
 		}
-		if pageURL := sess.pageURL(ctx); pageURL != "" {
+		if urls := sess.pageURLs(ctx); len(urls) > 0 {
+			pageURL := urls[0]
 			// 稳定性计数：同一个 URL 连续出现 ≥ stableObservations 次才算「稳定」。
 			if pageURL == lastURL {
 				runCount++
 			} else {
+				if lastURL != "" {
+					// 页面地址变了 ⇒ 浏览器/owner 有动作 ⇒ 算一次活动（门B）。
+					lastChange = time.Now()
+					changed = true
+				}
 				lastURL = pageURL
 				runCount = 1
 			}
+			// ownerStillLoggingIn = 「owner 可能还在登录」的证据（门A）：除了主页面，
+			// **还有**打开着的登录流程页签（多标签 / 弹窗场景）。
+			ownerStillLoggingIn := anyLoginFlowOpen(urls)
 			switch {
-			case isLoginURL(pageURL):
+			case inLoginFlow(pageURL):
+				// 仍在登录流程里（passport 登录页 / 短信校验页 / 滑块页 / 风控页 …）
+				// ⇒ 登录页**没走完** ⇒ 不判失败，继续等 owner。
 				sawLoginPage = true
 			case strings.Contains(pageURL, "qunar.com"):
 				// 基线只在「稳定」后才记（重定向是 1 秒瞬态，落地页来不及当基线）。
 				if initialURL == "" && runCount >= stableObservations {
 					initialURL = pageURL
 				}
-				// 路径①：观测到过登录页，现在落在业务页 ⇒ 登录页确实走完了。
+				// 路径①：观测到过登录页，现在落在业务页 ⇒ **可能**是「登录页走完了」。
+				// 判失败之前要过三道证据门（门A 还在登录流程 / 门B 刚有动静 /
+				// 门C 安静够久）。
 				if sawLoginPage {
-					// **再取一次 cookie 并重判**：登录成功后浏览器会跳到业务页，
-					// 而标志 cookie 可能比这一帧的跳转晚一步进 cookie 列表
-					// ⇒ 只看循环开头那份快照会把「刚登成」误判成「没拿到登录态」。
-					if fresh, ferr := sess.cookies(ctx); ferr == nil && loginSucceeded(fresh) {
-						return fresh, nil
+					if ownerStillLoggingIn || changed || time.Since(lastChange) < grace {
+						// 证据不足 ⇒ **不判失败**，继续等 owner（可能正在慢慢登录）。
+					} else {
+						// **再取一次 cookie 并重判**：登录成功后浏览器会跳到业务页，
+						// 而标志 cookie 可能比这一帧的跳转晚一步进 cookie 列表
+						// ⇒ 只看循环开头那份快照会把「刚登成」误判成「没拿到登录态」。
+						if fresh, ferr := sess.cookies(ctx); ferr == nil && loginSucceeded(fresh) {
+							return fresh, nil
+						}
+						return nil, cdpErr(apperr.ErrLoginStateMissing, "登录页已离开但没拿到登录态标志")
 					}
-					return nil, cdpErr(apperr.ErrLoginStateMissing, "登录页已离开但没拿到登录态标志")
 				}
 				// 路径②：当前 URL 与基线不同 **且** 连续稳定 ≥ stableObservations 次。
 				if initialURL != "" && !sameURL(pageURL, initialURL) && runCount >= stableObservations {
@@ -611,7 +696,8 @@ func waitLogin(ctx context.Context, sess *cdpSession, opts Options) ([]credentia
 					// （两道证据门见函数头注释）：落地页自己（或它 302 到的那个站点
 					// 自己的 SPA）的地址变化**不是**「用户离开登录页」的证据 ⇒
 					// 不判失败，挪基线、继续等 owner。
-					if samePage(pageURL, initialURL) || !onLandingSite(pageURL, landingHost) {
+					if samePage(pageURL, initialURL) || !onLandingSite(pageURL, landingHost) ||
+						ownerStillLoggingIn || changed {
 						initialURL = pageURL
 					} else {
 						// **再取一次 cookie 并重判**（与路径① 同口径，item 22 第 1 期
@@ -673,6 +759,70 @@ func loginSucceeded(cookies []credential.CookiePair) bool {
 func isLoginURL(u string) bool {
 	lower := strings.ToLower(u)
 	return strings.Contains(lower, "passport.qunar.com") || strings.Contains(lower, "login")
+}
+
+// loginFlowHosts 是「**登录流程域**」的 host 名单 —— owner 正在登录时页面可能待在这些
+// host 上。
+//
+// 为什么要有它：passport 流程里**有不含 "login" 的 URL** —— 短信校验页 / 滑块页 /
+// 风控页常在**别的 host**（例如 captcha.qunar.com）⇒ 只认 isLoginURL 会把这些帧
+// 当成「业务页」⇒ 在 owner 正输验证码时判自毁。
+//
+// 名单的 owner 是本包（internal/credential 的域判定**不动**）；它只回答
+// 「这一帧**还是用户可能正在登录**吗」。
+var loginFlowHosts = []string{
+	"passport.qunar.com", // 登录表单页（手机号 + 滑块 + 短信验证码）
+	"user.qunar.com",     // 账号页（短信校验之后的落点）
+	"rmcsdf.qunar.com",   // PRD §3.7.2 第 6 步：真会话的 JSESSIONID 也落在这里
+	"captcha.qunar.com",  // 滑块 / 风控页
+}
+
+// inLoginFlow 判断某个 URL 是否**属于登录流程**（登录页 / 短信校验页 / 滑块页 …）。
+//
+// 判据 = isLoginURL（URL 里含 login 或是 passport 登录页）**或** host 落在
+// loginFlowHosts 里（也覆盖子域）⇒ 「不含 login 的 URL、但在别的 host 上」也算。
+func inLoginFlow(u string) bool {
+	if isLoginURL(u) {
+		return true
+	}
+	host := hostOf(u)
+	if host == "" {
+		return false
+	}
+	for _, h := range loginFlowHosts {
+		if host == h || strings.HasSuffix(host, "."+h) {
+			return true
+		}
+	}
+	return false
+}
+
+// anyLoginFlowOpen 判断**还有**打开着的登录流程页（任意页签）。
+//
+// 用途：owner 在**另一个标签/弹窗**里登录，主标签已经落到业务页 ⇒ 光看主标签
+// 会以为「登录页走完了」⇒ 这里把「另一个标签还开着登录流程」也算作
+// 「owner 可能还在登录」。
+func anyLoginFlowOpen(urls []string) bool {
+	for _, u := range urls {
+		if inLoginFlow(u) {
+			return true
+		}
+	}
+	return false
+}
+
+// graceFor 算「登录页走完了」的**宽限期**（门C）。
+//
+// 取 min(等待窗口/4, graceMax)：窗口的四分之一 ⇒ 宽限期一定**短于**无活动超时
+// ⇒ 「宽限期没过、放弃判定先到」不会发生（login_state_missing 与 login_abandoned
+// 两条分支的触发条件都还得成立）；上限 graceMax ⇒ 生产上（等待窗口 5 分钟）宽限期
+// 30 秒，仍远早于「5 分钟无活动即判定放弃」。
+func graceFor(timeout time.Duration) time.Duration {
+	g := timeout / 4
+	if g > graceMax {
+		g = graceMax
+	}
+	return g
 }
 
 // sameURL 比较两个页面 URL 是否指向同一个资源（忽略末尾斜杠）。
