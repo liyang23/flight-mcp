@@ -311,6 +311,8 @@ flight-mcp（Go 服务，stdio）
 | `stale` / `observedAt` | 是否来自缓存、数据观测时刻 | 缓存命中必须 `stale=true` |
 | `segments` | 分段明细 | 仅 `detailLevel=list` 时非空 |
 | `segments[].durationMin` | 该航段的飞行时长（分钟） | 拿不到该航段的真实起降时刻 ⇒ **`null`**（**不写 0**）；判「未知」只认 `durationKnown`，见 §7.6 |
+| `route` | 航线信息（出发/到达的城市与机场） | 嵌套对象。`depCity` / `arrCity` = 城市名；`depCode` / `arrCode` = 城市码；`depAirport` / `arrAirport` = 机场（**形态按渠道**：`fliggy_domestic` 给三字码、`qunar_list` 给机场名称） |
+| `route.depCode` / `route.arrCode` | **只是查询入参用的城市码**（各渠道自己的城市码体系：飞猪城市码 ≠ IATA，见 §4.3；`qunar_list` 原样回填调用方传入的串） | **不等于真实出发/到达机场**。`qunar_list` 的上游把它当**城市**解释、返回该城市下**全部机场**的报价 ⇒ 该字段**不可用于判定航班的真实出发/到达机场**；**真实机场看 `route.depAirport` / `route.arrAirport`** |
 
 **各渠道的四个固定值（`kind` / `priceBasis` / `comparable` / `note`）**
 
