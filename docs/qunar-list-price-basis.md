@@ -93,7 +93,7 @@
 | F3 | **登录态是否带账号级优惠**（登录价与匿名价是否一致） | **未确证**（PRD §7.1 风险条已登记：「登录态渠道的价格口径未验证」）⇒ **注意：V2′ 只测了税口径，F3 与税口径无关、本项仍未销账** | V3′（同一天同航班，登录态 vs 匿名态各取一次列表价） |
 | F4 | `discountStr` / `extparams` / `listLabel` / `unifiedTip` 的语义 | **部分确证**：`extparams` 已取到键并集（36 键，含 `businessClassMinPrice` 等舱位/价格类键）；`discountStr` / `listLabel` / `unifiedTip` 仍只观察到键名与类型 | 后续采样 |
 | F5 | `bizVendorPrice.totalPrice`（实测 74/153 条有该键）与条目 `totalPrice` 的关系 | **已确证：不是票面价** —— 它与 `extparams.businessClassMinPrice` 逐条相等 ⇒ **公务舱价块**；与条目 `totalPrice` 的差值是**舱位级差**量级，**不构成 V1 式证据** ⇒ 本渠道 V1 式对照物**不存在** | 已完成（V2′ 同批采样，证伪） |
-| F6 | 去哪儿**低价库**的「含税」核实所比的「真实列表页」是哪个页（桌面页 / m 站） | **未确证**（本轮新登记）⇒ 若那次比的是 m 站，则低价库的含税判定需重验；**本轮不改低价库口径** | owner 复核 `docs/qunar-flight-feasibility.md` §3 的比对页面 |
+| F6 | 去哪儿**低价库**的「含税」核实所比的「真实列表页」是哪个页（桌面页 / m 站） | **未确证**（本轮新登记）⇒ **2026-12-09 重验后更新**：**页面归属已定位 = m 站列表页**（`https://m.flight.qunar.com/ncs/page/flightlist`，见 `docs/qunar-flight-feasibility.md` §3 与 §7 的列表页 URL），但该次比对的隐含前提「m 站列表页展示的价格含税」**已被 2026-12-07 V2′ 推翻**；2026-12-09 一手重验**落在「无法确证」分支**（接口侧：响应全树只有 `flightCode` + `price` 两个键、税费措辞零命中 ⇒ **接口自身给不出税口径**；页面侧：低价库那个价**匿名读不到** —— 列表页渲染不出航班列表、低价机票面是另一套营销价且零税费措辞）⇒ **对外维持现值 `tax_included`**（owner 拍板：维持现状 + 登记缺口，**不降级为 `tax_unknown`**），**不销账** | 结论与依据见 `docs/qunar-lowprice-price-basis.md` 与 `docs/handoff-item23-f6-lowprice-tax-probe-report.md`；**解除前提三条**（登录态下读出页面展示形态 / 上游提供税费字段或声明 / 上游提供独立匿名展示入口）见 `docs/qunar-lowprice-price-basis.md` 的「未确证清单」 |
 
 > **F3 不因 V2′ 而销账**：V2′ 回答的是「这个价含不含税」，F3 回答的是「登录态有没有账号级优惠」，
 > 两者正交 ⇒ 即便税口径已确证，F3 仍是开放项（PRD §7.1 的风险条维持）。

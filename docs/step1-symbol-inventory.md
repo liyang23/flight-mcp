@@ -2595,6 +2595,11 @@ const QunarListPriceBasisDocPath = "../../docs/qunar-list-price-basis.md"
 
     路径相对 internal/price 目录，因此是 "../../docs/qunar-list-price-basis.md"。
 
+const QunarLowpricePriceBasisDocPath = "../../docs/qunar-lowprice-price-basis.md"
+    QunarLowpricePriceBasisDocPath 是去哪儿低价库含税口径的实测结论文档路径（相对仓库根目录）。
+
+    路径相对 internal/price 目录，因此是 "../../docs/qunar-lowprice-price-basis.md"。
+
 
 FUNCTIONS
 
@@ -2646,6 +2651,15 @@ func QunarListPriceBasisConfirmed() bool
 
     注意：**确证 ≠ 可比** —— 公式只认 tax_included（PRD §3.2 / AC-2.10）， 所以本渠道确证为
     tax_excluded 后 comparable 仍为 false。
+
+func QunarLowpricePriceBasisConfirmed() bool
+    QunarLowpricePriceBasisConfirmed 报告去哪儿低价库的含税口径是否已实测确证。
+
+    「已确证」= 结论文档给出的取值不是 tax_unknown（含税 tax_included 与不含税 tax_excluded 都算确证）；
+    判不出来（tax_unknown）才是未确证。
+
+    注意：**确证 ≠ 可比** —— 低价库是航线级聚合价（kind = route_min）， 公式只认 flight_detail +
+    tax_included（PRD §3.2 / AC-2.10）⇒ comparable 恒为 false。
 
 func QuoteComparable(q Quote) bool
     QuoteComparable 判断一条具体报价能否参与跨渠道 cheapest 结论。
@@ -2780,6 +2794,21 @@ func ExpectedQunarListPriceBasis() PriceBasis
 
     判定依据与 ExpectedFliggyDomesticPriceBasis 同形：读仓库根目录的
     docs/qunar-list-price-basis.md（PRD §11 Q10 的回填流程 / §3.3 脚注 ② / AC-2.13）：
+
+      - 该文档不存在 → 口径未实测确证 → tax_unknown；
+      - 该文档存在且结论为「含税」 → tax_included；
+      - 该文档存在且结论为「不含税」 → tax_excluded；
+      - 该文档存在但结论写不出来（写的是「未知」/「无法确证」，或压根没有结论行）→ tax_unknown。
+
+    保守取向同前：判不出来就是 tax_unknown，不得默认猜 tax_excluded（PRD §3.2 priceBasis 行）。
+
+    这个函数是「回填判据」，供契约测试与回填流程使用；comparable 仍然由公式自动推出， 本函数不参与运行时判定。
+
+func ExpectedQunarLowpricePriceBasis() PriceBasis
+    ExpectedQunarLowpricePriceBasis 推导去哪儿低价库渠道「应该」取哪个 priceBasis。
+
+    判定依据与 ExpectedQunarListPriceBasis 同形：读仓库根目录的
+    docs/qunar-lowprice-price-basis.md（PRD §3.2 / §3.3 / §3.4 的回填流程 / AC-2.13）：
 
       - 该文档不存在 → 口径未实测确证 → tax_unknown；
       - 该文档存在且结论为「含税」 → tax_included；
@@ -3870,7 +3899,7 @@ type Violation struct {
 
 | 渠道 `go_id` | 渠道标签 | `kind` | `priceBasis` | `comparable` | 默认 `detailLevel` | `note`（固定文案，逐字） |
 |---|---|---|---|---|---|---|
-| `qunar_lowprice` | 去哪儿低价库 | `route_min` | `tax_included` | **false** | `lowest` | 去哪儿为航线级聚合参考价，新机场可能偏高 |
+| `qunar_lowprice` | 去哪儿低价库 | `route_min` | `tax_included`（⚠️ **含税口径未确证**：2026-12-09 重验落在「无法确证」分支 ⇒ 维持现值，owner 拍板；结论见 `docs/qunar-lowprice-price-basis.md`） | **false** | `lowest` | 去哪儿为航线级聚合参考价，新机场可能偏高 |
 | `qunar_list` | 去哪儿列表 | `flight_detail` | `tax_excluded` | **false** | `list` | 来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低 |
 | `fliggy_domestic` | 飞猪国内 | `flight_detail` | `tax_unknown` | **false** | `list` | 飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价 |
 | `fliggy_intl_calendar` | 飞猪国际日历 | `route_min` | `tax_included` | **false** | `calendar` | 日期粒度最低价，无起降时刻，仅供国际线日期级比价 |
@@ -3949,7 +3978,9 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 
   > **2026-12-08 四次刷新**（item 22 登录等待修复批次 `f39b276`）：`internal/cdp` 改了导出面（**新增导出常量 `PassportLoginURL`**）⇒ §1 该节代码块**已漂移**、本次按 `go doc -all ./internal/cdp` 原始输出重刷；该节「来源 commit」前移（`ade1c7b` → `f39b276`）⇒ **18/18 包逐字节一致**（复核**必须带 `./` 前缀**：裸路径 `internal/coverage` 会命中 **Go 标准库同名包**、不是本仓的包 —— 本仓 `internal/coverage` 一节**内容未变**）。**§1 小节数不变（18）**。**基线指针 `6fc9995` → `f39b276`**（§6.2 同步前移，§6.3 规则 3）。**PRD 侧同步 v1.15 澄清②**（落地页 + 失败判定口径，版本号不动）⇒ **规格与 `SKILL.md` 一字未动 ⇒ L4 golden 基准物未变 ⇒ 不复跑**。
 
-  **逐字节自证（2026-12-08 实测）** —— 每一行的「§1 代码块字节数 / sha256」与「`go doc -all` 输出字节数 / sha256」**两侧完全相等**：
+  > **2026-12-09 五次刷新**（F6 销账批次 U1「建低价库口径回填落点」）：`internal/price` 改了导出面（**新增导出常量 `QunarLowpricePriceBasisDocPath` + 导出函数 `ExpectedQunarLowpricePriceBasis` / `QunarLowpricePriceBasisConfirmed`**，与 `qunar_list` 侧同形的回填判据）⇒ §1 该节代码块**已漂移**、本次按 `go doc -all ./internal/price` 原始输出重刷；**其余 17 节重刷后与既有内容逐字节相同**（即无漂移）⇒ **18/18 包逐字节一致**（复核仍**必须带 `./` 前缀**）。**§1 小节数不变（18）**，§5 自证表 `internal/price` 行同步：字节数 `16807` → **`18608`**、sha256 前 16 位 `9ad2e54f56b315ef` → **`2a6f0a971ddb6b40`**。⚠️ **基线指针暂不前移**：该笔 `internal/**` 改动**尚未提交**（本轮无 commit 授权）⇒ §1 各节「来源 commit」行与 §6.2 基线指针**仍指 `f39b276`**；提交落地后按 §6.3 规则 3 前移。⚠️ **本次刷新只动 §1 / §5，不涉及 L4 golden 基准**（基准取规格 v1.12 的 §3.1 / §3.3 / §6 / §7.1 / §8 五节，**不含 §1** ⇒ §1 的漂移不影响 L4 结论）。
+
+  **逐字节自证（2026-12-09 实测）** —— 每一行的「§1 代码块字节数 / sha256」与「`go doc -all` 输出字节数 / sha256」**两侧完全相等**：
 
   | 包 | 字节数（两侧相同） | sha256（两侧相同，前 16 位） |
   |---|---|---|
@@ -3966,7 +3997,7 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
   | `internal/geo` | 3414 | `dbc2fa9e214551d1` |
   | `internal/httpx` | 6141 | `e74b9b53526cd535` |
   | `internal/mcpserver` | 29902 | `be0424e1e92b5459` |
-  | `internal/price` | 16807 | `9ad2e54f56b315ef` |
+  | `internal/price` | 18608 | `2a6f0a971ddb6b40` |
   | `internal/qunarlist` | 6145 | `c8add464c2592678` |
   | `internal/redact` | 3554 | `1ba4b7ae85a960f6` |
   | `internal/sidecar` | 5095 | `a3e9a3ce2245f028` |

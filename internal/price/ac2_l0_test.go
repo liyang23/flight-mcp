@@ -653,6 +653,29 @@ func TestL0_TCAC2_09_PriceBasisEnumAndPerChannelConstant(t *testing.T) {
 			channelid.QunarList, price.PriceBasisTaxUnknown, ql.PriceBasis)
 	}
 
+	// 去哪儿低价库：口径已建落点（结论行与常量表一致）⇒ priceBasis 取「结论文档推导出的期望值」。
+	//
+	// 取值当前仍为 tax_included（owner 拍板维持现值、F6 落在「无法确证」分支），
+	// 但**绑定关系**与 qunar_list 同形：常量表必须跟着结论文档的结论行走。
+	qlp, ok := price.BasisOf(channelid.QunarLowprice)
+	if !ok {
+		t.Fatalf("%s：常量表里没有这个渠道", channelid.QunarLowprice)
+	}
+	qlpWant := price.ExpectedQunarLowpricePriceBasis()
+	if qlp.PriceBasis != qlpWant {
+		t.Errorf("%s：priceBasis = %q，与 docs/qunar-lowprice-price-basis.md 推导出的期望值 %q 不一致",
+			channelid.QunarLowprice, qlp.PriceBasis, qlpWant)
+	}
+	if qlp.TaxConfirmed != (qlpWant != price.PriceBasisTaxUnknown) {
+		t.Errorf("%s：taxConfirmed = %v，与推导出的口径状态（%q）不一致",
+			channelid.QunarLowprice, qlp.TaxConfirmed, qlpWant)
+	}
+	// 结论文档不存在 ⇒ 未确证 ⇒ tax_unknown（不得默认猜 tax_excluded）。
+	if _, err := os.Stat(price.QunarLowpricePriceBasisDocPath); os.IsNotExist(err) && qlp.PriceBasis != price.PriceBasisTaxUnknown {
+		t.Errorf("%s：结论文档不存在（口径未实测确证），priceBasis 必须是 %q，实际 %q",
+			channelid.QunarLowprice, price.PriceBasisTaxUnknown, qlp.PriceBasis)
+	}
+
 	// tax_excluded 不得作为默认猜测：落这个值的渠道必须有实测结论支撑
 	// （有结论文档 ⇒ 文档结论行推出的就是 tax_excluded；无结论文档 ⇒ 不许落到 tax_excluded）。
 	for _, b := range price.AllBases() {

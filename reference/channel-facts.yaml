@@ -83,6 +83,8 @@ meta:
     条件二：priceBasis == tax_included —— 税口径已实测确证为含税。
     理由一：去哪儿低价库是「某航线当日最低含税价」（无航班号），飞猪国内是「某条航班的含税价」——
     两者即使税口径都确证了也不是同一个东西，不能进同一个严格结论。
+    ⚠️ 这句里的「含税价」描述的是 route_min 的**粒度**，不是对去哪儿低价库税口径的判定 ——
+    该渠道的含税口径至今**未确证**（F6 开放中，见 rules 里 qunar_lowprice 行的 evidence_status）。
     理由二：新机场（PKX/PVG/TFU）在低价库里查不到，会系统性偏高，
     混排会把「查不到」误读成「更贵」。
   comparable_kind_enum:
@@ -913,7 +915,7 @@ cross_channel:
     #                 只给人读与夹具调试用；不要占用 note 的位置。
     # ⚠️ fliggy_intl_calendar 自 v1.10 起延后（不在首批）：该渠道的四个固定值一字不改，二期接通时直接沿用。
     rules:
-      - {channel: qunar_lowprice, go_id: qunar_lowprice, kind: route_min, priceBasis: tax_included, verified: true, comparable: false, to_final_price: "price 直接当作到手价（含税）", note: "去哪儿为航线级聚合参考价，新机场可能偏高", note_detail: "去哪儿低价库是航线级当日最低价（无航班号），与具体航班价不同源；且 PKX/PVG/TFU 等新机场在低价库查不到，会系统性偏高，混排会把「查不到」误读成「更贵」"}
+      - {channel: qunar_lowprice, go_id: qunar_lowprice, kind: route_min, priceBasis: tax_included, verified: true, comparable: false, to_final_price: "price 直接当作到手价（含税）", note: "去哪儿为航线级聚合参考价，新机场可能偏高", note_detail: "去哪儿低价库是航线级当日最低价（无航班号），与具体航班价不同源；且 PKX/PVG/TFU 等新机场在低价库查不到，会系统性偏高，混排会把「查不到」误读成「更贵」", evidence_status: "含税口径**未确证**（F6 开放中）：2026-12-09 一手重验落在「无法确证」分支 —— ① 接口侧穷尽（匿名批量取价响应全树只有 flightCode + price 两个键，税费措辞全树扫描零命中 ⇒ 接口自身给不出税口径）；② 页面侧落空（低价库那个价匿名读不到：m 站列表页渲染不出航班列表，低价机票面是另一套营销价且零税费措辞）。对外维持 tax_included 是 owner 拍板的处置（沿用 2026-12-05 归档比对结论），**不是本轮证据的结论**；结论与依据见 docs/qunar-lowprice-price-basis.md 与 docs/handoff-item23-f6-lowprice-tax-probe-report.md"}
       - {channel: fliggy_domestic, go_id: fliggy_domestic, kind: flight_detail, priceBasis: tax_unknown, verified: false, comparable: false, to_final_price: "cabin.price（或 ticketPrice）直接当作到手价；buildPrice 不作到手价（PM 裁定 2026-12-06：只作独立字段、不参与排序、不可用于跨渠道比价）", note: "飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价", note_detail: "接口展示口径为含税总价，但这一点未实测确证；把 cabin.price 当作到手价依赖的是「展示口径为含税总价」这一假设，Go 侧不要自行拆分税", until_confirmed: "确证前该渠道报价 comparable=false、不进 cheapest 结论；确证后回填 to_final_price 并删除本条注记", after_confirmation: "回填 priceBasis: tax_included 与 verified: true；此时 kind == flight_detail 且 priceBasis == tax_included，comparable 即为 true"}
       - {channel: fliggy_intl_calendar, go_id: fliggy_intl_calendar, kind: route_min, priceBasis: tax_included, verified: true, comparable: false, to_final_price: "price + tax", note: "日期粒度最低价，无起降时刻，仅供国际线日期级比价", note_detail: "国际低价日历是日期级最低价（无航班明细、无起降时刻），与具体航班价不同源，不能进同一个严格结论"}
       - {channel: qunar_list, go_id: qunar_list, kind: flight_detail, priceBasis: tax_excluded, verified: true, comparable: false, to_final_price: "解码后 totalPrice（回退 minPrice）直接当作到手价（票面价口径，不含机建与燃油；上游只给单值、无税费拆分字段，Go 侧不自行拆税）", note: "来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低", note_detail: "去哪儿列表渠道已端到端打通（2026-12-07 第 5 轮段 2 真机：qunar_list 出 200 条带价报价、升序程序化断言 0 违例）；到手价口径已于 2026-12-07 V2′ 实测确证为**不含税**（上游下单页明细明示「以下价格不含机建燃油」，同源两段数值 price == barePrice、fjj == fjjPrice == 0，列表 totalPrice 与详情同航班同 vendor 的 barePrice 完全相等）；**确证 ≠ 可比** —— 公式只认 tax_included，comparable 仍为 false，该渠道不参与跨渠道 cheapest 结论、不得对外宣称与其他渠道语义等价；结论与回填判据见 docs/qunar-list-price-basis.md", after_confirmation: "确证为 tax_excluded ⇒ comparable 仍为 false（公式只认 tax_included）；该渠道仍不参与跨渠道 cheapest 结论"}

@@ -296,6 +296,45 @@ func QunarListPriceBasisConfirmed() bool {
 	return ExpectedQunarListPriceBasis() != PriceBasisTaxUnknown
 }
 
+// QunarLowpricePriceBasisDocPath 是去哪儿低价库含税口径的实测结论文档路径（相对仓库根目录）。
+//
+// 路径相对 internal/price 目录，因此是 "../../docs/qunar-lowprice-price-basis.md"。
+const QunarLowpricePriceBasisDocPath = "../../docs/qunar-lowprice-price-basis.md"
+
+// ExpectedQunarLowpricePriceBasis 推导去哪儿低价库渠道「应该」取哪个 priceBasis。
+//
+// 判定依据与 ExpectedQunarListPriceBasis 同形：读仓库根目录的
+// docs/qunar-lowprice-price-basis.md（PRD §3.2 / §3.3 / §3.4 的回填流程 / AC-2.13）：
+//
+//   - 该文档不存在 → 口径未实测确证 → tax_unknown；
+//   - 该文档存在且结论为「含税」 → tax_included；
+//   - 该文档存在且结论为「不含税」 → tax_excluded；
+//   - 该文档存在但结论写不出来（写的是「未知」/「无法确证」，或压根没有结论行）→ tax_unknown。
+//
+// 保守取向同前：判不出来就是 tax_unknown，不得默认猜 tax_excluded（PRD §3.2 priceBasis 行）。
+//
+// 这个函数是「回填判据」，供契约测试与回填流程使用；comparable 仍然由公式自动推出，
+// 本函数不参与运行时判定。
+func ExpectedQunarLowpricePriceBasis() PriceBasis {
+	raw, err := os.ReadFile(QunarLowpricePriceBasisDocPath)
+	if err != nil {
+		// 文档不存在（含读不到的情况）：口径未确证。
+		return PriceBasisTaxUnknown
+	}
+	return parsePriceBasisConclusion(raw)
+}
+
+// QunarLowpricePriceBasisConfirmed 报告去哪儿低价库的含税口径是否已实测确证。
+//
+// 「已确证」= 结论文档给出的取值不是 tax_unknown（含税 tax_included 与不含税 tax_excluded 都算确证）；
+// 判不出来（tax_unknown）才是未确证。
+//
+// 注意：**确证 ≠ 可比** —— 低价库是航线级聚合价（kind = route_min），
+// 公式只认 flight_detail + tax_included（PRD §3.2 / AC-2.10）⇒ comparable 恒为 false。
+func QunarLowpricePriceBasisConfirmed() bool {
+	return ExpectedQunarLowpricePriceBasis() != PriceBasisTaxUnknown
+}
+
 // NewQuote 按「渠道 + 日期 + 总价（分）」便捷构造一条已盖章的报价。
 //
 // 自动填 Currency=CNY 与 Passenger{Adult: 1}（首批口径是成人 1 人单程价）；
