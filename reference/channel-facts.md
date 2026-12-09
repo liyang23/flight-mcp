@@ -1010,7 +1010,7 @@ Go 侧渠道常量 / JSON 输出字段 / 夹具目录名一律用 **go_id `fligg
 
 | 渠道 | 价格字段 | 粒度 `kind` | 税口径 `priceBasis` | 到手价算法 | `verified` | `comparable` |
 |---|---|---|---|---|---|---|
-| `qunar_lowprice` | `data.asyncResultMap[fc].price`（string） | `route_min` | `tax_included`（⚠️ **含税口径未确证**：2026-12-09 重验落在「无法确证」分支 ⇒ 维持现值，owner 拍板） | `price` 直接当到手价 | ✅ `true` | **`false`** |
+| `qunar_lowprice` | `data.asyncResultMap[fc].price`（string） | `route_min` | `tax_included`（⚠️ **含税口径未确证**：2026-12-09 **两轮**重验（匿名 + 登录态）**均**落在「无法确证」分支 ⇒ 维持现值，owner 拍板；**登录态下那个价读到的是「一个裸数字」** —— 页面无任何税费措辞与拆分） | `price` 直接当到手价 | ✅ `true` | **`false`** |
 | `fliggy_domestic` | `cabin.price` / `ticketPrice` / `buildPrice`（int/string） | `flight_detail` | `tax_unknown` | `cabin.price` 直接当到手价（**含税是假设**） | ❌ `false` | **`false`** |
 | `fliggy_intl_calendar`（**延后，不在首批**） | `result[].price`（float） | `route_min` | `tax_included` | `price + tax` | ✅ `true` | **`false`** |
 | `qunar_list` | **解码后** `data.flights[].totalPrice`（回退 `minPrice`）（string） | `flight_detail` | `tax_excluded`（2026-12-07 V2′ 实测确证：票面价**不含机建与燃油**） | `totalPrice` 直接当到手价（**票面价口径**；上游只给单值、无税费拆分字段，Go 侧不自行拆税） | ✅ `true` | **`false`** ⚠️（**确证 ≠ 可比**：公式只认 `tax_included`） |
