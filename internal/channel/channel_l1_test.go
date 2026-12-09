@@ -52,7 +52,7 @@ var l1Rows = []l1ChannelRow{
 		id:           channelid.QunarLowprice,
 		label:        "去哪儿低价库",
 		kind:         price.KindRouteMin,
-		basis:        price.PriceBasisTaxIncluded,
+		basis:        price.PriceBasisTaxExcluded,
 		comparable:   false,
 		detail:       price.DetailLevelLowest,
 		note:         "去哪儿为航线级聚合参考价，新机场可能偏高",
@@ -224,9 +224,18 @@ func TestL1_ChannelRouteMinNeverComparable(t *testing.T) {
 			if got := price.BasisComparable(row.id); got {
 				t.Errorf("price.BasisComparable(%q) = true，route_min 类渠道恒不可比", row.id)
 			}
-			// 即便含税口径已确证（tax_included），route_min 依然不可比。
-			if row.basis != price.PriceBasisTaxIncluded {
-				t.Errorf("%s 的 priceBasis = %q，期望 tax_included", row.id, row.basis)
+			// route_min 类渠道的 comparable **与税口径无关**，恒为 false：
+			// 因此无论该渠道的 priceBasis 是 tax_included 还是 tax_excluded，都必须不可比。
+			// （qunar_lowprice 自 2026-12-09 F6 销账后为 tax_excluded —— 这恰好强化了本条：
+			//  口径既不满足条件二（tax_included），粒度也不满足条件一。）
+			if row.basis != price.PriceBasisTaxIncluded && row.basis != price.PriceBasisTaxExcluded {
+				t.Errorf("%s 的 priceBasis = %q，期望 tax_included 或 tax_excluded", row.id, row.basis)
+			}
+			if row.basis == price.PriceBasisTaxExcluded {
+				// 口径为不含税 ⇒ 公式的条件二必然不满足 ⇒ 必须不可比。
+				if price.BasisComparable(row.id) {
+					t.Errorf("%s 的 priceBasis 为 tax_excluded，comparable 必须为 false", row.id)
+				}
 			}
 		})
 	}

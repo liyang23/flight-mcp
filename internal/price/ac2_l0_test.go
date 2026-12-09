@@ -601,7 +601,7 @@ func TestL0_TCAC2_09_PriceBasisEnumAndPerChannelConstant(t *testing.T) {
 		id    channelid.ID
 		basis price.PriceBasis
 	}{
-		{channelid.QunarLowprice, price.PriceBasisTaxIncluded},
+		{channelid.QunarLowprice, price.PriceBasisTaxExcluded},
 		{channelid.FliggyIntlCalendar, price.PriceBasisTaxIncluded},
 		{channelid.QunarList, price.PriceBasisTaxExcluded},
 		{channelid.FliggyIntlDetail, price.PriceBasisTaxIncluded},
@@ -653,10 +653,10 @@ func TestL0_TCAC2_09_PriceBasisEnumAndPerChannelConstant(t *testing.T) {
 			channelid.QunarList, price.PriceBasisTaxUnknown, ql.PriceBasis)
 	}
 
-	// 去哪儿低价库：口径已建落点（结论行与常量表一致）⇒ priceBasis 取「结论文档推导出的期望值」。
+	// 去哪儿低价库：口径**已实测确证**（2026-12-09 三轮取证，owner 拍板判「不含税」）
+	// ⇒ priceBasis 取「结论文档推导出的期望值」。
 	//
-	// 取值当前仍为 tax_included（owner 拍板维持现值、F6 落在「无法确证」分支），
-	// 但**绑定关系**与 qunar_list 同形：常量表必须跟着结论文档的结论行走。
+	// **绑定关系**与 qunar_list 同形：常量表必须跟着结论文档的结论行走。
 	qlp, ok := price.BasisOf(channelid.QunarLowprice)
 	if !ok {
 		t.Fatalf("%s：常量表里没有这个渠道", channelid.QunarLowprice)
@@ -683,7 +683,8 @@ func TestL0_TCAC2_09_PriceBasisEnumAndPerChannelConstant(t *testing.T) {
 			continue
 		}
 		docPath := map[channelid.ID]string{
-			channelid.QunarList: price.QunarListPriceBasisDocPath,
+			channelid.QunarList:     price.QunarListPriceBasisDocPath,
+			channelid.QunarLowprice: price.QunarLowpricePriceBasisDocPath,
 		}[b.Channel]
 		if docPath == "" {
 			t.Errorf("%s：priceBasis == tax_excluded，但该渠道没有实测结论文档 ⇒ 不得落到 tax_excluded", b.Channel)

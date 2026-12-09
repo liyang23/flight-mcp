@@ -114,30 +114,31 @@ func TestQunarLowpriceBasisConclusionIsExplicit(t *testing.T) {
 	default:
 		t.Errorf("结论行取值 = %q，不是四种允许值之一", got)
 	}
-	// 当前档位：建落点时结论行与常量表现值一致（tax_included），
-	// 且「结论」必须是**第一个**匹配行 —— 否则文档里靠前的说明文字会顶掉结论行。
-	if got != "含税" {
-		t.Errorf("结论行取值 = %q，期望 %q（当前档位：结论行与常量表现值 tax_included 一致）",
-			got, "含税")
+	// 当前档位：结论行与常量表现值一致（**tax_excluded** —— 2026-12-09 三轮取证后
+	// 由 owner 拍板判「不含税」），且「结论」必须是**第一个**匹配行 ——
+	// 否则文档里靠前的说明文字会顶掉结论行。
+	if got != "不含税" {
+		t.Errorf("结论行取值 = %q，期望 %q（当前档位：结论行与常量表现值 tax_excluded 一致）",
+			got, "不含税")
 	}
 }
 
-// TestQunarLowpriceBasisCurrentStateIsTaxIncluded 锁住**当前**状态：
-// 结论行「含税」⇒ 常量表 priceBasis = tax_included、taxConfirmed = true、kind = route_min。
+// TestQunarLowpriceBasisCurrentStateIsTaxExcluded 锁住**当前**状态：
+// 结论行「不含税」⇒ 常量表 priceBasis = tax_excluded、taxConfirmed = true、kind = route_min。
 //
 // 这条是「可切换契约」的当前档位：实测判定出分支后，改文档结论行 + 改常量表 + 改这一条，
 // 三处必须一起改；任何一处漏改，契约测试都会红。
-func TestQunarLowpriceBasisCurrentStateIsTaxIncluded(t *testing.T) {
+func TestQunarLowpriceBasisCurrentStateIsTaxExcluded(t *testing.T) {
 	b, ok := BasisOf(channelid.QunarLowprice)
 	if !ok {
 		t.Fatalf("%s：常量表里没有这个渠道", channelid.QunarLowprice)
 	}
-	if b.PriceBasis != PriceBasisTaxIncluded {
-		t.Errorf("%s：当前 priceBasis = %q，期望 %q（建落点时结论行写「含税」）",
-			channelid.QunarLowprice, b.PriceBasis, PriceBasisTaxIncluded)
+	if b.PriceBasis != PriceBasisTaxExcluded {
+		t.Errorf("%s：当前 priceBasis = %q，期望 %q（2026-12-09 三轮取证后判「不含税」）",
+			channelid.QunarLowprice, b.PriceBasis, PriceBasisTaxExcluded)
 	}
 	if !b.TaxConfirmed {
-		t.Errorf("%s：当前 taxConfirmed = false，但结论行给出的是「含税」", channelid.QunarLowprice)
+		t.Errorf("%s：当前 taxConfirmed = false，但结论行给出的是「不含税」", channelid.QunarLowprice)
 	}
 	if b.Note != qunarLowpriceStep3Note {
 		t.Errorf("%s：note = %q，期望逐字 %q", channelid.QunarLowprice, b.Note, qunarLowpriceStep3Note)

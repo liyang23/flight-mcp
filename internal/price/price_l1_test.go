@@ -54,7 +54,7 @@ var l1PriceRows = []l1PriceRow{
 		id:           channelid.QunarLowprice,
 		label:        "去哪儿低价库",
 		kind:         price.KindRouteMin,
-		basis:        price.PriceBasisTaxIncluded,
+		basis:        price.PriceBasisTaxExcluded,
 		comparable:   false,
 		detail:       price.DetailLevelLowest,
 		note:         "去哪儿为航线级聚合参考价，新机场可能偏高",

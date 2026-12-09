@@ -29,7 +29,7 @@ func TestBasisTableVerbatim(t *testing.T) {
 			channel:      channelid.QunarLowprice,
 			label:        "去哪儿低价库",
 			kind:         KindRouteMin,
-			priceBasis:   PriceBasisTaxIncluded,
+			priceBasis:   PriceBasisTaxExcluded,
 			note:         "去哪儿为航线级聚合参考价，新机场可能偏高",
 			taxConfirmed: true,
 			detailLevel:  DetailLevelLowest,
@@ -346,8 +346,8 @@ func TestStampSetsFixedValues(t *testing.T) {
 	if q.Kind != KindRouteMin {
 		t.Errorf("kind = %q，期望 %q", q.Kind, KindRouteMin)
 	}
-	if q.PriceBasis != PriceBasisTaxIncluded {
-		t.Errorf("priceBasis = %q，期望 %q", q.PriceBasis, PriceBasisTaxIncluded)
+	if q.PriceBasis != PriceBasisTaxExcluded {
+		t.Errorf("priceBasis = %q，期望 %q", q.PriceBasis, PriceBasisTaxExcluded)
 	}
 	if q.Note != "去哪儿为航线级聚合参考价，新机场可能偏高" {
 		t.Errorf("note = %q，期望逐字 %q", q.Note, "去哪儿为航线级聚合参考价，新机场可能偏高")

@@ -45,7 +45,7 @@ var bases = []Basis{
 		Channel:            channelid.QunarLowprice,
 		Label:              "去哪儿低价库",
 		Kind:               KindRouteMin,
-		PriceBasis:         PriceBasisTaxIncluded,
+		PriceBasis:         PriceBasisTaxExcluded,
 		Note:               "去哪儿为航线级聚合参考价，新机场可能偏高",
 		TaxConfirmed:       true,
 		DefaultDetailLevel: DetailLevelLowest,

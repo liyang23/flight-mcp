@@ -1010,7 +1010,7 @@ Go 侧渠道常量 / JSON 输出字段 / 夹具目录名一律用 **go_id `fligg
 
 | 渠道 | 价格字段 | 粒度 `kind` | 税口径 `priceBasis` | 到手价算法 | `verified` | `comparable` |
 |---|---|---|---|---|---|---|
-| `qunar_lowprice` | `data.asyncResultMap[fc].price`（string） | `route_min` | `tax_included`（⚠️ **含税口径未确证**：2026-12-09 **两轮**重验（匿名 + 登录态）**均**落在「无法确证」分支 ⇒ 维持现值，owner 拍板；**登录态下那个价读到的是「一个裸数字」** —— 页面无任何税费措辞与拆分） | `price` 直接当到手价 | ✅ `true` | **`false`** |
+| `qunar_lowprice` | `data.asyncResultMap[fc].price`（string） | `route_min` | `tax_excluded`（✅ **含税口径已确证为不含税**，F6 已销账，2026-12-09 owner 拍板 —— 判据是**结构同一性**：列表条目 `extparams.flightNoAndAirports` 携带 `flightNo → 低价库 flightCode` ⇒ 可**同键对齐**；低价库那个价 == 当日最低条目的 `extparams.lowPrice`（上游自标的 `lowestPriceFlight` 互证）== 详情页 `vendors[*].price`，而**同一详情响应带上游自己的 `fuelTax =「以下价格不含机建燃油」`**、`constructionFee` 为空、`fjj` 零命中 ⇒ **那个数就是票面价（`barePrice`）**） | `price` 直接当到手价（**票面价口径，不含机建与燃油**） | ✅ `true` | **`false`** |
 | `fliggy_domestic` | `cabin.price` / `ticketPrice` / `buildPrice`（int/string） | `flight_detail` | `tax_unknown` | `cabin.price` 直接当到手价（**含税是假设**） | ❌ `false` | **`false`** |
 | `fliggy_intl_calendar`（**延后，不在首批**） | `result[].price`（float） | `route_min` | `tax_included` | `price + tax` | ✅ `true` | **`false`** |
 | `qunar_list` | **解码后** `data.flights[].totalPrice`（回退 `minPrice`）（string） | `flight_detail` | `tax_excluded`（2026-12-07 V2′ 实测确证：票面价**不含机建与燃油**） | `totalPrice` 直接当到手价（**票面价口径**；上游只给单值、无税费拆分字段，Go 侧不自行拆税） | ✅ `true` | **`false`** ⚠️（**确证 ≠ 可比**：公式只认 `tax_included`） |
@@ -1068,7 +1068,8 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 1. **粒度不同，不是同一个东西** —— 去哪儿低价库是「某航线当日最低含税价」（**无航班号**），
    飞猪国内是「某条航班的含税价」。两者**即使税口径都确证了**也不能进同一个严格结论。
    ⚠️ 这句里的「**含税价**」描述的是 `route_min` 的**粒度**，**不是**对去哪儿低价库税口径的判定 ——
-   该渠道的含税口径至今**未确证**（F6 开放中，详见 §7.1 表 `qunar_lowprice` 行）。
+   该渠道的含税口径已于 2026-12-09 **确证为不含税**（F6 销账，详见 §7.1 表 `qunar_lowprice` 行）
+   ⇒ 它**不满足条件二**（`priceBasis != tax_included`）⇒ `comparable` 恒 `false`。
 2. **低价库有覆盖缺口，会系统性偏高** —— 新机场（`PKX` / `PVG` / `TFU`）在低价库里**查不到**，
    混排会把「**查不到**」误读成「**更贵**」。
 

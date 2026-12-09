@@ -1060,6 +1060,75 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
     ⑤ **item 26** 购买动作须 owner 在 Orca 界面自己做；⑥ **用例集回填**（测试侧维护、PM 不代改）。
 
 
+**四十二、F6 **销账**：判「不含税」并回填对外取值（2026-12-09，owner 拍板「按建议推进」/ 研发执行 / PM 复核）**
+
+1. **owner 的一句话直接改变了问题性质**：owner 指出「**无法提给去哪儿，我们是个人爬虫服务**」
+   ⇒ 「上游提供税费字段/声明」这条解除路径**永久失效**（个人服务没有对上游提诉求的渠道）。
+   ⇒ **F6 从「等上游配合」变成「这条路根本不存在」** ⇒ 必须换判据，而不是继续等。
+2. **破局点（换判据，不是再取一次样本）**：前两轮卡住的根因是
+   **「判据的搜索空间被限死在低价库自己的展示面上」**，而**上游根本不渲染税口径**
+   （登录态下那个价在页面上**就是一个裸数字**）⇒ 那条路**结构性走不通**。
+   真正的入口在上游**数据模型**里：列表接口条目上的
+   **`extparams.flightNoAndAirports` 是 `flightNo → 低价库 flightCode` 的映射**
+   ⇒ 「不带航班号」是**低价库对外接口**的形状，**不是上游数据的形状**
+   ⇒ 从「跨粒度瞎比」变成「**同键对齐**」，差值**重新可归因**。
+3. **六环证据链**（一手证据见 `docs/handoff-item23-f6-lowprice-tax-structural-report.md`）：
+   ① **键对齐成立**（列表条目自带低价库 flightCode；49/90 条带该映射）；
+   ② 低价库那个价 == 当日 90 条条目里 `extparams.lowPrice` 的**最小值**（**逐字相等**），
+   且**上游自己标记**的 `extparams.lowestPriceFlight` 条目其 `lowPrice` **就是该值** ⇒ **独立互证**；
+   ③ **多航线稳健**：4 条航线 **2 条逐字相等**、2 条**差 2 元**（**双向** ⇒ 实时调价抖动，
+   **非口径差**）⇒ **结构恒等**、非单航线巧合；
+   ④ 该 `lowPrice` == 条目 `totalPrice`/`minPrice`/`bizVendorPrice.totalPrice`
+   == **详情页 `routes[0].vendors[*].price`**（同一条航班）；
+   ⑤ **同一详情响应带上游自己的** `fuelTax =「以下价格不含机建燃油」`、`constructionFee` **空数组**、
+   `fjj`/`fjjPrice` **零命中** ⇒ ④ 那个 `price` **落在上游自己的「不含税」声明之下**
+   ⇒ 它是**票面价（`barePrice`）**；
+   ⑥ 与 `qunar_list` 的 **V2′**（2026-12-07，详情同源两段对照判「不含税」）**互证**
+   ⇒ **低价库与列表同口径**。
+4. **判定**：`priceBasis` 由 `tax_included` ⇒ **`tax_excluded`**；**`taxConfirmed` 仍 `true`**
+   （但从此是**真确证**，不再靠 owner 拍板维持）；**`kind` 仍 `route_min`**（**粒度没变**，
+   仍无航班号）；**`comparable` 仍 `false`**（公式推出）⇒ **跨渠道 cheapest 结论完全不受影响**；
+   **`note` 逐字不动**。
+5. **⚠️ 诚实登记（未证明的）**：低价库接口**本身仍只有 `flightCode` + `price` 两个键**
+   ⇒ 税口径**由同一性传导**，**不是它自己声明的**；样本**非全量航线普查**
+   （主航线 1 条 + 多航线 4 条，但环⑤的上游声明**与航线无关**）；
+   `extparams` 是 **JSON 字符串**需二次解析；`price` 有时字符串有时数字需类型归一。
+6. **回填清单（分支①，缺一不可）**：结论文档「结论」行 + 依据 + 证据状态 + 未确证清单 F6 行
+   + 销账前提段 + 验证方法 + 关系段 + 记录段；`internal/price/basis.go` 常量表；
+   契约测试（`basis_qunarlowprice_step3_test.go` / `basis_step1_test.go` / `price_l1_test.go` /
+   `ac2_l0_test.go` / `channel_l1_test.go` / `qunar_contract_test.go`）；
+   PRD §3.2 表 + 表下注 + §3.3 表 + §3.4 偏差表（新增 F6 行）+ §9 AC-2.9 + **v1.15 澄清⑤**；
+   `reference/channel-facts.yaml` + `.md` 镜像。
+7. **⚠️ 契约测试暴露的「真实缺口」（补上了）**：
+   `ac2_l0_test.go` 的 AC-2.9「`tax_excluded` 不得作为默认猜测」守卫里，
+   「有结论文档」的映射表**只登记了 `qunar_list`**，**没登记 `qunar_lowprice`** ⇒
+   低价库判「不含税」后**该守卫会误报**「没有实测结论文档」。
+   ⇒ 已把 `QunarLowpricePriceBasisDocPath` 补进该映射 ⇒ **每个落到 `tax_excluded` 的渠道
+   都必须能指到自己的结论文档**，这条守卫因此**对低价库也真正生效**。
+8. **⚠️ 另一处「测试与口径耦合」的修正**：`channel_l1_test.go` 的
+   `TestL1_ChannelRouteMinNeverComparable` 原断言「**所有** `route_min` 渠道的 `priceBasis`
+   必须是 `tax_included`」—— 那是把**粒度不可比**与**口径取值**两件事**耦合**了。
+   ⇒ 改为：口径为 `tax_included` **或** `tax_excluded` 都允许（`route_min` 的 comparable
+   **恒为 false**，与口径无关），并对 `tax_excluded` 额外断言不可比
+   ⇒ **断言意图（粒度不可比）保住了，且不再挡住口径变更**。
+9. **对外影响面（逐项）**：只有 `priceBasis` 一项从「含税」变「不含税」；
+   **字段集 / 类型 / 嵌套结构 / 判定语义 / 逐字话术一律未变**；
+   `kind`、`comparable`、`note`、`taxConfirmed` **均未变**。
+10. **纪律**：真实 cookie / 上游响应正文只落仓库外 `/tmp/fm-f6/`（0600，**跑完即删**）；
+    临时探针（Python + Go）**跑完即删、不入库**；仓库内**不落任何真实采样金额**
+    （报告只写**键名 / 类型 / 条数 / 布尔 / 关系式 / 量级**，结论**不依赖任何数值**）。
+11. **验收**：`gofmt -l .` / `go build ./...` / `go vet ./...` **零输出**；
+    `go test ./... -count=1` **0 FAIL**；`scripts/verify-fixtures.sh` **28/0/0**；
+    符号清单 §1 **18/18 逐字节一致**（`go doc -all` 原始输出 vs 围栏内容）、
+    §5 自证表 **DRIFT=0**（`internal/price` 仍 **18608 字节 / `2a6f0a971ddb6b40`** ——
+    `go doc` 只给**类型**不给**取值**，故常量值变更不影响该指纹）；
+    端到端复核：`priceBasis=tax_excluded`、`taxConfirmed=true`、`comparable=false`、
+    `kind=route_min`、`note` 逐字未变，且**结论文档推导值自动跟随**（双向绑定生效）。
+12. **仍未销账 / 仍待**：① **`login_abandoned` 真机触发记录**；
+    ② **F3**（登录态账号级优惠）；③ 台账重复段号（§6.21 / §6.22）重编号；
+    ④ **item 26** 购买动作须 owner 在 Orca 界面自己做；⑤ **用例集回填**（测试侧维护、
+    PM 不代改 —— AC-2.9 的 `qunar_lowprice` 期望值已变，**须通知测试侧同步**）。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
