@@ -424,13 +424,22 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 6. **改动清单**：`docs/intl-calendar-scope-change-list.md`（逐文件 → 改了什么 → 为什么 → 引用哪条裁定）。
 7. **PM 复核补改（2026-12-06，同一 item）**：PM 指出 §4.7 的 `check_channel_health` 是本轮 spec 的**漏项** —— `supportedChannels` 是**对外响应字段**，把「没有直连适配器、首批明确不实现」的 `fliggy_intl_calendar` 列在里面 = 对外声称它受支持，与 owner「对外不再声称首批支持国际日期比价」的决策直接冲突；且同一工具里 `fliggy_intl_detail` 已在 `deferredChannels` 里带原因，不该两套标准。⇒ **`fliggy_intl_calendar` 从 `supportedChannels` 移到 `deferredChannels`**：代码 `internal/mcpserver/tools.go`（`supported` 去掉该渠道 + `deferred` 加一条）+ PRD §4.7 说明注与 JSON 示例同步 + 变更记录加第 9 条 + 新增回归用例 2 条（`internal/mcpserver/channel_health_scope_test.go`：默认 `supportedChannels` 只含 `qunar_lowprice` / `qunar_list` / `fliggy_domestic`、`deferredChannels` 含两个国际线渠道且各有原因、显式点名延后渠道仍不进 `supportedChannels`）。**PRD 版本号仍 v1.10**（本次是把 §4.7 补齐到 v1.10 已记录的裁定，未新增口径、未再 +1）；AC-5.5 未触碰（仍成立），AC 子项数仍 111。
 
-### 6.21 item 22 第 1 期独立复核（需打回）+ 三处打回修（2026-12-06，PM 裁定 + 研发执行）
+> **段号说明（2026-12-09 重编号）**：本节原编号 **§6.21**、下一节原编号 **§6.22** ——
+> 与**下方**的 `§6.21`（item 23 第 1 期 Bella sidecar）/ `§6.22`（item 23 第 1 期复核 2 条 P2 的修复）
+> **重号**（两对都叫 6.21/6.22）。**本次只给本对改号 → `§6.21a` / `§6.22a`**，
+> **下方那对保持 `§6.21` / `§6.22` 不变** —— 理由：**下方那对被 4 处外部文档按段号引用**
+> （`docs/handoff-item23-live-upstream-verify.md` §3-2/§3-3、`docs/handoff-item23-live-run-2026-12-07.md` §3-2/§3-3
+> 分别引「台账 §6.22 第 5 条 = `:347` 兜底可达性」与「台账 §6.21 第 5 条 = 20 秒 sidecar 预算」）
+> ⇒ **改下方那对会打断外部引用**；而**本对无任何外部引用**（已逐处检索确认）⇒ 改本对**零外部影响**。
+> ⚠️ **本对正文里那些 `§6.4` 是「规格 §6.4」**（规格文档的章节号），**不是本台账的 §6.4** ⇒ 不用动。
+
+### 6.21a item 22 第 1 期独立复核（需打回）+ 三处打回修（2026-12-06，PM 裁定 + 研发执行）
 
 1. **独立复核结论 = 需打回**：第 1 期实施（`ac6038b`，凭证层 + `reauth_channel`）在**干净检出**（`git archive ac6038b`）里只读复核 —— build / vet / gofmt 零输出、全量测试 0 FAIL；五项验收 **①②③④ 过、⑤ 不过**：`SKILL.md` §6.4 的 `browser_unavailable` / `login_state_missing` 两行仍是旧文案，而本轮只改了 PRD §7.1 ⇒ **单侧未跟**（三方逐字话术破）。另记两条非阻塞项：PRD §4.0 v1.9④ 与 §4.8 调用约定第 1 条仍写 reauth 失败体「不带 data」（与裁定①相反）；`check_channel_health` 的 `lastError` 回带本机凭证路径。**复核方调用数（§8.8 第五刀第 3 条回填用）：模型 27 次 / 工具 49 次（Bash 45 / Read 4）。**
 2. **PM 裁定（三处打回修，照此执行）**：① **授权动 `SKILL.md`，但只改那两行** —— 文案对齐 PRD §3.7.3、来源标注由「PRD §7.1 逐字」改为「PRD §3.7.3 逐字」；**§7.2 / SP-15 流程与其余各行一律不动**。② **PRD 两处按「追加式澄清」回写、版本号不动（仍 v1.10）**；不改任何判定值 / 固定文案 / 字段名 / AC 子项数 / §3.7.3 四类文案。③ **`lastError` 不回带凭证文件路径**，只留错误类别与处置动作（`chmod` 提示保留），errorType 分类不变。**不改**：对外字段集、固定文案表、`priceBasis`、`comparable`、8 个工具名；**`golden_tool_schemas.json` 不动**（`lastError` 只改值不改类型 ⇒ 出参 schema 不变）。
 3. **落地（分支 `fix/p1-skill-drift`，基于 `ac6038b`）**：`SKILL.md` 两行 + PRD 两处澄清（§4.0 失败包络条后、§4.8 调用约定后，变更记录加一条 v1.10 澄清）+ `internal/mcpserver/tools.go` 的 `fillCredentialState` 改走新的 `credentialErrorClass`（按错误类别出文案、路径不外带）+ 新增回归用例 `TestChannelHealthLastErrorHasNoLocalPath`。
 
-### 6.22 item 25：`scripts/verify-fixtures.sh` 飞猪 `search_two_flights` 夹具校验失败（既有缺陷）—— 已修复（2026-12-07，研发执行）
+### 6.22a item 25：`scripts/verify-fixtures.sh` 飞猪 `search_two_flights` 夹具校验失败（既有缺陷）—— 已修复（2026-12-07，研发执行）
 
 1. **复现（干净检出 `f4ed5a5`）**：`scripts/verify-fixtures.sh` ⇒ `FAIL 2) internal/channel/fliggy/testdata/search_two_flights.json 与源用例 search_two_flights 内容不一致`；语义比对只有一处差异 —— 两条航班的 `stop`：源用例 `reference/python/tests/fixtures/fliggy.json` 是字符串 `"0"`，Go 拆分夹具是数字 `0`。
 2. **根因**：`6a0b601`（飞猪 stop 类型容错那笔）把 Go 拆分夹具的 `stop` 改成数字，**没同步源用例**及其逐字节副本 `testdata/fixtures/fliggy.json` ⇒ 脚本第 2 项（拆分夹具须与源用例语义相等）红。**派工信的前提「该缺陷早于这批改动」不成立**：`git merge-base --is-ancestor 6a0b601 ac6038b` 成立，`c0bcc93` 时三份内容完全一致 ⇒ 是 `6a0b601` 引入、`ac6038b` 继承。
@@ -930,7 +939,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 5. **收口批次已派 worker `ctx_8be85191399a` 并交工（5 笔普通提交）**：`fe330b7`（规格两格）→ `16bdf32`（L4 报告）→ `856a05d`（符号清单 §1 重刷 + §6.2 基线指针前移）→ `3c1280c`（§5 自证表 3 行 sha 订正）→ `4a40df7`（L4 报告 §4.3 行范围订正）。**L4 golden 换基准复跑 = 36 条 一致 35 / 不一致 0 / 未找到 1**（D-03 维持不追先例；报告 `docs/l4-golden-report-v1.12-d19-fix.md`，未覆盖既有两份 v1.12 报告）。**符号清单 §1 = 18 包逐字节一致**（`go list ./internal/...` 18 包 ↔ §1 18 节，**一一对应、无缺无多**；唯一漂移节 `internal/price` —— `d6f68e0` 的 `tax_excluded` 包注释改写，16495 B → 16807 B）；**§6.2「基线 commit sha」`55f62c1` → `55b72a8`**（= 最近一笔改动 `internal/**` 的提交，`git log 55b72a8..HEAD -- internal/` 为空），并写明它是「**§1 代码快照基线**」、**不是** L4 复跑那一笔。
 6. **PM 独立复核（不采信自报）**：`git log 4f2c1c0..HEAD` = 5 笔提交、工作树 `git status --porcelain` **空**；规格 diff = **恰好 2 行**（只动 2 个「来源」单元格，**话术正文逐字未变**）；两行与 `SKILL.md` 对应行**话术逐字相同 + 来源列现同形**；符号清单 §1 标题 18 个 vs `go list` 18 包、**差集为空**；`go test ./... -count=1` **0 FAIL**（15 包 ok、4 包无测试文件）。
 7. **PM 对 worker 三问的裁定**：① **规格变更记录区不补条目** —— 事实订正 + 版本号不动 ⇒ 既不新建版本、也不篡改已发布版本的记录；可追溯性由**本条台账** + **L4 报告**（内含修复前后对照）承担，两者都在库内可检索；补条目会再动规格文件 ⇒ 符号清单 §6.2「规格文件自身 commit」指针要再前移 ⇒ **指针链自我循环，收益低于成本**。② **「来源 commit」沿用「该包非测试文件的最近改动」口径**（worker 已按此做，两套 sha 都列在 §5 口径说明里）⇒ **批准，不统一改**。③ L4 报告未决项 #8 与 ① 同源 ⇒ 一并按 ① 处理。
-8. **仍待 / 仍缺**：① **F6 待 owner 拍板**（`qunar_lowprice` 的「含税」口径：第 6 轮数值对照 = 低价库 ¥329/`tax_included` vs 列表同航线最低价 ¥450/`tax_excluded`、B 组 ¥350 vs ¥395；三渠道 `priceBreakdownKnown=false` + `tax=0.0` ⇒ **仍无含税判定证据**；低价库聚合价反而**低于**明细票面价 ⇒ 两者是**不同价格宇宙**（航线级聚合价 vs 明细票面价）⇒ 推翻归档文档「329 = 329 ⇒ 含税」的**同值同源**推断；另低价库 note「新机场可能偏高」在**老机场**航线上的方向与实测相反）—— 三选一挂在 item 23，**推荐授权 1 组上游实测重验（需 owner 重新授权上游请求，第 6 轮 3 次已用尽）**；② **item 22**：owner 一次真机登录 + `internal/cdp` 路径 ② 缺陷修复批次（已派）；③ **F3**（登录态账号级优惠）仍未销账；④ **用例集回填**（测试侧维护、PM 不代改）；⑤ **台账重复段号**（§6.21 / §6.22 各出现两次）**重编号仍未动**。
+8. **仍待 / 仍缺**：① **F6 待 owner 拍板**（`qunar_lowprice` 的「含税」口径：第 6 轮数值对照 = 低价库 ¥329/`tax_included` vs 列表同航线最低价 ¥450/`tax_excluded`、B 组 ¥350 vs ¥395；三渠道 `priceBreakdownKnown=false` + `tax=0.0` ⇒ **仍无含税判定证据**；低价库聚合价反而**低于**明细票面价 ⇒ 两者是**不同价格宇宙**（航线级聚合价 vs 明细票面价）⇒ 推翻归档文档「329 = 329 ⇒ 含税」的**同值同源**推断；另低价库 note「新机场可能偏高」在**老机场**航线上的方向与实测相反）—— 三选一挂在 item 23，**推荐授权 1 组上游实测重验（需 owner 重新授权上游请求，第 6 轮 3 次已用尽）**；② **item 22**：owner 一次真机登录 + `internal/cdp` 路径 ② 缺陷修复批次（已派）；③ **F3**（登录态账号级优惠）仍未销账；④ **用例集回填**（测试侧维护、PM 不代改）；⑤ **台账重复段号**（§6.21 / §6.22 各出现两次）重编号（**已于 2026-12-09 完成**）。
 
 **三十六、`internal/cdp` 登录等待路径② 的自毁误判修复落地 + PRD v1.15 澄清① + 下一批已派（2026-12-08，PM 裁定 / 研发执行）**
 
@@ -950,7 +959,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 3. **PM 裁定**：① **41 s 的落地 URL 证据缺口不再追**（诚实登记在报告 §10.3）—— **两个分支都要改 ⇒ 归属不再决定改法**；② **下一批的改法落点 = 路径①**（不是路径②）—— 依据 = 任务 A 落地页一旦改成 passport，`sawLoginPage` 从第一帧为真 ⇒ **路径② 永久不可达** ⇒ 上一批两道门在真机上**变惰性**；而**路径① 现在是「登录页之后第一帧业务页就自毁」，无稳定性要求、无宽限** ⇒ 真机 passport 流程（手机号 → 滑块 → 短信，可能远超 41 秒、期间换页换 host）正是这个形态 ⇒ 这才是 41 s 那次的落点；③ **「用户可能还在登录」的判据不能只靠 `isLoginURL`** —— passport 流程里**不含 `login` 的 URL**（短信校验 / 滑块 / 风控，常在**别的 host**）必须也算「还在登录中」；④ **等待 / 空闲超时常量必须与 PRD §3.7.3 对齐**（「用户在登录窗口里放弃或超时（**默认 5 分钟无活动即判定放弃**）」）—— **41 秒就判「放弃/超时」与 PRD 口径不符** ⇒ 按 PRD 对齐（**改实现、不改 PRD**）；代码里若本来就是 5 分钟，41 秒另有来源 ⇒ 报告里写清来源；⑤ **若给路径① 加宽限 / 稳定性要求必然要动某条既有断言 ⇒ 不要改断言，停下报 PM**（既有断言若钉着「登录页之后第一帧业务页 ⇒ 立即 `login_state_missing`」，需 PM 裁定）。
 4. **已转发下一批 worker `ctx_e6d3e10a3557`**（`msg_bc5a96feb282`）：上述五条裁定 + 「『还在登录中』新判据」的方向 + 报告须单列的六项（含常量实测值与 PRD 对齐结论、断言冲突时的原文与行号）。
 5. **符号清单待刷新（PM 自改；§6.2 基线指针已先刷，§1 `internal/cdp` 一节待下一批交工后刷）**：`internal/cdp` 自 `6fc9995` 起已变（新增 `landingHost` / `samePage` / `pagePath` / `onLandingSite` / `hostOf`，**全是未导出函数**）⇒ ⚠️ **PM 后来的独立核实更正了本条初稿的表述**：`go doc -all` **不显示未导出符号** ⇒ **§1 `internal/cdp` 一节代码块逐字节未漂移**（测试侧在 `52e0ba4` 干净检出上独立复核 = **18/18 SAME**，与 PM 核实一致；详见「三十八」第 3 条）⇒ **真正漂移的只有两处元数据**：§6.2「基线 commit sha」（`55b72a8` → `6fc9995`，**已由 PM 自改**，见「三十八」第 4 条）与 §1 `internal/cdp` 小节「来源 commit」（`ade1c7b` → `6fc9995`）。另：`a41643a` 只动 `docs/`；**下一批 worker 已在改 `internal/cdp`（新增导出常量 `PassportLoginURL`）⇒ §1 该节届时会真漂移** ⇒ **§1 `internal/cdp` 代码块 + 「来源 commit」元数据 + §6.2 基线指针待下一批交工后一次性刷新**。
-6. **仍缺**：**owner 一次真机登录**（下一批交工后由 PM 代拉一次系统 Chrome 窗口 + 调试端口 + 仓库外 profile，登录与端到端复验合并一次）；**`login_abandoned` 仍无真机触发记录**；**F6 待 owner 拍板**；**item 26 提额**购买动作须 owner 在 Orca 界面自己做；台账重复段号（§6.21 / §6.22）重编号仍未动。
+6. **仍缺**：**owner 一次真机登录**（下一批交工后由 PM 代拉一次系统 Chrome 窗口 + 调试端口 + 仓库外 profile，登录与端到端复验合并一次）；**`login_abandoned` 仍无真机触发记录**；**F6 待 owner 拍板**；**item 26 提额**购买动作须 owner 在 Orca 界面自己做；台账重复段号（§6.21 / §6.22）重编号（**已于 2026-12-09 完成**）。
 
 **三十八、测试侧 v4.40 / v4.41 回填完成 + L8 语义裁定 + 两处指针自改 + 「去重 54 价」核完（2026-12-08，PM 裁定 / 研发执行）**
 
@@ -961,7 +970,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 5. **§9-7「去重 54 价」已核（PM 亲自逐个数）**：**实际 = 53 个价位** —— 第 5 轮段 2 报告 `docs/handoff-item23-live-verify-round5-seg2-report.md:125` 那格的枚举值（339 / 340 / 345 / … / 600 / 609 / 611 / 615 / **619**）**逐个数 = 53** ⇒ 该格自述「去重后 **54 个**价位」= **笔误** ⇒ **PM 已订正为 53**（并加订正标注）；第 6 轮报告 §9-7 的「请 PM 核」**已改成核完的结论**（不再留悬案）。**结论不影响任何断言**（去重价数不是断言基准）。**两笔同在 `9dbc9c2`**。
 6. **测试侧两条「建议」的归口**：① **`coverage.note` 里「可能偏高」那句在老机场两条航线上方向与实测相反** —— **已在 F6 内**（低价库 note 措辞方向问题），**不另开口径、不另派批次**；② 「seg2 计数出入」= 第 5 条已核并订正。
 7. **item 23 现状**：测试侧回填完成 ⇒ **item 23 只剩 F6 待 owner 拍板**（三选一：① **授权 1 组上游实测重验**〔推荐 —— **需 owner 重新授权上游请求**，第 6 轮 3/3 已用尽〕/ ② 派口径收口批次（PRD + 规格 + `SKILL.md` + 用例集 + L4 全套）/ ③ 维持现状 + 登记风险）。**F6 一有结论即可结项。**
-8. **仍未销账**：`login_abandoned` **无真机触发记录**；**F3**（登录态账号级优惠）；台账重复段号（§6.21 / §6.22 各两次）重编号；**item 26 提额**购买动作须 owner 在 Orca 界面自己做；**owner 一次真机登录窗口**（下一批交工后由 PM 代拉）。
+8. **仍未销账**：`login_abandoned` **无真机触发记录**；**F3**（登录态账号级优惠）；台账重复段号（§6.21 / §6.22 各两次）重编号（**已于 2026-12-09 完成**）；**item 26 提额**购买动作须 owner 在 Orca 界面自己做；**owner 一次真机登录窗口**（下一批交工后由 PM 代拉）。
 
 **三十九、item 22 下一批落地（落地页改 passport + 登录中不得自毁 + 路径①/② 归属判定）+ PRD v1.15 澄清② + 符号清单四次刷新（2026-12-08，研发执行 / PM 复核并补文档）**
 
@@ -975,7 +984,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 8. **PM 自改 PRD v1.15 澄清②（commit `e7dc93b`，版本号不动、PRD 仍 v1.15）**：**§3.7.2 第 4 步**原写的 `https://flight.qunar.com/` **匿名访问 302 到无登录表单的 `www.qunar.com` 首页** ⇒ 生产已改 `PassportLoginURL` ⇒ **属文档漂移** ⇒ 第 4 步改写为「打开去哪儿**登录页** = `https://passport.qunar.com/passport/login.jsp`（或列表页对应登录入口）」，并把「**登录页走完了 = 有证据才成立**」与三道证据门写明 + 登记第 7 条的已知边界。**规格（`skill-flight-price-planner.md`）与 `SKILL.md` 均不提落地页 URL** ⇒ **L4 golden 基准物未变 ⇒ 不复跑**（结论 **35 / 0 / 1** 仍有效）；**四类失败的 `errorType` 取值集合与逐字文案一字未动**（变的只是哪个场景落到哪一类）。
 9. **PM 自改符号清单（commit `7c2d00b`）**：§1 `internal/cdp` 一节代码块按 `go doc -all ./internal/cdp` 原始输出重刷（**3263 → 4593 字节**，新增导出常量 `PassportLoginURL`）+ 该节「来源 commit」`ade1c7b` → `f39b276` + §0 / §一 / §5 逐字节自证表 / §6.2 基线指针（`6fc9995` → **`f39b276`**）+ §6.2「PRD 文件自身 commit」→ `e7dc93b`。**PM 独立复核：`go doc -all ./internal/<包>` 与 §1 各节代码块逐字节比对 = 18/18 SAME**（§1 小节数仍 18 = `go list ./internal/...` 包数）。
 10. **踩坑登记（复核方法）**：`go doc -all internal/coverage`（**裸路径**）会命中 **Go 标准库的 `internal/coverage`**（不是本仓的包）⇒ 复核**必须带 `./` 前缀**；本仓 `internal/coverage` 一节内容**未变**（8897 字节 / `cbf6ca115941724a`）。
-11. **仍未销账**：**owner 一次真机登录**（下一步由 PM 代拉一次系统 Chrome 窗口 + 调试端口 + 仓库外 profile，**登录与仓库内 `reauth_channel` 端到端复验合并成一次**；**别在日常 Chrome 里登录** —— 无调试端口抓不到 cookie）；**`login_abandoned` 仍无真机触发记录**；**item 23 的 F6** 待 owner 拍板；**F3**（登录态账号级优惠）；台账重复段号（§6.21 / §6.22 各两次）重编号；**item 26 提额**购买动作须 owner 在 Orca 界面自己做。
+11. **仍未销账**：**owner 一次真机登录**（下一步由 PM 代拉一次系统 Chrome 窗口 + 调试端口 + 仓库外 profile，**登录与仓库内 `reauth_channel` 端到端复验合并成一次**；**别在日常 Chrome 里登录** —— 无调试端口抓不到 cookie）；**`login_abandoned` 仍无真机触发记录**；**item 23 的 F6** 待 owner 拍板；**F3**（登录态账号级优惠）；台账重复段号（§6.21 / §6.22 各两次）重编号（**已于 2026-12-09 完成**）；**item 26 提额**购买动作须 owner 在 Orca 界面自己做。
 
 **四十、F6 销账批次：U1 落点建成 + U2 一手重验落「无法确证」+ U3 分支 C 回填 + U4 登记（2026-12-09，研发执行 / PM 复核）**
 
@@ -999,7 +1008,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
    - **对外零变化**：diff 只落 `internal/price/basis.go`（**纯新增**导出符号，**未改任何既有常量取值**，**零删除行**）+ `internal/price/ac2_l0_test.go`（**纯测试**）+ 5 个文档文件 ⇒ `quotes[].priceBasis` 取值、字段集、类型、嵌套结构、判定语义、逐字话术**一律未变**（端到端核对：`priceBasis="tax_included"` / `taxConfirmed=true` / `comparable=false` / `kind="route_min"` / `note` 逐字未动）。
 9. **临时探针已清理**：`internal/channel/qunar/zz_tmp_f6probe_test.go`（`f6probe` 构建标签 + `FLIGHT_MCP_LIVE_AUTHORIZED=1` 双闸门）**跑完即删、不入库**；工作树**无残留**（`find . -name "zz_tmp*"` 零命中）；原始响应正文只落 `/tmp`（仓库外），**未入库、未转夹具、未写入任何仓库文件**；报告只记键名 / 类型 / 条数 / 布尔 / 量级，**无真实金额**。
 10. **纪律执行与偏离登记**：① **探针初稿漏传 `AllowedHosts`**（`httpx.Options{Transport: rec}`）⇒ 会**绕过出站域名白名单** ⇒ **已修正为与生产装配层（`internal/channelset`）逐字一致**（`AllowedHosts: ["m.flight.qunar.com"]`）⇒ 探针与生产走**同一条**出站校验（登记为踩坑）。② 探针**打印原始响应正文到 stdout**（KTD6「真实响应只打到 stdout、不落盘」）—— 执行时重定向到 `/tmp`（仓库外），**未写入仓库**。
-11. **仍未销账 / 仍待**：① **F6 仍开放**（「无法确证」）—— **解除前提三条**（登录态下在 m 站列表页读出那个价的展示形态〔**已由「四十一」执行完毕、用尽**；读到的是裸数字 ⇒ 形态不明〕/ 上游为低价库价提供税费字段或声明 / 上游提供低价库价的独立匿名展示入口）；② **owner 一次真机登录**（item 22，由 PM 代拉一次系统 Chrome 窗口 + 调试端口 + 仓库外 profile）；③ **`login_abandoned` 仍无真机触发记录**；④ **F3**（登录态账号级优惠）；⑤ **用例集指针同步**（测试侧维护，研发与 PM 不代改 —— 本轮 PRD 版本号未动、用例集头部指针不动，**但 AC-2.9 的低价库括注有变化**，请测试侧登记）；⑥ 台账重复段号（§6.21 / §6.22 各两次）重编号；⑦ **item 26 提额**购买动作须 owner 在 Orca 界面自己做。
+11. **仍未销账 / 仍待**：① **F6 仍开放**（「无法确证」）—— **解除前提三条**（登录态下在 m 站列表页读出那个价的展示形态〔**已由「四十一」执行完毕、用尽**；读到的是裸数字 ⇒ 形态不明〕/ 上游为低价库价提供税费字段或声明 / 上游提供低价库价的独立匿名展示入口）；② **owner 一次真机登录**（item 22，由 PM 代拉一次系统 Chrome 窗口 + 调试端口 + 仓库外 profile）；③ **`login_abandoned` 仍无真机触发记录**；④ **F3**（登录态账号级优惠）；⑤ **用例集指针同步**（测试侧维护，研发与 PM 不代改 —— 本轮 PRD 版本号未动、用例集头部指针不动，**但 AC-2.9 的低价库括注有变化**，请测试侧登记）；⑥ 台账重复段号（§6.21 / §6.22 各两次）重编号（**已于 2026-12-09 完成**）；⑦ **item 26 提额**购买动作须 owner 在 Orca 界面自己做。
 
 
 **四十一、F6 登录态补强轮：owner 授权真机登录窗口 ⇒ **登录态下那个价读出来了**，但**展示形态是「一个裸数字」** ⇒ 仍判「无法确证」、**缺口性质变强**（2026-12-09，研发执行 / PM 复核）**
@@ -1056,7 +1065,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
     `reference/channel-facts.yaml` + `.md` 镜像、台账本条。
     ⇒ **skill 规格与 `SKILL.md` 一字未动 ⇒ L4 golden 基准物未变 ⇒ 不复跑**。
 12. **仍未销账 / 仍待**：① **F6 仍开放**（「无法确证」）—— **解除前提已收敛为两条**（上游提供税费字段或声明〔**现为唯一可行路径**〕/ 上游提供带税费措辞的独立匿名展示入口），
-    **登录态那条已用尽**；② **`login_abandoned` 仍无真机触发记录**；③ **F3**（登录态账号级优惠）；④ 台账重复段号（§6.21 / §6.22）重编号；
+    **登录态那条已用尽**；② **`login_abandoned` 仍无真机触发记录**；③ **F3**（登录态账号级优惠）；④ 台账重复段号（§6.21 / §6.22）重编号（**已于 2026-12-09 完成**）；
     ⑤ **item 26** 购买动作须 owner 在 Orca 界面自己做；⑥ **用例集回填**（测试侧维护、PM 不代改）。
 
 
@@ -1125,7 +1134,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
     端到端复核：`priceBasis=tax_excluded`、`taxConfirmed=true`、`comparable=false`、
     `kind=route_min`、`note` 逐字未变，且**结论文档推导值自动跟随**（双向绑定生效）。
 12. **仍未销账 / 仍待**：① **`login_abandoned` 真机触发记录**；
-    ② **F3**（登录态账号级优惠）；③ 台账重复段号（§6.21 / §6.22）重编号；
+    ② **F3**（登录态账号级优惠）；③ 台账重复段号（§6.21 / §6.22）重编号（**已于 2026-12-09 完成**）；
     ④ **item 26** 购买动作须 owner 在 Orca 界面自己做；⑤ **用例集回填**（测试侧维护、
     PM 不代改 —— AC-2.9 的 `qunar_lowprice` 期望值已变，**须通知测试侧同步**）。
 
