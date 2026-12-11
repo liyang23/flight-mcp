@@ -1,0 +1,73 @@
+{
+  "_comment": [
+    "上游请求配额账本 —— 机器可核对（scripts/upstream-quota.sh 读它）。",
+    "",
+    "口径（沿用台账既有约定）：",
+    "  - 配额单位是「尝试（attempt）」，不是「HTTP 条数」。",
+    "  - 1 次尝试 = 页面侧 1 条 + Go 侧 1 条 = 2 条 HTTP 请求。",
+    "  - 授权与消耗都按渠道（channel）分别计。",
+    "",
+    "纪律（2026-12-11 因 F3 取证超支而补写，见台账「四十五」第 6 点）：",
+    "  - 发上游请求**之前**必须先跑 `scripts/upstream-quota.sh check --channel <ch> --count N`；",
+    "    不够就**先要 owner 重新授权**，不得先发后补。",
+    "  - 调试期改采集代码时**不得随手重跑**：先把代码在**离线**环境调通",
+    "    （用历史样本回归），确认能一次拿到，再发请求。",
+    "  - 发完立即 `record` 登记实际消耗（含**超出**的部分 —— 如实登记，不淡化）。"
+  ],
+  "channels": {
+    "qunar_list": {
+      "attempts_granted": 2,
+      "attempts_used": 2,
+      "attempts_granted_at": "2026-12-07",
+      "attempts_used_at": "2026-12-07",
+      "note": "第 3 轮真机：2 次尝试 = 4 条上游请求，已用满。后续真机轮次需 owner 重新授权。",
+      "history": [
+        {
+          "date": "2026-12-07",
+          "granted": 2,
+          "used": 2,
+          "note": "第 3 轮真机（每渠道 ≤2 次尝试）"
+        }
+      ]
+    },
+    "qunar_lowprice": {
+      "attempts_granted": 1,
+      "attempts_used": 1,
+      "attempts_granted_at": "2026-12-07",
+      "attempts_used_at": "2026-12-07",
+      "note": "第 5 轮段 2 真机：1 次尝试 = 2 条 HTTP，已用满。",
+      "history": [
+        {
+          "date": "2026-12-07",
+          "granted": 1,
+          "used": 1,
+          "note": "第 5 轮段 2 真机"
+        }
+      ]
+    },
+    "fliggy_domestic": {
+      "attempts_granted": 1,
+      "attempts_used": 1,
+      "attempts_granted_at": "2026-12-06",
+      "attempts_used_at": "2026-12-06",
+      "note": "item 15 真实上游冒烟：飞猪国内各一次，已用满。",
+      "history": [
+        {
+          "date": "2026-12-06",
+          "granted": 1,
+          "used": 1,
+          "note": "item 15 真实上游冒烟"
+        }
+      ]
+    }
+  },
+  "overruns": [
+    {
+      "date": "2026-12-11",
+      "channel": "qunar_list",
+      "granted": 2,
+      "used": 12,
+      "note": "F3 同时点对照批次：owner 授权 2 次，实际发出约 12 次（capture-both 反复重跑 5 次 × 2 + 诊断 1 次 + 前一日 2 次）。失误原因：为解决「匿名态 body 读不到」逐版改采集代码，每次改完就重跑，没有先核算配额。正确做法：先把采集代码在离线环境调通（用第 6 轮既有样本回归），再一次性发请求。已发生、不可撤回，如实登记。"
+    }
+  ]
+}

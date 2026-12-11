@@ -21,6 +21,34 @@ const maxResponseBytes = 8 << 20
 //
 // `r` / `st` 是毫秒时间戳；`__m__`（32 位 hex）实测不是服务端必需 ⇒ 不带。
 // Bella 由 sidecar 在签名阶段补上（不在这里放）。
+//
+// **与上游前端源码的逐字段核实**（2026-12-11，源码事实见 body_fields_test.go 头注）：
+//
+// 上游 m 站列表页前端构造请求体的原文是：
+//
+//	Object.assign(e, {
+//	  startNum: 0,
+//	  sort: n,
+//	  r: u,          // u = (new Date).getTime()
+//	  _v: 2,
+//	  underageOption: "",
+//	  st: GodEye.getST()
+//	})
+//
+// 其中 `e` 是 `location.query` 带上 `firstRequest=true` 的 queryData
+// ⇒ **页面自发的字段集 = URL query + 那 6 个固定字段**。
+//
+// 本函数与之**两处已知差异**（**上游都不校验**，且 Go 写法有实跑证据：
+// `docs/handoff-item23-live-verify-round4-report.md` 记录 ModeSignThenPost 真机
+// 拿到 `code=0` 与完整 flights）：
+//
+//  1. `st`：页面发 `GodEye.getST()` ⇒ 该模块内 `l` 初始化为 `""` 且无后续赋值
+//     ⇒ **恒为空串**；Go 侧发毫秒时间戳。
+//  2. `from`：页面首屏**不带**（URL 里没有 from 就没有）；Go 侧硬编码
+//     "touch_index_search"（yaml 的 body.schema 也把它登记为固定值）。
+//
+// 其余字段（depCity / arrCity / goDate / firstRequest / startNum / sort / r /
+// _v / underageOption）**逐字段同语义**。
 func buildBody(dep, arr, date string, now time.Time) map[string]any {
 	millis := now.UnixMilli()
 	return map[string]any{

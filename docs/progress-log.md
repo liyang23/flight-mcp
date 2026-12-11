@@ -16,6 +16,7 @@ owner 已拍板的口径（不再逐条重复，详见 PRD 与条目）：
 - 默认门槛：**省 ≥ 100 元、多花 ≤ 180 分钟**（可配置）。
 - **先不建 GitHub 远端**：全部 commit 留本地，不开 PR、不依赖 CI；跑批命令写进 `scripts/` 与 README。
 - 归档目录那批明文凭证已失效或用不上、**不轮换**，但**不得入库、不得作夹具或运行时来源**。
+- **上游请求配额（2026-12-11 起强制）**：任何向上游发真实请求前，**必须先跑 `scripts/upstream-quota.sh check --channel <渠道> --count N`**；额度不足就**先要 owner 重新授权**（把授权写进 `docs/upstream-quota.json`），**不得先发后补**。发完**立即** `record` 登记实际消耗（含超出部分）。**调试期改采集代码不得随手重跑** —— 先在**离线**环境用历史样本调通，确认能一次拿到，再发请求。口径：配额单位是「尝试」，**1 次尝试 = 页面侧 1 条 + Go 侧 1 条 = 2 条 HTTP**。（这条是 2026-12-11 F3 批次授权 2 次、实际约 12 次的教训换来的；详见 §四十五第 6 点。）
 
 ## 二、当前阶段
 
@@ -1279,6 +1280,158 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
    ④ CDP `Fetch` 域取 body 的**可用方法**（可复用到后续取证）。
    ⇒ **对外口径仍一字未动**（`docs/qunar-list-price-basis.md` 的 F3 行、PRD §7.1 风险条、
    `comparable` 恒 `false`）。
+
+**四十六、T2 请求体逐字段核实 + T1 sidecar 匿名约束修正 + T3 上游配额门禁**（2026-12-11，研发执行 / PM 复核）
+
+> **一句话**：三件事，**零上游请求、零对外口径变更**：
+> ① **T2**（`buildBody` 与页面自发 body 是否逐字段一致）**用上游前端源码离线核实完毕**，
+> 发现**两处已知差异**（`st` / `from`）且**上游都不校验**（Go 写法有实跑证据）⇒ **已钉成断言**；
+> ② **T1**（正式 adapter 支持匿名）**查清真实缺口后只修了必要的那一处** ——
+> 「空 cookie 就拒绝」这条约束的理由（采集与发请求会话同源）**只对 `ModeSignThenPost` 成立**，
+> 在 `ModeSidecarSearch`（sidecar 采 + sidecar 发，同源自洽）下**理由不成立** ⇒ 修掉，
+> **默认路径行为一字不变**；
+> ③ **T3**（配额纪律）**从口头纪律变成可执行门禁**：`scripts/upstream-quota.sh`。
+
+1. **T2 —— `buildBody` 与页面自发 body 的逐字段核实（纯离线证据，零上游请求）**：
+   证据来源 = **上游前端源码原文**（第 6 轮抓的 `q.qunarzz.com/flight_touch_react/prd/index_*.js`）：
+
+   ```js
+   function S(e,t){
+     var n = e.sort || 5;
+     ...
+     data: JSON.stringify(Object.assign(e, {
+       startNum: 0, sort: n, r: u /* (new Date).getTime() */, _v: 2,
+       underageOption: ""+(e.child>0?"CHD":"")+(e.baby>0?",INF":""),
+       st: GodEye.getST()
+     }))
+   ```
+
+   其中 `e` = `location.query` 带上 `firstRequest=true` 的 queryData
+   ⇒ **页面自发的字段集 = URL query 参数 + 上面那 6 个固定字段**。
+   `GodEye.getST()` 的实现（同 bundle 的埋点模块）里 `var l = ""` 且**无后续赋值**
+   ⇒ **恒返回空串**。
+
+   **逐字段结论**：
+
+   | 字段 | 页面自发 | Go `buildBody` | 判定 |
+   |---|---|---|---|
+   | `depCity` / `arrCity` / `goDate` | URL query | 同 | ✓ |
+   | `firstRequest` | `true` | `true` | ✓ |
+   | `startNum` | `0` | `0` | ✓ |
+   | `sort` | `e.sort \|\| 5` ⇒ 5 | `5` | ✓ |
+   | `r` | `(new Date).getTime()` | `now.UnixMilli()` | ✓ |
+   | `_v` | `2` | `2` | ✓ |
+   | `underageOption` | `""`（成人票） | `""` | ✓ |
+   | **`st`** | **`""`**（`getST()` 恒空串） | **毫秒时间戳** | ✗ **差异** |
+   | **`from`** | **首屏不带**（URL 无 `from`） | **硬编码 `"touch_index_search"`** | ✗ **差异** |
+
+   **两处差异都不影响上游**：`from` 在 `reference/channel-facts.yaml` 的 `body.schema`
+   里就登记为固定值（说明「带 `from`」的请求被验证过能工作）；
+   `st` 传时间戳同样被接受 —— **实跑证据**：`docs/handoff-item23-live-verify-round4-report.md`
+   记录 `ModeSignThenPost` 真机拿到 `code=0` 与完整 flights。
+   ⇒ **结论：Go 侧 `buildBody` 与页面自发 body 在「上游接受的语义」上等价**。
+
+   **⚠️ 顺带发现的一处 yaml 偏差（未改 yaml，登记待办）**：
+   `reference/channel-facts.yaml` 把 `st` 登记为 `{type: int, desc: "毫秒时间戳"}`，
+   而**上游源码实现**是恒空串 ⇒ yaml 登记与上游实现**不一致**。
+   两者上游都接受（见上），故**不影响功能**，但 yaml 该补一句「页面侧恒发空串」。
+   ⇒ **登记为待办，未擅自改 yaml**（yaml 属事实登记面，改动需 owner 认可）。
+
+   **落点**：新增 `internal/qunarlist/body_fields_test.go`（3 个用例）
+   把上述事实**钉成断言**（字段集 / 不带 `__m__` 与 `Bella` / `r` 与 `st` 同源）；
+   `internal/qunarlist/request.go` 的 `buildBody` 注释补上「两处已知差异 + 上游都不校验」的说明。
+
+2. **T1 —— sidecar 匿名约束：查清真实缺口后只修必要的那一处**：
+   **缺口本体**：`internal/qunarlist/adapter.go` 与
+   `scripts/qunar-bella-sidecar/lib/browser.js` 各有一条「没有可用 cookie 就拒绝」的约束，
+   理由是「采集会话必须与发请求会话同源」。**这条理由只对 `ModeSignThenPost` 成立**：
+
+   - `ModeSignThenPost`：采集在**浏览器会话**里、发请求在 **Go 侧**（Go 带 cookie 发）
+     ⇒ 两者**不同源** ⇒ 空 cookie 时采到的签名头与发请求的会话对不上 ⇒ **必须拒绝**。
+   - `ModeSidecarSearch`：**sidecar 采、sidecar 发**，采集与发请求在**同一个浏览器会话**里
+     ⇒ **同源自洽** ⇒ 空 cookie 时「匿名采集 + 匿名发请求」（Cookie 头也为空，两边一致）
+     是一条**完整链路** ⇒ **可以**不拒绝。
+
+   ⇒ 原来的约束**把一条只对一个 Mode 成立的理由套到了两个 Mode 上**。
+
+   **落点**：
+   - `internal/qunarlist/adapter.go`：空 cookie 的拒绝**只对 `ModeSignThenPost` 生效**；
+     `ModeSidecarSearch` 走空 cookie 时照常调 sidecar（采与发都匿名）。
+   - `scripts/qunar-bella-sidecar/lib/browser.js`：`injectSessionCookies` 加
+     `requireCookies` 参数（**默认 true** ⇒ 默认行为一字不变）；
+     `signRequest` 透传该参数。
+   - `scripts/qunar-bella-sidecar/main.js`：`handleSearch` 传 `requireCookies = false`；
+     `handleSign` **保持默认**（Go 侧带 cookie 发 ⇒ 必须有）。
+   - `scripts/qunar-bella-sidecar/lib/qunar.js`：`staticHeaders(cookie)` 在空 cookie 时
+     **不设** `Cookie` 头 ⇒ 匿名发请求与匿名采集一致（**本来就对，未改**）。
+
+   **零对外影响的依据**：`ModeSidecarSearch` **仓库内只有测试在用**
+   （生产装配 `internal/channelset/channelset.go` 不设 `Mode` ⇒ 走默认的
+   `ModeSignThenPost`）⇒ 本次改动**不改变对外行为**。
+
+   **顺带查清的一件事（「空注入集合」的真实可达路径）**：
+   `credential.HasSession()` 要求 `JSESSIONID` 的域在**去哪儿根域**（`.qunar.com`）下，
+   而 `scopedSignCookies` 要求域覆盖 **`m.flight.qunar.com`** ⇒ 二者域条件**不同**：
+   `user.qunar.com` 下的 `JSESSIONID` ⇒ `HasSession()` 为真但注入集合**为空**
+   ⇒ 这才是「空注入集合」的**真实可达路径**（用外域 cookie 的话 `HasSession` 先拦住，
+   根本走不到 `fetch`）。测试用例按这个真实场景写。
+
+   **用例**：
+   - `internal/qunarlist/adapter_anon_mode_test.go`（3 个新用例）：
+     `ModeSidecarSearch` + 空注入集合 ⇒ **不被拒**且传给 sidecar 的 cookie **确实为空**；
+     `ModeSignThenPost` + 空注入集合 ⇒ **仍被拒**且**不调用 sidecar**；
+     `ModeSidecarSearch` + 有注入集合 ⇒ 照常注入（回归保护）。
+   - `scripts/qunar-bella-sidecar/test/selftest.js` 增 1 条：
+     「显式允许匿名时（`requireCookies=false`），空 cookie 不再失败」；
+     **原有那条「没有可用 cookie 时如实失败」仍在且仍通过** ⇒ 默认行为未变。
+
+   **未做（且明确不做）**：**没有**新增「匿名会话模式」这类对外契约、
+   **没有**让生产路径支持匿名、**没有**改 PRD / 规格 / 用例集。
+   理由：① 上游 2026-12-11 起对匿名列表请求返回 `code=8`（要求登录，见「四十五」）
+   ⇒ 匿名链路**当前拿不到报价**，做出来也用不上；
+   ② 让生产路径支持匿名会改**对外 `coverage` 语义**（无凭证时从
+   `channelsSkipped(reason=no_credential)` 变成 `channelsFailed(CredentialExpired)`）
+   ⇒ 属**对外口径变更**，须 owner 拍板；
+   ③ 现在就为「上游将来放开」预留开关 = future-only abstraction
+   ⇒ **不做**，只修掉「理由与范围不匹配」这个**当下就成立的内部缺陷**。
+
+3. **T3 —— 上游请求配额：从口头纪律变成可执行门禁**：
+   **触发原因**：2026-12-11 的 F3 批次授权 2 次、实际约 12 次（见「四十五」第 6 点）。
+   **根因不是「忘了额度」，而是**没有一道可执行的核对** ——
+   改一版采集代码 → 重跑一次 → 再改一版 → 再重跑 …… **每一步都只花 2 条请求，
+   单步看都「不超」，累计超了 6 倍**。
+
+   **落点**：
+   - `docs/upstream-quota.json`（**新**，机器可读账本）：按渠道记
+     `attempts_granted` / `attempts_used` / `history` / `overruns`，
+     并把 2026-12-11 的超支**如实登记在 `overruns` 里**。
+   - `scripts/upstream-quota.sh`（**新**，门禁脚本）：
+     - `check  --channel <ch> --count N` —— 发请求**前**核对；不够就**非零退出**，
+       并提示「先要 owner 重新授权」；
+     - `record --channel <ch> --count N --note "…"` —— 发完**立即**登记；
+       **超出授权也照样登记**（并自动写 `overruns`）；
+     - `status` —— 打印各渠道授权 / 已用 / 剩余 / 超支记录。
+   - **口径沿用台账既有约定**：配额单位是「尝试（attempt）」，**1 次尝试 = 页面侧 1 条
+     + Go 侧 1 条 = 2 条 HTTP**（台账「二十六」起一直这么记，未改）。
+
+   **纪律三条（写进 `docs/upstream-quota.json` 头部注释，长期有效）**：
+   ① 发上游请求**之前**必须先跑 `check`；不够就**先要 owner 重新授权**，不得先发后补。
+   ② 调试期改采集代码时**不得随手重跑** —— 先把代码在**离线**环境调通
+   （用历史样本回归），确认能一次拿到，再发请求。
+   ③ 发完**立即** `record`，含**超出**部分 —— 如实登记，不淡化。
+
+   **实测**：三个命令都已跑通（用**临时账本副本**验的，真账本未被测试污染；
+   `check` 在 `qunar_list` 已用满 2/2 时正确以退出码 1 拒绝）。
+
+4. **验证**：`go build ./...` 通过；`go test ./... -count=1` **0 FAIL**；
+   `scripts/qunar-bella-sidecar/test/selftest.js` **19 项通过**（含新增 1 条，
+   原「无 cookie 时如实失败」未删未改）；
+   `python3 /tmp/fm-f6/check18.py` **18 个包全部 OK** ⇒
+   `docs/step1-symbol-inventory.md` §1 代码块与 §5 指纹**不动**
+   （本次新增的都是**非导出**符号）。
+
+5. **对外口径**：**一字未动**（`docs/qunar-list-price-basis.md` 的 F3 行、PRD §7.1 风险条、
+   `comparable` 恒 `false`、PRD / 规格 / 用例集**均未改**）。
 
 ## 七、风险与阻塞
 

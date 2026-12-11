@@ -112,7 +112,9 @@ async function handleSign(params) {
 /** 处理 search：算签名 + 发列表请求，把响应写进 outputPath。 */
 async function handleSearch(params) {
   const input = readJSON(params.inputPath);
-  const signed = await browser.signRequest(input.body || {}, input.cookies || []);
+  // requireCookies = false：**采集与发请求都在 sidecar 自己的浏览器会话里** ⇒ 同源
+  // ⇒ 允许空 cookie（匿名采集 + 匿名发请求，Cookie 头也为空，两边一致）。
+  const signed = await browser.signRequest(input.body || {}, input.cookies || [], null, false);
   if (!signed.bella) {
     throw new Error('签名计算失败：上游风控脚本没有产出 Bella');
   }

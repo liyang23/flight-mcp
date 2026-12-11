@@ -221,10 +221,19 @@ func (a *Adapter) fetch(ctx context.Context, body map[string]any, cred *credenti
 	outputPath := filepath.Join(dir, "output.json")
 
 	// 注入集合 = 凭证面里**作用域覆盖列表页**的 cookie（域判定见 cookies.go）。
-	// 采集会话必须与发请求会话同源 ⇒ 没有可用 cookie 时**如实失败**，
-	// 不造一个匿名会话硬跑（那样采到的头与发请求的会话不同源）。
+	//
+	// **空 cookie 的处理按 Mode 分开**（2026-12-11 修，理由见下）：
+	//
+	//   - ModeSignThenPost：**必须**有 cookie。采集在浏览器会话里、发请求在 Go 侧，
+	//     两者不同源 ⇒ 采到的签名头与发请求的会话对不上 ⇒ 空 cookie 时**如实失败**，
+	//     不造一个匿名会话硬跑。
+	//   - ModeSidecarSearch：**可以**没有 cookie。sidecar 采、sidecar 发，
+	//     **采集与发请求在同一个浏览器会话里** ⇒ 同源自洽 ⇒ 匿名采集 + 匿名发请求
+	//     是一条完整链路（Cookie 头也为空，两边一致）。
+	//
+	// 该 Mode 生产未启用（装配处走默认的 ModeSignThenPost）⇒ 这次改动**不改变对外行为**。
 	input := signInput{Body: body, Cookies: scopedSignCookies(cred.Cookies)}
-	if len(input.Cookies) == 0 {
+	if len(input.Cookies) == 0 && a.opts.Mode != ModeSidecarSearch {
 		return nil, apperr.New(apperr.ErrNoCredential, apperr.ClassAuthRequired,
 			channelid.QunarList.String(), opQuery, "本地凭证里没有可用于列表页的会话 cookie")
 	}

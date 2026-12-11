@@ -350,5 +350,39 @@ browser.signRequest({ depCity: '北京' }, [], async () => fakeBrowser)
   assert.strictEqual(String(child.stdout || '').trim(), 'failed');
 });
 
+// 2026-12-11：search 路径（sidecar 采 + sidecar 发）允许空 cookie ——
+// 采集与发请求在**同一个浏览器会话**里 ⇒ 同源自洽 ⇒ 匿名链路完整。
+check('显式允许匿名时（requireCookies=false），空 cookie 不再失败', () => {
+  const browserPath = path.join(__dirname, '..', 'lib', 'browser.js');
+  const probe = `
+const browser = require(${JSON.stringify(browserPath)});
+const events = [];
+const page = {
+  async goto() { events.push('goto'); },
+  on() {},
+  removeListener() {},
+  async waitForFunction() {},
+  async waitForTimeout() {},
+  async evaluate() { return 'FAKE-BELLA-VALUE'; },
+};
+const fakeBrowser = {
+  async newContext() {
+    return { async addCookies(list) { events.push('addCookies:' + (list || []).length); }, async newPage() { return page; } };
+  },
+  async close() {},
+};
+browser.signRequest({ depCity: '北京' }, [], async () => fakeBrowser, false)
+  .then((out) => {
+    if (out.bella !== 'FAKE-BELLA-VALUE') { process.stderr.write('签名没拿到'); process.exit(1); }
+    if (events.join('|') !== 'addCookies:0|goto') { process.stderr.write('顺序不对：' + events.join('|')); process.exit(1); }
+    process.stdout.write('ok');
+  })
+  .catch((err) => { process.stderr.write(String((err && err.message) || err)); process.exit(1); });
+`;
+  const child = spawnSync(process.execPath, ['-e', probe], { encoding: 'utf8', timeout: 20000 });
+  assert.strictEqual(child.status, 0, '允许匿名时应当成功：' + String(child.stderr || ''));
+  assert.strictEqual(String(child.stdout || '').trim(), 'ok');
+});
+
 process.stderr.write('selftest: ' + checks + ' 项通过\n');
 process.stdout.write('ok\n');

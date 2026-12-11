@@ -57,18 +57,25 @@ async function launchBrowser() {
 /**
  * 把凭证 cookie 注入浏览器上下文。
  *
- * **会话一致性**：采集会话（算 Bella / 采头）必须与发请求会话（Go 侧带登录 cookie）
- * **同源** ⇒ cookie 必须在**打开列表页之前**注入同一个 context。
+ * **会话一致性**：采集会话（算 Bella / 采头）必须与发请求会话**同源**
+ * ⇒ cookie 必须在**打开列表页之前**注入同一个 context。
  *
- * 没有可用 cookie ⇒ **直接失败**：不造一个匿名会话硬跑（那样采到的头与发请求的会话不同源）。
+ * 没有可用 cookie 时的行为**由调用方决定**（`requireCookies`）：
+ *
+ *   - `requireCookies = true`（sign 路径）：**直接失败**。Go 侧带 cookie 发请求，
+ *     采集却在匿名浏览器会话里 ⇒ 采到的头与发请求的会话**不同源**。
+ *   - `requireCookies = false`（search 路径）：**允许空 cookie**。sidecar 采、
+ *     sidecar 发，**采集与发请求在同一个浏览器会话里** ⇒ 同源自洽，
+ *     匿名采集 + 匿名发请求（Cookie 头也为空，两边一致）是一条完整链路。
  *
  * @param {object} context Playwright 的 BrowserContext。
  * @param {Array} cookies 凭证 cookie 列表（**明文只在内存里流转**）。
+ * @param {boolean} requireCookies 空 cookie 时是否拒绝（默认 true）。
  * @returns {Promise<Array>} 实际注入的 cookie 结构（不含明文日志）。
  */
-async function injectSessionCookies(context, cookies) {
+async function injectSessionCookies(context, cookies, requireCookies) {
   const list = qunar.toPlaywrightCookies(cookies);
-  if (list.length === 0) {
+  if (list.length === 0 && requireCookies !== false) {
     throw new Error('没有可用的凭证 cookie：拒绝以匿名会话采集签名头');
   }
   await context.addCookies(list);
@@ -87,9 +94,10 @@ async function injectSessionCookies(context, cookies) {
  * @param {object} body 上游请求体（不含 Bella）。
  * @param {Array} cookies 凭证 cookie 列表（明文只在内存里流转，不得进日志）。
  * @param {Function} launch 浏览器启动函数（默认 launchBrowser；离线自检注入假实现）。
+ * @param {boolean} requireCookies 空 cookie 时是否拒绝（默认 true；见 injectSessionCookies）。
  * @returns {Promise<{bella: string, headers: object}>}
  */
-async function signRequest(body, cookies, launch) {
+async function signRequest(body, cookies, launch, requireCookies) {
   const startBrowser = launch || launchBrowser;
   const browser = await startBrowser();
   try {
@@ -101,7 +109,7 @@ async function signRequest(body, cookies, launch) {
       ignoreHTTPSErrors: true,
     });
     // 会话一致性：**先注入 cookie，再打开列表页**（顺序是硬要求）。
-    await injectSessionCookies(context, cookies);
+    await injectSessionCookies(context, cookies, requireCookies);
 
     const page = await context.newPage();
 
