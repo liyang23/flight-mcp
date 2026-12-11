@@ -1311,6 +1311,12 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
    ⇒ **页面自发的字段集 = URL query 参数 + 上面那 6 个固定字段**。
    `GodEye.getST()` 的实现（同 bundle 的埋点模块）里 `var l = ""` 且**无后续赋值**
    ⇒ **恒返回空串**。
+   **⚠️ 本条判错（2026-12-11 订正，见「四十八」）**：该模块**开头**有
+   `function c(e){ …; if(e.r==="pageview"){ l=e.at } … }` ⇒ `l` **有赋值路径**；
+   列表页首屏的 `GodEye.getEye("pageview").log()` 必然触发 ⇒ **`l` = 毫秒时间戳**
+   ⇒ **`getST()` 在列表页返回的是毫秒时间戳、不是空串**
+   ⇒ **下面表里 `st` 那行的「差异」判定作废**（`st` 两侧**一致**），
+   **唯一差异只剩 `from` 一处**。
 
    **逐字段结论**：
 
@@ -1323,24 +1329,29 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
    | `r` | `(new Date).getTime()` | `now.UnixMilli()` | ✓ |
    | `_v` | `2` | `2` | ✓ |
    | `underageOption` | `""`（成人票） | `""` | ✓ |
-   | **`st`** | **`""`**（`getST()` 恒空串） | **毫秒时间戳** | ✗ **差异** |
-   | **`from`** | **首屏不带**（URL 无 `from`） | **硬编码 `"touch_index_search"`** | ✗ **差异** |
+   | **`st`** | ~~**`""`**（`getST()` 恒空串）~~ ⇒ **毫秒时间戳**（`pageview` 埋点赋值，见上方订正） | **毫秒时间戳** | ✓ **一致**（原判「差异」作废） |
+   | **`from`** | **首屏不带**（URL 无 `from`） | **硬编码 `"touch_index_search"`** | ✗ **差异（唯一一处）** |
 
    **两处差异都不影响上游**：`from` 在 `reference/channel-facts.yaml` 的 `body.schema`
    里就登记为固定值（说明「带 `from`」的请求被验证过能工作）；
    `st` 传时间戳同样被接受 —— **实跑证据**：`docs/handoff-item23-live-verify-round4-report.md`
    记录 `ModeSignThenPost` 真机拿到 `code=0` 与完整 flights。
    ⇒ **结论：Go 侧 `buildBody` 与页面自发 body 在「上游接受的语义」上等价**。
+   **（2026-12-11 订正：差异实为**只有 `from` 一处**，`st` 两侧一致；见「四十八」）**
 
-   **⚠️ 顺带发现的一处 yaml 偏差（未改 yaml，登记待办）**：
+   **⚠️ 顺带发现的一处 yaml 偏差（当时未改，登记待办）**：
    `reference/channel-facts.yaml` 把 `st` 登记为 `{type: int, desc: "毫秒时间戳"}`，
    而**上游源码实现**是恒空串 ⇒ yaml 登记与上游实现**不一致**。
    两者上游都接受（见上），故**不影响功能**，但 yaml 该补一句「页面侧恒发空串」。
    ⇒ **登记为待办，未擅自改 yaml**（yaml 属事实登记面，改动需 owner 认可）。
+   **（该待办已于 2026-12-11 查清：yaml 原登记是对的，**不需改**—— 上游 `getST()`
+   在列表页首屏会拿到毫秒时间戳；详见「四十八」）**。
 
    **落点**：新增 `internal/qunarlist/body_fields_test.go`（3 个用例）
    把上述事实**钉成断言**（字段集 / 不带 `__m__` 与 `Bella` / `r` 与 `st` 同源）；
    `internal/qunarlist/request.go` 的 `buildBody` 注释补上「两处已知差异 + 上游都不校验」的说明。
+   **（2026-12-11 订正：差异实为**只有 `from` 一处**、`st` 两侧一致；
+   两处文件里的相关注释已于同日订正，见「四十八」）**
 
 2. **T1 —— sidecar 匿名约束：查清真实缺口后只修必要的那一处**：
    **缺口本体**：`internal/qunarlist/adapter.go` 与
@@ -1511,9 +1522,82 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
    - **仍未销**：F4（`discountStr` / `listLabel` / `unifiedTip` 语义，部分确证）、
      `login_abandoned` **真机触发记录**、AC-2.9 用例集回填（测试侧）、
      item 26 提额购买动作（owner 在 Orca 界面做）、
-     `reference/channel-facts.yaml` 的 `st` 字段登记偏差（待办，见「四十六」T2）。
+     `reference/channel-facts.yaml` 的 `st` 字段登记偏差 —— **已于 2026-12-11 查清：
+     yaml 原登记正确，不需改**（见「四十八」）。
    - **不变的结论**：首批三渠道**全不可比** ⇒ `cheapest` **结构性 null** 维持；
      B 类渠道仍只能**试点开关**、不得默认开启；V-1 未关闭。
+
+**四十八、`st` 字段登记的待办查清** —— **上一轮的结论被自身证据推翻，yaml 原登记是对的**（2026-12-11，owner 拍板「按推荐方案推进」/ 研发执行 / PM 复核）
+
+> **一句话**：这是**一次自我纠错**，不是一次订正。
+> 「四十六」T2 登记的待办是「yaml 把 `st` 登记成毫秒时间戳，而上游源码是恒空串 ⇒ 该改」。
+> 本批按 owner 授权去改，**改之前重新取了一遍证据** ⇒ **发现上一轮那个「恒空串」的判断是错的**
+> ⇒ **yaml 与镜像的改动已全部回滚，一字未动**；真正该修的是**我上一轮的分析**。
+
+1. **待办的来龙去脉**：「四十六」T2 做 `buildBody` 与页面自发 body 的逐字段核实时，
+   从上游前端 bundle 里读到 `st: GodEye.getST()`，而 `getST()` 所在模块里
+   `var l = ""` 且**（我当时看到的范围内）**无赋值 ⇒ 判「页面侧恒发空串」
+   ⇒ 而 yaml 登记的是 `{type: int, desc: "毫秒时间戳"}` ⇒ **登记与上游实现不一致** ⇒ 登记待办。
+   ⚠️ **「当时看到的范围内」就是问题所在** —— 见第 3 点。
+
+2. **本批的取证过程（含两个坑）**：
+   - **坑一：文件是 gzip 的** —— bundle 在 `/tmp/fm-f6/*.js`，直接 grep 搜 `getST` **零命中**
+     （曾一度误判「bundle 里没有 getST」）。**必须先 `gzip -dc` 解压**才能读到真内容
+     （`index_9f2d9160324b8c49a194.js` 解压后 336,730 字节）。
+     ⇒ **教训：压缩/编码的产物，grep 前必须先确认格式**。
+   - **坑二：只看模块尾部** —— `getST` 的定义在 bundle 偏移 248236，
+     而**同一个模块的开头**（偏移 245927）有：
+     `function c(e){ e.et=a; e.at=u(); e=r({},e,Analysis); if(e.r==="pageview"){ l=e.at } return e }`
+     ⇒ **`l` 有赋值路径**（`e.r === "pageview"` 时 `l = e.at`）。
+     上一轮我只读了尾部 `t.getST=function(){return l}` 与 `var l=""` ⇒ **漏掉了这个赋值**。
+
+3. **完整的上游机制（现已核实，证据在 bundle 里）**：
+   - `var u = function(){ var e=0; return function(){ var t=o.getTime(); if(t===e){t++} e=t; return e } }()`
+     ⇒ `u()` = **单调递增的毫秒时间戳**；
+   - `c(e)`：`e.at = u()`；**若 `e.r === "pageview"` ⇒ `l = e.at`**；
+   - `l` ⇒ 就是 `getST()` 的返回值（`t.getST=function(){return l}`）；
+   - **触发点**（bundle 偏移 306012，列表页首屏初始化）：
+     `GodEye.init({pageId:"touch_spa_first_screen"}); … var o=GodEye.getEye("pageview");
+     o.set("rf",…); o.set("sc",…); o.log();`
+     ⇒ `getEye("pageview")` 的 `r` 字段就是 `"pageview"` ⇒ `c()` 命中 ⇒ **`l` 被赋成毫秒时间戳**。
+   ⇒ **结论：`getST()` 的初值是空串，但列表页首屏加载后它返回的是毫秒时间戳**
+   ⇒ **页面自发的 `st` = 毫秒时间戳** ⇒ **yaml 原登记是对的**。
+   ⇒ **与 12-04 实测抓包逐字吻合**：`docs/qunar-flight-feasibility.md` 里的样例
+   `"st":1796396237637` 且与 `r`（`1796396237638`）**相差 1 毫秒**
+   ⇒ 正是「两次独立取时间、`u()` 单调递增」的表现 ⇒ **源码机制与实测样例互证**。
+
+4. **处置**：**yaml 与镜像的改动已全部回滚** ——
+   `reference/channel-facts.yaml` 的 `st` 仍是 `{type: int, desc: "毫秒时间戳"}`、
+   `reference/channel-facts.md` 的样例仍是 `"st": 1796396237637` 与「`r` / `st` = 毫秒时间戳」
+   ⇒ **两个文件相对 HEAD 一字未动**（`git diff reference/` 为空）。
+   ⇒ **「四十六」T2 登记的那处待办，结论是「不需要改」** ⇒ **不是销账，是查清后无需动作**。
+
+5. **⚠️ 连带发现：`internal/qunarlist` 的两处注释也带着同一个错误结论（**本批已修**）**：
+   - `internal/qunarlist/request.go` 的 `buildBody` 头注写着「`st`：页面发 `""`，Go 发毫秒时间戳」；
+   - `internal/qunarlist/body_fields_test.go` 的头注与用例注释同样写着「上游的 `st` 恒为 `""`」。
+   ⇒ 这两处是**上一轮那个错误结论的产物** ⇒ **必须一并订正**，否则
+   **下一个读代码的人会以为「页面侧发空串」是已核实的事实** ⇒ 已在下方第 6 点登记。
+
+6. **本批的净改动（只改**注释与台账**，不改任何行为、不改任何登记）**：
+   - `internal/qunarlist/request.go`：`buildBody` 头注的「两处已知差异」改为
+     **只有 `from` 一处**；`st` 从「差异」移回「**与页面侧一致**」；
+   - `internal/qunarlist/body_fields_test.go`：头注与用例注释同步订正
+     （`st` 的断言**不变** —— 我们**本来就传毫秒时间戳**，与页面侧一致）；
+   - `docs/progress-log.md`：本段 + 回滚「四十六」/「四十七」两处待办标注。
+   ⇒ **`reference/channel-facts.yaml` / `.md` 一字未动**；
+   ⇒ **对外口径零变化**（`priceBasis` / `comparable` / `note` 全未动）。
+
+7. **验证**：`go build ./...` 通过；`go test ./... -count=1` **0 FAIL**；
+   `gofmt -l` 零输出；`go vet ./...` 通过；**零上游请求、零触网**。
+
+8. **本批的方法论教训（比结论本身更值钱）**：
+   ① **「读到的就是全部」是最常见的错误来源** —— 上一轮读的是模块尾部、没读开头，
+      就下了「从无赋值」的断言 ⇒ **结论要覆盖整个作用域，不能只看结论附近**；
+   ② **源码结论必须与实测样例交叉验证** —— 若当时把 12-04 那份抓包样例摆出来对照，
+      「`st` 是毫秒时间戳、`r` 与 `st` 差 1ms」本会立刻暴露源码解读的漏洞；
+   ③ **压缩产物先解压再搜** —— 否则会得出「代码里没有这段」的假结论；
+   ④ **对「登记与实现不一致」这类判断，动事实登记面之前必须先自证** ——
+      本批**先取证、再动手**，且**发现前提错了就回滚**、不硬改 ⇒ 这是正确的处置顺序。
 
 ## 七、风险与阻塞
 

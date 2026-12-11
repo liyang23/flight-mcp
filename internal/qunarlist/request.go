@@ -38,17 +38,23 @@ const maxResponseBytes = 8 << 20
 // 其中 `e` 是 `location.query` 带上 `firstRequest=true` 的 queryData
 // ⇒ **页面自发的字段集 = URL query + 那 6 个固定字段**。
 //
-// 本函数与之**两处已知差异**（**上游都不校验**，且 Go 写法有实跑证据：
+// 本函数与之**一处已知差异**（**上游不校验**，且 Go 写法有实跑证据：
 // `docs/handoff-item23-live-verify-round4-report.md` 记录 ModeSignThenPost 真机
 // 拿到 `code=0` 与完整 flights）：
 //
-//  1. `st`：页面发 `GodEye.getST()` ⇒ 该模块内 `l` 初始化为 `""` 且无后续赋值
-//     ⇒ **恒为空串**；Go 侧发毫秒时间戳。
-//  2. `from`：页面首屏**不带**（URL 里没有 from 就没有）；Go 侧硬编码
+//  1. `from`：页面首屏**不带**（URL 里没有 from 就没有）；Go 侧硬编码
 //     "touch_index_search"（yaml 的 body.schema 也把它登记为固定值）。
 //
+// **`st` 不在差异之列**（2026-12-11 订正）：页面发的 `st` = `GodEye.getST()`，
+// 而 `getST()` 所在模块里 `var l = ""` 只是**初值** —— 该模块开头的
+// `function c(e){ …; if(e.r==="pageview"){ l=e.at } … }` 会在**列表页首屏**
+// （`GodEye.getEye("pageview").log()`）把 `l` 赋成 `u()`（单调递增的毫秒时间戳）
+// ⇒ **页面侧发的就是毫秒时间戳**，与本函数一致。
+// ⇒ 与 12-04 实测抓包样例互证（`docs/qunar-flight-feasibility.md`：
+// `"st":1796396237637` 与 `"r":1796396237638` 相差 1 毫秒）。
+//
 // 其余字段（depCity / arrCity / goDate / firstRequest / startNum / sort / r /
-// _v / underageOption）**逐字段同语义**。
+// st / _v / underageOption）**逐字段同语义**。
 func buildBody(dep, arr, date string, now time.Time) map[string]any {
 	millis := now.UnixMilli()
 	return map[string]any{

@@ -43,18 +43,37 @@ import (
 //	t.getTime = o.getTime;
 //	t.getST = function(){ return l };
 //
-// 该模块内 `l` 初始化为 `""` 且**没有任何后续赋值** ⇒ **getST() 恒返回空串**。
+// ⚠️ **`l` 的初值是 `""`，但它有赋值路径**（2026-12-11 订正 —— 上一轮误判「恒为空串」）：
+// 同一模块**开头**有：
 //
-// ## 与 Go 侧的两处已知差异（上游都不校验）
+//	function c(e){ e.et=a; e.at=u(); e=r({},e,Analysis); if(e.r==="pageview"){ l=e.at } return e }
 //
-//  1. `st`：页面发 `""`，Go 发毫秒时间戳。
-//  2. `from`：页面首屏**不带**（URL 里没有 from 就没有），Go 硬编码 "touch_index_search"。
+// 而 `u()` 是单调递增的毫秒时间戳：
+//
+//	var u = function(){ var e=0; return function(){ var t=o.getTime(); if(t===e){t++} e=t; return e } }()
+//
+// 列表页首屏初始化时必然触发（同一 bundle 偏移 306012）：
+//
+//	GodEye.init({pageId:"touch_spa_first_screen"});
+//	…
+//	var o = GodEye.getEye("pageview");   // 该埋点对象的 r 字段 === "pageview"
+//	o.set("rf", …); o.set("sc", …); o.log();   // ← c(e) 命中 ⇒ l = e.at
+//
+// ⇒ **列表页加载完成后，`getST()` 返回的是毫秒时间戳** ⇒ **页面自发的 `st` 与 Go 侧一致**。
+// ⇒ 与 12-04 实测抓包样例互证（`docs/qunar-flight-feasibility.md`：
+// `"st":1796396237637` 与 `"r":1796396237638` 相差 1 毫秒 ⇒ 两次独立取时间）。
+//
+// ## 与 Go 侧的一处已知差异（上游不校验）
+//
+//  1. `from`：页面首屏**不带**（URL 里没有 from 就没有），Go 硬编码 "touch_index_search"。
 //     —— yaml（reference/channel-facts.yaml）把 from 登记为固定值，说明「带 from」的
 //     请求是被验证过能工作的。
 //
+// （`st` **不是**差异项 —— 见上。）
+//
 // ⇒ Go 侧写法的**上游接受性有实跑证据**：
 // `docs/handoff-item23-live-verify-round4-report.md` 记录 ModeSignThenPost 真机
-// 拿到 `code=0` 与完整 flights ⇒ 上述两个差异字段不影响上游判定。
+// 拿到 `code=0` 与完整 flights ⇒ 上述差异字段不影响上游判定。
 //
 // 本文件的作用是：**把这些事实钉成断言**，防止 buildBody 以后漂移。
 // 它**不**断言 Go 的写法与页面逐字节相同（那不是事实），只断言「字段集与取值语义」对齐。
@@ -79,9 +98,12 @@ func TestBuildBody_字段集与上游前端源码对齐(t *testing.T) {
 		"r":              now.UnixMilli(),
 		"_v":             2,
 		"underageOption": "", // 成人票：child/baby 均为 0 ⇒ "" + "" + ""
-		// —— Go 侧按 yaml 登记额外带的字段（上游不校验，见本文件头）——
+		// —— Go 侧额外带的字段（上游不校验，见本文件头）——
 		"from": "touch_index_search",
-		"st":   now.UnixMilli(),
+		// —— 与页面侧一致的字段 ——
+		// 页面发的 `st` = `GodEye.getST()`；列表页首屏的 `pageview` 埋点会把
+		// 该模块内的 `l` 赋成 `u()`（单调递增的毫秒时间戳）⇒ 页面侧也是毫秒时间戳。
+		"st": now.UnixMilli(),
 	}
 
 	if len(body) != len(want) {
@@ -115,8 +137,10 @@ func TestBuildBody_不含上游明确不需要的字段(t *testing.T) {
 // TestBuildBody_时间戳字段同源 断言 r 与 st 用的是**同一个** now（上游源码里
 // r = (new Date).getTime()，st = GodEye.getST()；Go 侧两者都取 now.UnixMilli()）。
 //
-// 注：上游的 st 恒为 ""，Go 侧是毫秒时间戳 —— 这个差异被
-// TestBuildBody_字段集与上游前端源码对齐 的头注显式记录，**是已知且被接受的**。
+// 注：上游的 `st`（= `GodEye.getST()`）在**列表页首屏之后**就是毫秒时间戳
+// （`pageview` 埋点会把该模块内的 `l` 赋成 `u()`，见本文件头注）
+// ⇒ **Go 侧与页面侧一致**，不构成差异。
+// （上一轮曾误记「上游 st 恒为 `""`」—— 2026-12-11 已订正。）
 func TestBuildBody_时间戳字段同源(t *testing.T) {
 	now := time.UnixMilli(1_700_000_000_123).UTC()
 	body := buildBody("北京", "上海", "2026-12-20", now)
