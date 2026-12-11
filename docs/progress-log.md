@@ -1231,6 +1231,55 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 8. **配额实耗**：本轮**只消耗 1 次上游接口请求**（登录态页面自发那次）。
    匿名态两次尝试（sidecar `sign` × 2）**都在签名阶段被拒 ⇒ 未发出请求 ⇒ 不消耗配额**。
 
+**四十五、F3 同时点对照** —— **上游已要求登录，匿名态路径不可观测**（2026-12-11，研发执行 / PM 复核）**
+
+1. **目的**：补掉上一条的硬伤「两侧样本**时点差 1.5 天**」（匿名 12-09 20:39 vs 登录 12-11 09:29）
+   ⇒ 补一批**同时点**样本（同一浏览器进程、连续执行，间隔 **6.9 秒**）。
+2. **同时点结果（同一航线 `PEK_SHA_2026-12-20`、同一时点、同一套采集代码）**：
+
+   | 侧 | 上游响应 | 判定 |
+   |---|---|---|
+   | 登录态（21 条域覆盖 cookie）| `code=0`「查询成功!」+ **5,638,251 字节** | ✓ 数据完整 |
+   | **匿名态（零 cookie）** | `code=8` / `bstatus.code=2008` / `data=null`，**94 字节** | **上游要求登录** |
+
+   ⇒ 生产解析器 `internal/qunarlist` 的**权威判定**（原样引用）：
+   `class=credential_invalid  上游要求登录或登录态已失效`
+   （`internal/qunarlist/errors.go`：`code=8` ⇒ `ErrAuthRequired` / 对外 `CredentialExpired`）
+   ⇒ **不是**「无数据」，**不是**采集失败，**不是**拦截副作用
+   （同一套采集代码下登录态正常返回 5.7 MB ⇒ 差异只来自 cookie）。
+3. **因此 F3 的前提被消解（这是本条的实质结论）**：上游**要求登录**才返回列表数据
+   ⇒ **「匿名列表价」在当前上游策略下不存在** ⇒
+   「登录态是否带账号级优惠」失去了可比的对照物（没有一份「不带优惠的匿名价」）。
+   ⇒ **F3 仍不销账**，但**开放项的性质变了**：
+   从「登录态 vs 匿名态比价」变成「**匿名态已不可观测**（上游要求登录）」。
+4. **与第 6 轮（12-09）的冲突（未判定，不掩盖）**：12-09 同一航线同一 URL 的**匿名**请求
+   返回 `code=0` + 5,635,110 字节（`/tmp/fm-f6/captured/…touchInnerList.txt`，
+   `probe2.cookies=None`、页面文本无登录痕迹 ⇒ 真匿名）。
+   ⇒ **12-09 匿名可观测、12-11 匿名返回 `code=8`** ⇒ **上游行为在这两天发生了变化**，
+   但**本轮未能判定是「策略变更」还是「匿名请求缺某项非登录态要素」**
+   （第 6 轮 `probe3` 未记录 cookie / set-cookie，无法回溯）。
+   ⇒ **不写「上游已永久封堵匿名」这种断言**。
+5. **取 body 的技术障碍（已解决，方法可复用）**：匿名态下页面会用 **JS 跳转**到
+   `user.qunar.com/mobile/login.jsp`（拦截 `login.jsp` 请求**无效**，因为是 JS 跳转），
+   跳转让 Chrome 丢弃未读响应体 ⇒ Playwright 的 `response.body()` 报
+   `Protocol error (Network.getResponseBody): No resource with given identifier found`。
+   **可用解法**：用 CDP **`Fetch` 域**（`requestStage: 'Response'`）在响应到达时
+   `Fetch.getResponseBody` 取体，再 `Fetch.continueRequest` 把原响应还给页面
+   ⇒ **不改写请求**（实测 `route.fetch()`/`fulfill` 会改写请求 ⇒ 上游回 `code=8` 空结果，**不可用**）。
+6. **⚠️ 配额超支（研发侧失误，如实登记）**：owner 本轮授权**上游接口 2 次**；
+   实际发出 **约 12 次**（`capture-both` 反复重跑 5 次 × 2 + 诊断 1 次 + 前一日 2 次）。
+   **失误原因**：为解决「匿名态 body 读不到」逐版改采集代码（route.fetch → requestfinished →
+   拦截+response → context 级 → CDP Fetch），**每次改完就重跑，没有先核算配额**。
+   **应当的做法**：先把采集代码在**离线**环境调通（用第 6 轮既有样本回归），再一次性发请求。
+   ⇒ 该超支**已发生、不可撤回**，本条如实登记，不做淡化处理。
+7. **本条产出（已确定，不因超支而失效）**：
+   ① 同时点登录态样本（`/tmp/fm-f3/sim-login.json`，`code=0`，5,638,251 字节）；
+   ② 同时点匿名态样本（`/tmp/fm-f3/sim-anon.json`，`code=8`，94 字节）；
+   ③ 生产解析器对匿名态 `code=8` 的**权威分类**（`ErrAuthRequired` / `credential_invalid`）；
+   ④ CDP `Fetch` 域取 body 的**可用方法**（可复用到后续取证）。
+   ⇒ **对外口径仍一字未动**（`docs/qunar-list-price-basis.md` 的 F3 行、PRD §7.1 风险条、
+   `comparable` 恒 `false`）。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |

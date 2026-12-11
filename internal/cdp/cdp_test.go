@@ -339,6 +339,11 @@ func TestRunSuccess(t *testing.T) {
 	if _, err := os.Stat(profile); !os.IsNotExist(err) {
 		t.Fatalf("临时 profile 必须用完即删，实际仍存在：%s", profile)
 	}
+	// 2026-12-11 真机取证修：登录窗口**不得**恢复用户上次的浏览会话
+	// （否则弹窗里会带出与本次登录无关的历史站点）。
+	if !strings.Contains(args, "--restore-last-session=false") {
+		t.Fatalf("启动参数里必须显式禁止恢复上次会话，实际 = %s", args)
+	}
 }
 
 // TestRunLoginStateMissing 覆盖 login_state_missing：登录页走完了却没拿到 JSESSIONID。

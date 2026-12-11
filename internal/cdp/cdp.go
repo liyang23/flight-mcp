@@ -172,6 +172,11 @@ func (r *Runner) Run(ctx context.Context, ch channelid.ID) ([]credential.CookieP
 		"--no-first-run",
 		"--no-default-browser-check",
 		"--disable-background-networking",
+		// 显式**禁止恢复上次会话**（2026-12-11 真机取证修）：
+		// 登录窗口弹出来时不应该把用户历史浏览的站点一并展示出来 ——
+		// 那是用户自己的浏览器会话，与本次登录无关。
+		// （不加这条时，Chrome 可能按自己的默认行为恢复上次的标签页。）
+		"--restore-last-session=false",
 		opts.LoginURL,
 	}
 	launch := r.launch
