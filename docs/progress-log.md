@@ -1837,7 +1837,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
    ⇒ 首批 `cheapest` 结构性为 `null`（**实测结果**，不是未完成的缺口）。
    ⇒ 而**可比性的真正前提是「与被比较的报价同口径」**，不是「必须含税」——
    当所有渠道都是票面价时，它们彼此**本来就是同口径**。
-3. **新增「同口径分组」约束**（PRD §3.4 前提 2 / **AC-2.14 新增**）：
+3. **新增「同口径分组」约束**（PRD §3.4 前提 2 / **AC-2.14 新增**；⚠️ **该条款的编号已于同日改为 `AC-2.16`**，见 `cd4a325` —— 测试侧已占用 `TC-AC2-14` / `TC-AC2-15`，为避免撞号）：
    `cheapest` **只在同一 `priceBasis` 的报价子集内选**；多组时取**条数最多**的那组
    （**并列取 `priceBasis` 字典序小的**，保证确定可测）；其余组的报价**照常出现在 `quotes[]` 里**（不藏起来）。
    `cheapestAny` **不分组**（它的用途就是显式暴露更低的那个价）。
@@ -1855,7 +1855,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
    （它只在同一 `priceBasis` 内成立）。
 6. **连带的口径面改动**（一次性做完）：
    ① **PRD v1.18**（§3.2 表与示例 JSON / §3.2 表下注 / §3.4 前提 2 与前提 4 与已知偏差表 / §5 /
-      §9 AC-2.9 / AC-2.10 / AC-2.11 / AC-2.12 / **新增 AC-2.14**）；
+      §9 AC-2.9 / AC-2.10 / AC-2.11 / AC-2.12 / **新增 AC-2.16**（原写 AC-2.14，同日改号）；
    ② **规格 v1.15**（§3.3 表 / §3.4 行为表**新增两行** / §6.1 **新增一行话术** + 改「禁止出现的说法」/
       **§8.1 golden 块**（【结论】段加 cheapest 句、两处 note、不确定性段删旧句）/ 变更记录 / PRD 指针）；
    ③ `SKILL.md`（同上四处 + §0 两个指针）；
@@ -1876,7 +1876,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
    ④ 新增「同口径分组」的验证点（`internal/price` 的 `sort_step1_test.go` 与 `ac2_l0_test.go`）：
    两组各 1 条时按字典序取组、条数不等时取多组、**不得**与列表最低混排；
    ⑤ 「可比子集为空 ⇒ `cheapest == nil`」的构造**改用 `route_min` 渠道**（明细级渠道现在可比了）。
-8. **仍未销账 / 仍待**：① **用例集在仓库外** ⇒ AC-2.9 / AC-2.10 / AC-2.11 / AC-2.12 / **AC-2.14** 的期望值变更
+8. **仍未销账 / 仍待**：① **用例集在仓库外** ⇒ AC-2.9 / AC-2.10 / AC-2.11 / AC-2.12 / **AC-2.16** 的期望值变更
    待测试侧回填；② **`reauth_channel` 成功路径的端到端断言复验**；③ `fliggy_domestic` 的 **F4**（`discount` 读法）；
    ④ **上游配额已全部用满**；⑤ **item 26 提额**；⑥ **「票面价被叫作最便宜」的措辞风险**——
    本轮靠 `note` 原样带出兜底，**没有**在话术层再加一层显式提醒（如「实际支付需另加机建燃油」）⇒
@@ -1902,7 +1902,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
      「最低的一条：{渠道名} {价格} 元（{kind 价格类型}）——{note 原样}。」（只说一次）。
    - **§8.1 覆盖规则说明**补一句（该例两者**不同**：cheapest = 方案B 1,300 元、
      cheapestAny = 低价库 1,150 元 ⇒ 仍两段 ⇒ golden 块**无需改**）。
-4. **未改的**：`priceBasis` / `comparable` / `cheapest` 选取规则 / PRD §3.4 前提 2 / AC-2.14 **一律未动**；
+4. **未改的**：`priceBasis` / `comparable` / `cheapest` 选取规则 / PRD §3.4 前提 2 / AC-2.16 **一律未动**；
    `SKILL.md` 随规格同步（§3.4 / §6.1 / §8.1 + §0 规格指针 v1.15 → **v1.16**）。
 5. **验证**：L4 golden 复跑 **§3.3 / §6 / §7.1 / §8 四节逐字一致**（§3.1 仍是本轮之前既存的注解层差异）；
    `go build` / `go vet` / `gofmt` 全绿、`go test ./... -count=1` **15 包 0 FAIL**
@@ -1927,7 +1927,7 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 5. **顺带确认**：**不**新增「实际支付需另加机建与燃油」这类显式提醒 —— 它只能对 `tax_excluded` 说
    ⇒ 需要与方案 C 同量级的「按 `priceBasis` 分支」规则 ⇒ **本轮不引入任何 skill 侧分支**。
 6. **本批净改动**：**只有文档**（本裁定材料 + 台账本节）⇒ **零代码、零话术、零口径变更**；
-   `priceBasis` / `comparable` / `cheapest` 规则 / PRD §3.2 / §3.4 / AC-2.14 / 规格 §3.4 / §6.1 **一律未动**。
+   `priceBasis` / `comparable` / `cheapest` 规则 / PRD §3.2 / §3.4 / AC-2.16 / 规格 §3.4 / §6.1 **一律未动**。
 
 **五十五、`reauth_channel` 成功路径的端到端断言复验** —— **台账最后一个开放项销账**（2026-12-12，owner 授权配额 / 研发执行 / PM 复核）
 
