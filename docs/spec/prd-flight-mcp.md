@@ -1,7 +1,7 @@
 # 细化需求说明：flight-mcp —— Go 版多渠道比价 MCP 服务 + 行程票价建议 skill
 
-- 文档版本：**v1.18**
-- 日期：2026-12-12（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 于 2026-12-05 同日增补；v1.9 / v1.10 / v1.11 于 2026-12-06；v1.12 / v1.13 / v1.14 / v1.15 于 2026-12-07；**v1.16 / v1.17 / v1.18 于 2026-12-12**）
+- 文档版本：**v1.19**
+- 日期：2026-12-12（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 于 2026-12-05 同日增补；v1.9 / v1.10 / v1.11 于 2026-12-06；v1.12 / v1.13 / v1.14 / v1.15 于 2026-12-07；**v1.16 / v1.17 / v1.18 / v1.19 于 2026-12-12**）
 - 作者：老四-产品（v1.3 的改动由 大姐夫-研发 按 李阳-项目经理 的裁定代改，老四-产品复核并补全 §11 Q10 及相关条目）
 - 需求方：李阳-项目经理（转 owner 2026-12-05 两句话需求 + 三条追加决定）
 - 实施： 大姐夫-研发　　测试： 老大-测试
@@ -179,6 +179,14 @@
 5. **落点清单（一次性做完，缺一不可）**：① PRD §3.2 表 + §3.4 偏差表 + §3.6.2 + AC-2.11；② 规格 §3.3 + §8.1 golden 块（**规格升 v1.14**）；③ `SKILL.md` §3.3 + §8.1 golden 块 + §0 两个指针；④ `reference/channel-facts.yaml`（+ `.md` 镜像）；⑤ `internal/price` 常量表 + 契约测试（含理由类别加严）；⑥ `docs/step1-symbol-inventory.md`；⑦ `docs/qunar-lowprice-price-basis.md`；⑧ **L4 golden 复跑**（§3.3 与 §8.1 都落在基准五节内）。
 6. **⚠️ 本版不含任何口径变更**：`priceBasis` / `comparable` / `cheapest` 规则 / §3.4 前提 2 **一律未动**
    ⇒ 首批「不给『最便宜』结论」的现状**不变**（owner 裁 A 的直接后果，见台账「五十」）。
+
+**v1.19 变更**（李阳-项目经理 2026-12-12 拍板「加 Streamable HTTP」；**传输层新增一种 ⇒ 对外交付形态变化 ⇒ 版本号 +1**）—— **工具集、入参、出参、错误语义、`priceBasis`、`comparable`、`cheapest` 规则一律未变**：
+
+1. **§4 新增「传输方式」表**：`stdio`（默认）/ `http`（Streamable HTTP，MCP 2025-03-26 规范）。
+2. **HTTP 模式的三条硬约束**：① **必须配 Bearer token**（`FLIGHT_MCP_HTTP_TOKEN` 未设 ⇒ 拒绝启动，fail closed）；② 默认只绑 `127.0.0.1:8080`（`FLIGHT_MCP_HTTP_ADDR` 可覆盖，绑非回环**仍必须**配 token）；③ 鉴权失败一律 401 + `WWW-Authenticate: Bearer`，不区分「token 错」与「没带」。
+3. **为什么必须鉴权**：HTTP 会开监听端口 ⇒ 本机任何进程都能连，而 `reauth_channel` 会驱动浏览器抓取登录态凭证 ⇒ 不鉴权等于把该能力开放给本机所有进程。
+4. **落点**：`cmd/flightmcp/main.go`（`--transport stdio|http` 分发）、`internal/config`（`EnvTransport` / `EnvHTTPAddr` / `EnvHTTPToken` + `Validate`）、`internal/mcpserver/http.go`（`NewHTTPHandler` + 定长比较的 Bearer 校验）、`internal/mcpserver/http_test.go`（7 条：401 三种情形 / 放行 / 方案名大小写 / 配置校验 / **HTTP 端到端握手+工具调用**）、`README.md`。
+5. **明确不变**：**传输方式不影响任何对外契约** —— 两个传输下的工具名、入参 schema、出参字段集/类型/嵌套、错误语义、`note` 逐字文案**完全一致**；`priceBasis` / `comparable` / `cheapest` / §3.4 前提 2 / AC-2.16 **一字未动**。
 
 **v1.18 变更**（李阳-项目经理 2026-12-12 拍板「方案 B：解锁『最便宜』」；**`comparable` 公式的第二条件变更** ⇒ 判定口径变更 ⇒ 版本号 +1）—— 只动 `comparable` 的判定与 `cheapest` 的选取规则，**对外字段集、类型、嵌套结构、`priceBasis`、`kind`、固定文案集合（除 `fliggy_domestic` 一句因语义失效而必须切）一律未变**：
 
@@ -694,7 +702,26 @@ flight-mcp（Go 服务，stdio）
 
 ## 4. MCP 工具清单
 
-服务名：`flight-mcp`，标题「航班比价与行程建议」，stdio 传输。
+服务名：`flight-mcp`，标题「航班比价与行程建议」。
+
+**传输方式（v1.19 起两种都支持）**：
+
+| 传输 | 说明 | 鉴权 |
+|---|---|---|
+| **`stdio`（默认）** | JSON-RPC over stdin/stdout；日志走 stderr | 不需要（只有启动它的宿主进程能连） |
+| **`http`（Streamable HTTP）** | MCP 2025-03-26 规范的 Streamable HTTP，默认监听 `127.0.0.1:8080` | **必须** Bearer token |
+
+**HTTP 模式的硬约束**：
+
+1. **必须配 token**：`FLIGHT_MCP_HTTP_TOKEN` 未设置 ⇒ **服务拒绝启动**（fail closed）。
+   理由：HTTP 会开监听端口 ⇒ **本机任何进程都能连**，而 `reauth_channel` 会驱动浏览器抓取登录态凭证
+   ⇒ 不鉴权等于把「驱动浏览器抓凭证」的能力开放给本机所有进程。
+2. **默认只绑回环**：监听地址默认 `127.0.0.1:8080`，可用 `FLIGHT_MCP_HTTP_ADDR` 覆盖；
+   绑非回环地址时**仍必须**配 token。
+3. **鉴权失败一律 401** + `WWW-Authenticate: Bearer`，且**不区分**「token 错」与「没带 token」
+   （不给探测者「这个端口是不是 flight-mcp」的额外信号）。
+4. **token 绝不落盘、绝不进日志**（与凭证同一条红线）。
+5. **stdio 与 http 的工具集、入参、出参、错误语义完全一致** —— 传输方式**不影响任何对外契约**。
 
 ### 4.0 统一响应包络与错误语义
 

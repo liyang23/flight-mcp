@@ -5,9 +5,11 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"flight-mcp/internal/channelid"
 )
@@ -31,12 +33,39 @@ const (
 	EnvSmoke = "FLIGHT_MCP_SMOKE"
 	// EnvLive 允许真实触网（默认只允许读夹具）。
 	EnvLive = "FLIGHT_MCP_LIVE"
+	// EnvTransport 传输方式：stdio（默认）或 http。
+	//
+	// ⚠️ HTTP 模式会开一个监听端口 ⇒ 本机任何进程都能连 ⇒ **必须**配
+	// FLIGHT_MCP_HTTP_TOKEN（见 EnvHTTPToken），否则拒绝启动（fail closed）。
+	// 原因：reauth_channel 会驱动浏览器抓取去哪儿登录态凭证，stdio 下只有
+	// 启动它的宿主进程能调，HTTP 下若不鉴权等于把该能力开放给本机所有进程。
+	EnvTransport = "FLIGHT_MCP_TRANSPORT"
+	// EnvHTTPAddr HTTP 模式的监听地址，默认 127.0.0.1:8080。
+	//
+	// 默认只绑回环（C-9 同口径：不对外暴露）。要绑其它地址须显式设置，
+	// 且仍必须配 token。
+	EnvHTTPAddr = "FLIGHT_MCP_HTTP_ADDR"
+	// EnvHTTPToken HTTP 模式的 Bearer token。
+	//
+	// 只放 token 本身（由启动者注入环境变量或从 0600 文件读后注入），
+	// **绝不落盘、绝不进日志**。未设置 ⇒ HTTP 模式拒绝启动。
+	EnvHTTPToken = "FLIGHT_MCP_HTTP_TOKEN"
+)
+
+// 传输方式取值。
+const (
+	// TransportStdio 是默认传输：JSON-RPC over stdin/stdout。
+	TransportStdio = "stdio"
+	// TransportHTTP 是 Streamable HTTP 传输（MCP 2025-03-26 规范）。
+	TransportHTTP = "http"
 )
 
 // 默认值。
 const (
 	DefaultCredentialFile = "credentials.json"
 	DefaultCDPDebugPort   = 9222
+	// DefaultHTTPAddr 是 HTTP 模式的默认监听地址（只绑回环）。
+	DefaultHTTPAddr = "127.0.0.1:8080"
 )
 
 // Config 是进程级配置。
@@ -57,6 +86,14 @@ type Config struct {
 	Smoke bool
 	// Live 是否允许真实触网。
 	Live bool
+	// Transport 是传输方式：stdio（默认）或 http。
+	Transport string
+	// HTTPAddr 是 HTTP 模式的监听地址（默认 127.0.0.1:8080）。
+	HTTPAddr string
+	// HTTPToken 是 HTTP 模式的 Bearer token（只在内存，绝不落盘）。
+	//
+	// ⚠️ 空 = HTTP 模式不可用（Validate 会拒绝）。
+	HTTPToken string
 }
 
 // Default 返回默认配置（基于当前用户的 home 目录）。
@@ -75,6 +112,8 @@ func Default() Config {
 		AllowToolCredential: false,
 		Smoke:               false,
 		Live:                false,
+		Transport:           TransportStdio,
+		HTTPAddr:            DefaultHTTPAddr,
 	}
 }
 
@@ -101,7 +140,38 @@ func Load() Config {
 	cfg.AllowToolCredential = envBool(EnvAllowToolCredential, false)
 	cfg.Smoke = envBool(EnvSmoke, false)
 	cfg.Live = envBool(EnvLive, false)
+	if v := strings.ToLower(strings.TrimSpace(os.Getenv(EnvTransport))); v != "" {
+		cfg.Transport = v
+	}
+	if v := strings.TrimSpace(os.Getenv(EnvHTTPAddr)); v != "" {
+		cfg.HTTPAddr = v
+	}
+	cfg.HTTPToken = strings.TrimSpace(os.Getenv(EnvHTTPToken))
 	return cfg
+}
+
+// Validate 校验配置的可用性，返回人类可读的错误（调用方直接打给用户）。
+//
+// 目前只有一条硬约束：**HTTP 模式必须配 token**（fail closed）。
+// 理由见 EnvTransport 的说明 —— HTTP 会开监听端口，而 reauth_channel
+// 能驱动浏览器抓取登录态凭证，不鉴权等于把该能力开放给本机所有进程。
+func (c Config) Validate() error {
+	switch c.Transport {
+	case TransportStdio:
+		return nil
+	case TransportHTTP:
+		if c.HTTPToken == "" {
+			return fmt.Errorf(
+				"传输方式 %q 需要鉴权：请设置环境变量 %s（Bearer token）。"+
+					"HTTP 模式会开监听端口（默认 %s），而 reauth_channel 能驱动浏览器抓取登录态凭证"+
+					" ⇒ 不鉴权等于把该能力开放给本机所有进程（fail closed）",
+				c.Transport, EnvHTTPToken, c.HTTPAddr)
+		}
+		return nil
+	default:
+		return fmt.Errorf("未知传输方式 %q：只支持 %q 或 %q",
+			c.Transport, TransportStdio, TransportHTTP)
+	}
 }
 
 // CredentialPath 返回默认凭证文件的完整路径。

@@ -37,7 +37,7 @@ flight-mcp/
 ├── CHANGELOG.md                  ← 变更记录
 ├── go.mod / go.sum               ← Go 模块
 ├── cmd/
-│   ├── main.go                   ← MCP 服务入口（stdio transport）
+│   ├── main.go                   ← MCP 服务入口（stdio / http 两种 transport）
 │   └── flightmcp/                ← 服务装配（工具注册、配置装载）
 ├── internal/
 │   ├── apperr/                   ← 对外错误类型与包络
@@ -126,6 +126,62 @@ go build ./cmd/...          # 构建 MCP 服务
 scripts/mcp-batch.sh --dry-run --route 北京:杭州:2026-12-21
 ```
 
+### 4.1 接进 MCP 宿主（stdio，默认）
+
+```json
+{
+  "mcpServers": {
+    "flight-mcp": {
+      "command": "/path/to/flightmcp",
+      "env": { "FLIGHT_MCP_LIVE": "1" }
+    }
+  }
+}
+```
+
+`FLIGHT_MCP_LIVE=1` 才会注册真实渠道；不设或设 `0` 则注册表为空、零出网（适合先验证连通性）。
+
+### 4.2 接进 MCP 宿主（Streamable HTTP）
+
+```bash
+# 必须配 token；未配 ⇒ 拒绝启动（fail closed）
+FLIGHT_MCP_TRANSPORT=http \
+FLIGHT_MCP_HTTP_TOKEN='<你的随机 token>' \
+  ./flightmcp
+# 默认监听 127.0.0.1:8080，可用 FLIGHT_MCP_HTTP_ADDR 覆盖
+```
+
+宿主侧配置（HTTP 传输）：
+
+```json
+{
+  "mcpServers": {
+    "flight-mcp": {
+      "type": "http",
+      "url": "http://127.0.0.1:8080",
+      "headers": { "Authorization": "Bearer <你的随机 token>" }
+    }
+  }
+}
+```
+
+命令行直连（验证用）：
+
+```bash
+curl -s -X POST http://127.0.0.1:8080 \
+  -H "Authorization: Bearer <你的随机 token>" \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
+```
+
+> ⚠️ **HTTP 模式为什么必须带 token**：HTTP 会开监听端口（本机任何进程都能连），
+> 而 `reauth_channel` 会驱动浏览器抓登录态凭证 ⇒ 不鉴权等于把该能力开放给本机所有进程。
+> 鉴权失败一律 401，且不区分「token 错」与「没带 token」。
+> **token 绝不落盘、绝不进日志**（与凭证同一条红线）。
+>
+> **两种传输的工具集、入参、出参、错误语义完全一致** —— 传输方式不影响任何对外契约。
+
 **Python 参考实现**（只读参考，不参与运行）：
 
 ```bash
@@ -164,7 +220,7 @@ python3 -m venv .venv
 
 | 项 | 说明 |
 |---|---|
-| `cmd/flightmcp/` + `cmd/main.go` | MCP 服务入口（stdio transport）与装配 |
+| `cmd/flightmcp/` + `cmd/main.go` | MCP 服务入口（stdio / Streamable HTTP 两种传输）与装配 |
 | `internal/channel/qunar/` | 去哪儿适配器（lowprice） |
 | `internal/channel/fliggy/` | 飞猪适配器（domestic + intl-calendar） |
 | `internal/channel/registry.go` | **渠道注册表**：事实标识 name ↔ `go_id` ↔ 适配器映射。**MCP 工具名以此为准** |
