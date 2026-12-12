@@ -4,15 +4,15 @@
 > **研发已核对通过并认领**（2026-12-05）：用 `go doc -all` 逐包机器比对，**符号名无错项**（代码有清单缺的 0 条、清单多列的 0 条），抽查 `suggest.IndexEntry` / `suggest.Leg` / `suggest.Suggestion` 与代码逐字段一致，§2 对照表与 `apperr.KindCode` 逐条一致，§3 与 `price.bases` 一致。核对时补出 **7 个首版漏列的符号**（见 §1.1），已补入本文档。
 > 研发提交相关实现后，PM 会按新 commit 更新这份文档。
 > **它是什么**：**实现现状**的清单，不是口径。**口径一律以 `docs/spec/prd-flight-mcp.md`（PRD）为准**；本文只回答「现在代码里有什么、签名是什么、内部 kind 对外表现成什么」。
-> **快照基线**：commit **`c42dac3`**（= **最近一笔改动 `internal/**` 的提交**，`git log -1 --format=%h -- internal/` 实测；该笔是 **F6 销账批次**（去哪儿低价库含税口径**判「不含税」**、对外 `priceBasis` 由 `tax_included` 改为 `tax_excluded`）：只改了 `internal/price/basis.go` 里 `qunar_lowprice` 的**常量取值**（`go doc` 只给**类型**不给**取值** ⇒ §1 代码块与 §5 指纹**均不变**），**已在 `main` 上**）。§1 由 `go doc -all ./internal/<包>` 机械生成。刷新时间：2026-12-06（**第三批 `58e38ea` 落地后的首次刷新**，共 15 个包，比上一版多 `internal/channelset`）；**2026-12-07 补齐刷新**（item 23 第 1 期）新增 `internal/sidecar` / `internal/qunarlist` 两节（来源 commit `1a74396`）⇒ 共 17 个包；**2026-12-07 二次刷新**（item 23）**重刷 4 个漂移小节**（`internal/apperr` / `internal/credential` / `internal/price` / `internal/qunarlist`）的代码块、**补建 `internal/cdp` 一节**、并把**全部小节的「来源 commit」行**前移 ⇒ **共 18 个包**，基线指针前移至 `55f62c1`（上一指针 `a71f06a` 已作废）；**2026-12-08 三次刷新**（item 23 收口批次）**重刷 `internal/price` 一节的代码块**（`d6f68e0` 把 `qunar_list` 对外口径改成 `tax_excluded` 后，`BasisComparable` / `QunarListPriceBasisConfirmed` 的包注释同步改写）**并把 3 个小节的「来源 commit」行**前移（`mcpserver` → `55b72a8`、`price` → `d6f68e0`、`qunarlist` → `d6f68e0`）⇒ **仍为 18 个包**，**基线指针前移至 `55b72a8`**（上一指针 `55f62c1` 已作废）。**2026-12-08 实测：18 包逐字节一致**（`go doc -all ./internal/<包>` 与 §1 各节代码块逐字节相等，18/18 差异 0 行；（逐包字节数 + sha256 见 §5）。**2026-12-08 四次刷新**（item 22 登录等待修复批次 `f39b276`）**重刷 `internal/cdp` 一节的代码块**（新增导出常量 `PassportLoginURL` + 落地页/判据注释改写）**并把该节「来源 commit」前移**（`ade1c7b` → `f39b276`）⇒ **仍为 18 个包**，**基线指针前移至 `f39b276`**（上一指针 `6fc9995` 已作废）。**2026-12-09 五次刷新 + 指针前移**（F6 销账批次 `63e465d`）：§1 `internal/price` 一节的代码块已在 U1 按 `go doc -all ./internal/price` 原始输出重刷（字节数 `16807` → **`18608`**、sha256 前 16 位 `9ad2e54f56b315ef` → **`2a6f0a971ddb6b40`**），**其余 17 节重刷后与既有内容逐字节相同** ⇒ **18/18 包逐字节一致**（复核**必须带 `./` 前缀**）；该笔提交落地后**基线指针 `f39b276` → `63e465d`**（上一指针 `f39b276` 已作废）、`internal/price` 一节「来源 commit」行**前移**（`d6f68e0` → `63e465d`）⇒ **仍为 18 个包**。
-> ⚠️ **基线的含义**：`c42dac3` 之后 `internal/**` **若再改动**（`git log c42dac3..HEAD -- internal/`），本文即刻过期。**2026-12-08 三次刷新**（item 23 收口批次）分两步把 §1 与当前 `internal/**` 对齐：① **重刷 `internal/price` 一节的代码块**（其余 17 节重刷后与既有内容**逐字节相同**，即无漂移）；② **3 个小节的「来源 commit」行**按 §5 口径（`git log -1 --format=%h -- <包> ':!*_test.go'`）前移 ⇒ **§1 全部 18 个小节的导出符号均与当前 `internal/**` 一致**。**该一致性只对 2026-12-09 这个时点负责**——**`internal/**` 一旦再动，本文即刻过期**；引用前请先确认基线 commit（复核方式见 §5）。上一版基线是 `f39b276`（2026-12-08 四次刷新时的指针），再上一版是 `55f62c1`（2026-12-07 二次刷新时的指针）、`a71f06a`（2026-12-06 刷新时的 `main` HEAD）、`c500ec7`（第一批验收点），均已作废。**2026-12-08 四次刷新**（item 22 登录等待修复批次 `f39b276`）：`internal/cdp` 一节的代码块按 `go doc -all ./internal/cdp` 原始输出重刷、该节「来源 commit」前移（`ade1c7b` → `f39b276`）⇒ **18/18 逐字节一致**（复核时**必须带 `./` 前缀**：裸路径 `go doc -all internal/coverage` 会命中 **Go 标准库的 `internal/coverage`**、不是本仓的包）。**2026-12-09 五次刷新**（F6 销账批次）：`internal/price` 一节代码块已按 `go doc -all` 原始输出重刷（新增三个导出符号）、其余 17 节逐字节相同 ⇒ **18/18 一致**；该笔提交落地后**基线指针 `f39b276` → `63e465d`**、`internal/price` 节「来源 commit」行前移（`d6f68e0` → `63e465d`）。上一版基线是 `6fc9995`（2026-12-08 基线指针前移那一版）。
+> **快照基线**：commit **`3b3d501`**（= **最近一笔改动 `internal/**` 的提交**，`git log -1 --format=%h -- internal/` 实测；该笔是 **F6 销账批次**（去哪儿低价库含税口径**判「不含税」**、对外 `priceBasis` 由 `tax_included` 改为 `tax_excluded`）：只改了 `internal/price/basis.go` 里 `qunar_lowprice` 的**常量取值**（`go doc` 只给**类型**不给**取值** ⇒ §1 代码块与 §5 指纹**均不变**），**已在 `main` 上**）。§1 由 `go doc -all ./internal/<包>` 机械生成。刷新时间：2026-12-06（**第三批 `58e38ea` 落地后的首次刷新**，共 15 个包，比上一版多 `internal/channelset`）；**2026-12-07 补齐刷新**（item 23 第 1 期）新增 `internal/sidecar` / `internal/qunarlist` 两节（来源 commit `1a74396`）⇒ 共 17 个包；**2026-12-07 二次刷新**（item 23）**重刷 4 个漂移小节**（`internal/apperr` / `internal/credential` / `internal/price` / `internal/qunarlist`）的代码块、**补建 `internal/cdp` 一节**、并把**全部小节的「来源 commit」行**前移 ⇒ **共 18 个包**，基线指针前移至 `55f62c1`（上一指针 `a71f06a` 已作废）；**2026-12-08 三次刷新**（item 23 收口批次）**重刷 `internal/price` 一节的代码块**（`d6f68e0` 把 `qunar_list` 对外口径改成 `tax_excluded` 后，`BasisComparable` / `QunarListPriceBasisConfirmed` 的包注释同步改写）**并把 3 个小节的「来源 commit」行**前移（`mcpserver` → `55b72a8`、`price` → `d6f68e0`、`qunarlist` → `d6f68e0`）⇒ **仍为 18 个包**，**基线指针前移至 `55b72a8`**（上一指针 `55f62c1` 已作废）。**2026-12-08 实测：18 包逐字节一致**（`go doc -all ./internal/<包>` 与 §1 各节代码块逐字节相等，18/18 差异 0 行；（逐包字节数 + sha256 见 §5）。**2026-12-08 四次刷新**（item 22 登录等待修复批次 `f39b276`）**重刷 `internal/cdp` 一节的代码块**（新增导出常量 `PassportLoginURL` + 落地页/判据注释改写）**并把该节「来源 commit」前移**（`ade1c7b` → `f39b276`）⇒ **仍为 18 个包**，**基线指针前移至 `f39b276`**（上一指针 `6fc9995` 已作废）。**2026-12-09 五次刷新 + 指针前移**（F6 销账批次 `63e465d`）：§1 `internal/price` 一节的代码块已在 U1 按 `go doc -all ./internal/price` 原始输出重刷（字节数 `16807` → **`18608`**、sha256 前 16 位 `9ad2e54f56b315ef` → **`2a6f0a971ddb6b40`**），**其余 17 节重刷后与既有内容逐字节相同** ⇒ **18/18 包逐字节一致**（复核**必须带 `./` 前缀**）；该笔提交落地后**基线指针 `f39b276` → `63e465d`**（上一指针 `f39b276` 已作废）、`internal/price` 一节「来源 commit」行**前移**（`d6f68e0` → `63e465d`）⇒ **仍为 18 个包**。
+> ⚠️ **基线的含义**：`3b3d501` 之后 `internal/**` **若再改动**（`git log 3b3d501..HEAD -- internal/`），本文即刻过期。**2026-12-08 三次刷新**（item 23 收口批次）分两步把 §1 与当前 `internal/**` 对齐：① **重刷 `internal/price` 一节的代码块**（其余 17 节重刷后与既有内容**逐字节相同**，即无漂移）；② **3 个小节的「来源 commit」行**按 §5 口径（`git log -1 --format=%h -- <包> ':!*_test.go'`）前移 ⇒ **§1 全部 18 个小节的导出符号均与当前 `internal/**` 一致**。**该一致性只对 2026-12-09 这个时点负责**——**`internal/**` 一旦再动，本文即刻过期**；引用前请先确认基线 commit（复核方式见 §5）。上一版基线是 `f39b276`（2026-12-08 四次刷新时的指针），再上一版是 `55f62c1`（2026-12-07 二次刷新时的指针）、`a71f06a`（2026-12-06 刷新时的 `main` HEAD）、`c500ec7`（第一批验收点），均已作废。**2026-12-08 四次刷新**（item 22 登录等待修复批次 `f39b276`）：`internal/cdp` 一节的代码块按 `go doc -all ./internal/cdp` 原始输出重刷、该节「来源 commit」前移（`ade1c7b` → `f39b276`）⇒ **18/18 逐字节一致**（复核时**必须带 `./` 前缀**：裸路径 `go doc -all internal/coverage` 会命中 **Go 标准库的 `internal/coverage`**、不是本仓的包）。**2026-12-09 五次刷新**（F6 销账批次）：`internal/price` 一节代码块已按 `go doc -all` 原始输出重刷（新增三个导出符号）、其余 17 节逐字节相同 ⇒ **18/18 一致**；该笔提交落地后**基线指针 `f39b276` → `63e465d`**、`internal/price` 节「来源 commit」行前移（`d6f68e0` → `63e465d`）。上一版基线是 `6fc9995`（2026-12-08 基线指针前移那一版）。
 
 ## 0. 用法
 
 - **测试侧 L1（渠道契约）/ L2（集成）**以 §1 的签名与 §2/§3 的对照表作引用基准——写用例时**照抄签名**，不要凭印象写参数名。
 - **测试侧 L4（golden 比对）**的基准**不是** `skills/flight-price-planner/SKILL.md`（那是**实现物**），而是规格 `docs/spec/skill-flight-price-planner.md` 的 **§3.1 / §3.3 / §6 / §7.1 / §8** 五节——基准指针、PRD 参与条件与版本号见 **§6**。
 - §1 由 `go doc -all ./internal/<包>` 机械生成（**原始输出**，任何人一条命令即可复现，见 §5），**结构体字段一并列出**；每包标注「该包非测试文件的最近改动 commit」。
-- **快照基线 = `c42dac3`**（= **最近一笔改动 `internal/**` 的提交**，`git log -1 --format=%h -- internal/` 实测；**已在 `main` 上**；**第三批 `58e38ea` 已落地**，2026-12-06 刷新为该批次之后的首次刷新；**2026-12-07 又补齐 `internal/sidecar` / `internal/qunarlist` 两节**；**2026-12-07 二次刷新重刷 4 个漂移小节（`apperr` / `credential` / `price` / `qunarlist`）并补建 `internal/cdp` 一节 ⇒ 共 18 个包**；**2026-12-08 三次刷新重刷 `internal/price` 一节（`tax_excluded` 口径那笔 `d6f68e0`）并前移 3 个小节的「来源 commit」⇒ 仍 18 个包**；**2026-12-08 四次刷新重刷 `internal/cdp` 一节（`f39b276`：新增导出常量 `PassportLoginURL`）并前移该节「来源 commit」⇒ 仍 18 个包**；**2026-12-09 五次刷新重刷 `internal/price` 一节（`63e465d`：F6 低价库回填落点，新增三个导出符号）并前移该节「来源 commit」（`d6f68e0` → `63e465d`）⇒ 仍 18 个包**，**2026-12-09 实测 18 包逐字节一致**，见文首「快照基线」行）。研发提交后本文会跟着变；**引用前先确认基线 commit**——与手头代码对不上时，以 `go doc` 现场输出为准（并报 PM）。
+- **快照基线 = `3b3d501`**（= **最近一笔改动 `internal/**` 的提交**，`git log -1 --format=%h -- internal/` 实测；**已在 `main` 上**；**第三批 `58e38ea` 已落地**，2026-12-06 刷新为该批次之后的首次刷新；**2026-12-07 又补齐 `internal/sidecar` / `internal/qunarlist` 两节**；**2026-12-07 二次刷新重刷 4 个漂移小节（`apperr` / `credential` / `price` / `qunarlist`）并补建 `internal/cdp` 一节 ⇒ 共 18 个包**；**2026-12-08 三次刷新重刷 `internal/price` 一节（`tax_excluded` 口径那笔 `d6f68e0`）并前移 3 个小节的「来源 commit」⇒ 仍 18 个包**；**2026-12-08 四次刷新重刷 `internal/cdp` 一节（`f39b276`：新增导出常量 `PassportLoginURL`）并前移该节「来源 commit」⇒ 仍 18 个包**；**2026-12-09 五次刷新重刷 `internal/price` 一节（`63e465d`：F6 低价库回填落点，新增三个导出符号）并前移该节「来源 commit」（`d6f68e0` → `63e465d`）⇒ 仍 18 个包**，**2026-12-09 实测 18 包逐字节一致**，见文首「快照基线」行）。研发提交后本文会跟着变；**引用前先确认基线 commit**——与手头代码对不上时，以 `go doc` 现场输出为准（并报 PM）。
 
 ---
 
@@ -381,7 +381,7 @@ func (r *Runner) Run(ctx context.Context, ch channelid.ID) ([]credential.CookieP
 
 ### `internal/channel`
 
-来源 commit（该包非测试文件的最近改动）：`42b3ad0`
+来源 commit（该包非测试文件的最近改动）：`3b3d501`
 
 ```
 package channel // import "flight-mcp/internal/channel"
@@ -556,7 +556,7 @@ func (r *Registry) Registered() []channelid.ID
 
 ### `internal/channel/fliggy`
 
-来源 commit（该包非测试文件的最近改动）：`42b3ad0`
+来源 commit（该包非测试文件的最近改动）：`3b3d501`
 
 ```
 package fliggy // import "flight-mcp/internal/channel/fliggy"
@@ -828,7 +828,7 @@ func (r SearchResult) Quotes(observedAt time.Time) ([]price.Quote, error)
 
 ### `internal/channel/qunar`
 
-来源 commit（该包非测试文件的最近改动）：`42b3ad0`
+来源 commit（该包非测试文件的最近改动）：`3b3d501`
 
 ```
 package qunar // import "flight-mcp/internal/channel/qunar"
@@ -2554,7 +2554,7 @@ type TripInput struct {
 
 ### `internal/price`
 
-来源 commit（该包非测试文件的最近改动）：`42b3ad0`
+来源 commit（该包非测试文件的最近改动）：`3b3d501`
 
 ```
 package price // import "flight-mcp/internal/price"
@@ -3424,7 +3424,7 @@ type Result struct {
 
 ### `internal/suggest`
 
-来源 commit（该包非测试文件的最近改动）：`42b3ad0`
+来源 commit（该包非测试文件的最近改动）：`3b3d501`
 
 ```
 package suggest // import "flight-mcp/internal/suggest"
@@ -4090,7 +4090,7 @@ comparable = (kind == flight_detail && priceBasis != tax_unknown)
 |---|---|---|
 | PRD 版本号 | **v1.15** | `docs/spec/prd-flight-mcp.md:3` → `- 文档版本：**v1.15**` |
 | 规格版本号 | **v1.12** | `docs/spec/skill-flight-price-planner.md:3` → `- 文档版本：**v1.12**` |
-| **基线 commit sha** | **`c42dac3`** | = §1 **代码快照基线**（`internal/**` 对齐到哪一笔）：**最近一笔改动 `internal/**` 的提交**（`git log -1 --format=%h -- internal/` 实测；该笔 = **`c42dac3`**（**F6 销账批次**：去哪儿低价库含税口径**判「不含税」**、对外 `priceBasis` 由 `tax_included` 改为 `tax_excluded`；`internal/price` 新增导出常量 `QunarLowpricePriceBasisDocPath` + 导出函数 `ExpectedQunarLowpricePriceBasis` / `QunarLowpricePriceBasisConfirmed` ⇒ **§1 `internal/price` 代码块已漂移、已按 `go doc -all ./internal/price` 原始输出重刷**），2026-12-09 由 `f39b276` 前移至此。⚠️ **该 sha 只表示「§1 代码快照基线」，不是「L4 golden 在哪一笔上跑的」**——L4 基准是**内容**（规格 v1.12 的 §3.1 / §3.3 / §6 / §7.1 / §8 五节 + 实现物 `SKILL.md`）。✅ **本次已把 §1 与当前 `internal/**` 对齐**：`internal/price` 一节按 `go doc -all` 原始输出重刷（**字节数 `16807` → `18608`**、sha256 前 16 位 `9ad2e54f56b315ef` → **`2a6f0a971ddb6b40`**），**18/18 包逐字节一致**（逐包字节数 + sha256 见 §5）；`git log c42dac3..HEAD -- internal/` **为空** ⇒ 自该笔起 `internal/**` 未再改动。✅ **该笔对应的刷新已完成**：§1 `internal/price` 一节的**代码块 + 「来源 commit」元数据**已一并刷新（见 §5 五次刷新注记）。⚠️ **本项刷新在 F6 批次提交 `63e465d` 之后进行**（`internal/**` 自 `f39b276` 起有 `63e465d` 一笔 ⇒ §1 快照内容 ≡ `63e465d` 的 `internal/**`）。**L4 只取五节、不取 §1 ⇒ §1 的漂移不影响 L4 结论**；且本批次**规格与 `SKILL.md` 一字未动 ⇒ L4 golden 基准物未变 ⇒ 不复跑**。 |
+| **基线 commit sha** | **`3b3d501`** | = §1 **代码快照基线**（`internal/**` 对齐到哪一笔）：**最近一笔改动 `internal/**` 的提交**（`git log -1 --format=%h -- internal/` 实测；该笔 = **`3b3d501`**（**F6 销账批次**：去哪儿低价库含税口径**判「不含税」**、对外 `priceBasis` 由 `tax_included` 改为 `tax_excluded`；`internal/price` 新增导出常量 `QunarLowpricePriceBasisDocPath` + 导出函数 `ExpectedQunarLowpricePriceBasis` / `QunarLowpricePriceBasisConfirmed` ⇒ **§1 `internal/price` 代码块已漂移、已按 `go doc -all ./internal/price` 原始输出重刷**），2026-12-09 由 `f39b276` 前移至此。⚠️ **该 sha 只表示「§1 代码快照基线」，不是「L4 golden 在哪一笔上跑的」**——L4 基准是**内容**（规格 v1.12 的 §3.1 / §3.3 / §6 / §7.1 / §8 五节 + 实现物 `SKILL.md`）。✅ **本次已把 §1 与当前 `internal/**` 对齐**：`internal/price` 一节按 `go doc -all` 原始输出重刷（**字节数 `16807` → `18608`**、sha256 前 16 位 `9ad2e54f56b315ef` → **`2a6f0a971ddb6b40`**），**18/18 包逐字节一致**（逐包字节数 + sha256 见 §5）；`git log c42dac3..HEAD -- internal/` **为空** ⇒ 自该笔起 `internal/**` 未再改动。✅ **该笔对应的刷新已完成**：§1 `internal/price` 一节的**代码块 + 「来源 commit」元数据**已一并刷新（见 §5 五次刷新注记）。⚠️ **本项刷新在 F6 批次提交 `63e465d` 之后进行**（`internal/**` 自 `f39b276` 起有 `63e465d` 一笔 ⇒ §1 快照内容 ≡ `63e465d` 的 `internal/**`）。**L4 只取五节、不取 §1 ⇒ §1 的漂移不影响 L4 结论**；且本批次**规格与 `SKILL.md` 一字未动 ⇒ L4 golden 基准物未变 ⇒ 不复跑**。 |
 | 规格文件自身 commit | `fe330b7` | `git log -1 -- docs/spec/skill-flight-price-planner.md`（2026-12-08 §6.4 两格「来源」列事实订正那笔；承载 v1.12，**版本号本轮未动**） |
 | PRD 文件自身 commit | `e7dc93b` | `git log -1 -- docs/spec/prd-flight-mcp.md`（PRD **v1.15 澄清②**：落地页改 passport 登录页 +「登录页走完了」要有证据那笔；**版本号未动**、承载 v1.15） |
 | 实现物（被测对象）commit | `55b72a8` | `git log -1 -- skills/flight-price-planner/SKILL.md`（**实现物会继续变，不进基准**） |
