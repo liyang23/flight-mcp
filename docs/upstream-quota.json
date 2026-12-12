@@ -1,4 +1,5 @@
 {
+  "_scope": "开发期文件（development-only）—— 不是产品功能。Go 服务完全不读本账本（grep -rn 'quota' internal/ cmd/ 为空） ⇒ 服务发布后最终用户调工具不受任何配额限制，一直可用。产品该有的限流是上游自己的策略（渠道内串行 + TTL 缓存 + 429 退避 + RateLimited），那些已在服务里实现。本账本只约束「改代码 + 发真实请求」的开发/测试期行为（2026-12-11 曾超支 6 倍的教训）。产品化时可整体移除 scripts/upstream-quota.sh 与本文件。",
   "_comment": [
     "上游请求配额账本 —— 机器可核对（scripts/upstream-quota.sh 读它）。",
     "",

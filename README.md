@@ -407,6 +407,24 @@ FLIGHT_MCP_LIVE_AUTHORIZED=1 scripts/mcp-batch.sh --authorize-live --dep 北京 
 
 ### 9.4 联网与授权前提
 
+> ### ⚠️ 先说清楚：**配额是开发期纪律，不是产品限制**
+>
+> 仓库里的 `docs/upstream-quota.json` + `scripts/upstream-quota.sh` 是**开发/测试期**
+> 给自己上的门禁 —— 防止调试时反复重跑把上游打爆（2026-12-11 曾超支 6 倍）。
+>
+> **Go 服务本身完全不读这个账本**（`grep -rn 'quota' internal/ cmd/` 为空）
+> ⇒ **服务发布后，最终用户调工具不受任何配额限制，一直可用。**
+>
+> 产品该有的限流是**上游自己的策略**（见下表与 PRD §3.1 / §7.1）：
+> 渠道内串行 + TTL 缓存 + 429 退避 + `RateLimited` 错误类型 —— 这些都在服务里实现了。
+>
+> | 别混淆 | 说明 |
+> |---|---|
+> | **配额**（`upstream-quota.json`） | ❌ 不是产品功能。开发期账本，服务不读 |
+> | **上游限流**（去哪儿/飞猪的真实策略） | ✅ 产品必须处理。服务已实现（串行/缓存/退避/429） |
+>
+> 所以：**如果你是在用服务，不需要关心配额**；只有**改代码 + 发真实请求**时才受它约束。
+
 | 模式 | 是否发起上游请求 | 前提 |
 |---|---|---|
 | `--dry-run` | **否**（连服务进程都不启动） | 无 |
@@ -425,6 +443,14 @@ FLIGHT_MCP_LIVE_AUTHORIZED=1 scripts/smoke-live.sh --authorize --date 2026-12-21
 
 冒烟脚本只检查凭证目录 / 文件的**路径与权限**，不读、不打印凭证明文；
 真实响应正文**只打到 stdout**，不落盘、不入库、不进夹具。
+
+> **开发期才需要跑的配额门禁**（产品化时可整体移除）：
+>
+> ```bash
+> scripts/upstream-quota.sh check  --channel qunar_list --count 1   # 发请求前
+> scripts/upstream-quota.sh record --channel qunar_list --count 1   # 发完登记
+> scripts/upstream-quota.sh status                                  # 看账
+> ```
 
 ### 9.5 复现方式
 
