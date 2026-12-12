@@ -21,9 +21,11 @@
 //     **不参与排序**（AC-2.3），也**不可用于跨渠道比价**。
 //   - 飞猪国内**没有单独的税费字段**：对外总价就是上游给的那个到手价，
 //     票面/税的拆分拿不到 ⇒ tax = 0、priceBreakdownKnown = false。
-//   - **含税口径至今没有实测结论**（PRD §3.3 脚注 ①）：本包不宣称含税，
-//     priceBasis 由 internal/price 的唯一常量表给出（当前 tax_unknown），
-//     结论与验证方法见 docs/fliggy-price-basis.md。
+//   - **含税口径已于 2026-12-12 实测确证为「不含税」**（PRD §3.3 脚注 ①）：
+//     对外总价是**票面价**（不含机建与燃油）；本包不宣称含税，
+//     priceBasis 由 internal/price 的唯一常量表给出（当前 tax_excluded），
+//     结论与验证方法见 docs/fliggy-price-basis.md
+//     （一手证据：docs/handoff-fliggy-v2-price-basis-report.md）。
 //
 // # 并发
 //

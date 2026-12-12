@@ -34,7 +34,7 @@ import (
 // qunarLowpriceStep3Note 是去哪儿低价库的固定口径文案（**逐字断言，不得改写**）。
 //
 // 与 PRD §3.2 表 `qunar_lowprice` 行逐字一致。
-const qunarLowpriceStep3Note = "去哪儿为航线级聚合参考价，新机场可能偏高"
+const qunarLowpriceStep3Note = "去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高"
 
 // TestQunarLowpriceBasisDocIsTheBackfillTarget 断言结论文档存在、可被机器解析，
 // 且解析结果与常量表一致（文档改了、常量没改，或反过来，测试都会红）。

@@ -3899,9 +3899,9 @@ type Violation struct {
 
 | 渠道 `go_id` | 渠道标签 | `kind` | `priceBasis` | `comparable` | 默认 `detailLevel` | `note`（固定文案，逐字） |
 |---|---|---|---|---|---|---|
-| `qunar_lowprice` | 去哪儿低价库 | `route_min` | `tax_included`（⚠️ **含税口径未确证**：2026-12-09 重验落在「无法确证」分支 ⇒ 维持现值，owner 拍板；结论见 `docs/qunar-lowprice-price-basis.md`） | **false** | `lowest` | 去哪儿为航线级聚合参考价，新机场可能偏高 |
+| `qunar_lowprice` | 去哪儿低价库 | `route_min` | `tax_included`（⚠️ **含税口径未确证**：2026-12-09 重验落在「无法确证」分支 ⇒ 维持现值，owner 拍板；结论见 `docs/qunar-lowprice-price-basis.md`） | **false** | `lowest` | 去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高 |
 | `qunar_list` | 去哪儿列表 | `flight_detail` | `tax_excluded` | **false** | `list` | 来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低 |
-| `fliggy_domestic` | 飞猪国内 | `flight_detail` | `tax_unknown` | **false** | `list` | 飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价 |
+| `fliggy_domestic` | 飞猪国内 | `flight_detail` | `tax_excluded` | **false** | `list` | 飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论 |
 | `fliggy_intl_calendar` | 飞猪国际日历 | `route_min` | `tax_included` | **false** | `calendar` | 日期粒度最低价，无起降时刻，仅供国际线日期级比价 |
 | `fliggy_intl_detail` | 飞猪国际明细 | `flight_detail` | `tax_included` | **true** | `list` | 国际线明细级报价（fixture 回放口径） |
 
@@ -3955,7 +3955,7 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
 | `mcpserver` 出参映射：`suggest` 领域层 → 对外 DTO | `internal/mcpserver` | ✅ 已落地（`internal/mcpserver/mapping.go`） |
 | 8 个工具壳接上真实实现（`multi_source` / `flight_details` / `airports` / `cheapest_dates` / `compare_options` / `suggest_variants` / `channel_health` / `reauth_channel`） | `internal/mcpserver` | ✅ 已落地（`internal/mcpserver/tools.go`：8 处 `mcp.AddTool`） |
 | 整体超时 ⇒ 对外 `Timeout` | 聚合层 | ✅ 已落地（`58e38ea` + `8620d4e`）。**唯一产出点是聚合层，用自己的 ctx 状态**；触发条件是「工具级 15 秒墙钟耗尽**且未取得任何渠道结论**」。⚠️ 「四集合全空」**不再字面成立**：被整体预算掐断的渠道仍按渠道级失败进 `coverage.channelsFailed`（PRD §7.1 超时行 / v1.9 澄清） |
-| `fliggy_domestic` 含税口径实测确证 | 真实上游 | ⏳ **未获 owner 授权**（`docs/fliggy-price-basis.md` 结论仍是「未知」→ 对外 `priceBasis = tax_unknown`、`comparable = false`） |
+| `fliggy_domestic` 含税口径实测确证 | 真实上游 | ✅ **已销账（2026-12-12，owner 拍板「按建议落地」）**：判「**不含税**」⇒ 对外 `priceBasis = tax_excluded`、`taxConfirmed = true`、`comparable = false`（公式只认 `tax_included` ⇒ **确证 ≠ 可比**）；固定 note 逐字切到「飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论」。判据与限制见 `docs/fliggy-price-basis.md`，一手证据见 `docs/handoff-fliggy-v2-price-basis-report.md` |
 
 ---
 

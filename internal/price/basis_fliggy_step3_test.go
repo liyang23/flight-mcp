@@ -23,7 +23,15 @@ import (
 // fliggyDomesticStep3UnconfirmedNote 是飞猪国内「口径未实测确证」状态下的固定文案。
 //
 // 与 basis_step1_test.go 里的同名常量一致（PRD §3.2 逐字文案）。
+//
+// ⚠️ **这是「未确证档位」的基准文案，不要跟着口径回填一起改** ——
+// 它的作用是「口径一旦确证，note 必须换掉、不许继续用这句」。
 const fliggyDomesticStep3UnconfirmedNote = "飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价"
+
+// fliggyDomesticStep3ConfirmedNote 是飞猪国内「口径已实测确证为不含税」状态下的固定文案。
+//
+// 与 basis_step1_test.go 里的同名常量一致（PRD §3.2 逐字文案）。
+const fliggyDomesticStep3ConfirmedNote = "飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论"
 
 // TestFliggyDomesticBasisDocIsTheBackfillTarget 断言结论文档存在、可被机器解析，
 // 且解析结果与常量表一致（文档改了、常量没改，或反过来，测试都会红）。
@@ -46,8 +54,8 @@ func TestFliggyDomesticBasisDocIsTheBackfillTarget(t *testing.T) {
 		t.Errorf("%s：文档推导值 = %q，公开的推导函数返回 %q，两者必须一致",
 			channelid.FliggyDomestic, derived, ExpectedFliggyDomesticPriceBasis())
 	}
-	if got, want := FliggyPriceBasisConfirmed(), derived == PriceBasisTaxIncluded; got != want {
-		t.Errorf("%s：FliggyPriceBasisConfirmed = %v，期望 %v（只有确证为含税才为 true）",
+	if got, want := FliggyPriceBasisConfirmed(), derived != PriceBasisTaxUnknown; got != want {
+		t.Errorf("%s：FliggyPriceBasisConfirmed = %v，期望 %v（结论不为 tax_unknown 即为「已确证」）",
 			channelid.FliggyDomestic, got, want)
 	}
 }
@@ -102,37 +110,39 @@ func TestFliggyDomesticBasisConclusionIsExplicit(t *testing.T) {
 	default:
 		t.Errorf("结论行取值 = %q，不是四种允许值之一", got)
 	}
-	if got != "未知" && got != "无法确证" {
-		t.Errorf("结论行取值 = %q，但当前没有任何实测证据支撑（PRD §3.3 脚注 ① / yaml 的 "+
-			"tax_included_verified=false），未确证前不得写死含税或不含税", got)
-	}
 }
 
-// TestFliggyDomesticBasisCurrentStateIsUnconfirmed 锁住**当前**状态：口径未确证。
+// TestFliggyDomesticBasisCurrentStateIsConfirmedTaxExcluded 锁住**当前**状态：
+// 口径已实测确证为「不含税」。
 //
-// 这条是「可切换契约」的当前档位：实测确证后，改文档结论行 + 改常量表 + 改这一条，
-// 三处必须一起改；任何一处漏改，契约测试都会红。
-func TestFliggyDomesticBasisCurrentStateIsUnconfirmed(t *testing.T) {
+// 这条是「可切换契约」的当前档位：2026-12-12 之前是「未确证」档位；
+// 实测确证后，**改文档结论行 + 改常量表 + 改这一条**，三处必须一起改；
+// 任何一处漏改，契约测试都会红。
+func TestFliggyDomesticBasisCurrentStateIsConfirmedTaxExcluded(t *testing.T) {
 	b, ok := BasisOf(channelid.FliggyDomestic)
 	if !ok {
 		t.Fatalf("%s：常量表里没有这个渠道", channelid.FliggyDomestic)
 	}
-	if b.PriceBasis != PriceBasisTaxUnknown {
-		t.Errorf("%s：当前 priceBasis = %q，期望 %q（口径未实测确证）",
-			channelid.FliggyDomestic, b.PriceBasis, PriceBasisTaxUnknown)
+	if b.PriceBasis != PriceBasisTaxExcluded {
+		t.Errorf("%s：当前 priceBasis = %q，期望 %q（2026-12-12 实测确证为不含税）",
+			channelid.FliggyDomestic, b.PriceBasis, PriceBasisTaxExcluded)
 	}
-	if b.TaxConfirmed {
-		t.Errorf("%s：当前 taxConfirmed = true，但口径未实测确证", channelid.FliggyDomestic)
+	if !b.TaxConfirmed {
+		t.Errorf("%s：当前 taxConfirmed = false，但口径已实测确证", channelid.FliggyDomestic)
 	}
-	if b.Note != fliggyDomesticStep3UnconfirmedNote {
-		t.Errorf("%s：note = %q，期望逐字 %q", channelid.FliggyDomestic, b.Note, fliggyDomesticStep3UnconfirmedNote)
+	if b.Note != fliggyDomesticStep3ConfirmedNote {
+		t.Errorf("%s：note = %q，期望逐字 %q", channelid.FliggyDomestic, b.Note, fliggyDomesticStep3ConfirmedNote)
+	}
+	if b.Note == fliggyDomesticStep3UnconfirmedNote {
+		t.Errorf("%s：口径已确证，note 不得继续用「未实测确证」档位的文案", channelid.FliggyDomestic)
 	}
 	if b.Kind != KindFlightDetail {
 		t.Errorf("%s：kind = %q，期望 %q", channelid.FliggyDomestic, b.Kind, KindFlightDetail)
 	}
-	// comparable 当前必须为 false（由公式推出，见下一条）。
+	// comparable 当前必须为 false（由公式推出，见下一条）——
+	// **确证 ≠ 可比**：公式只认 tax_included，tax_excluded 一律不可比。
 	if BasisComparable(channelid.FliggyDomestic) {
-		t.Errorf("%s：当前 comparable 必须是 false（口径未确证）", channelid.FliggyDomestic)
+		t.Errorf("%s：当前 comparable 必须是 false（公式只认 tax_included）", channelid.FliggyDomestic)
 	}
 }
 
@@ -192,8 +202,8 @@ func TestFliggyDomesticQuoteCarriesTheBasis(t *testing.T) {
 		t.Errorf("priceBasis = %q，期望 %q（随结论文档切换）",
 			q.PriceBasis, ExpectedFliggyDomesticPriceBasis())
 	}
-	if q.Note != fliggyDomesticStep3UnconfirmedNote {
-		t.Errorf("note = %q，期望逐字 %q", q.Note, fliggyDomesticStep3UnconfirmedNote)
+	if q.Note != fliggyDomesticStep3ConfirmedNote {
+		t.Errorf("note = %q，期望逐字 %q", q.Note, fliggyDomesticStep3ConfirmedNote)
 	}
 	if q.Kind != KindFlightDetail {
 		t.Errorf("kind = %q，期望 %q", q.Kind, KindFlightDetail)

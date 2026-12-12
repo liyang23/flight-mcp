@@ -2,8 +2,11 @@
 
 > 交付对象：李阳-项目经理 / owner ｜ 状态：**实施中**（Step 0 / Step 1 已入库；**Step 2 第一批已入库（`7e499ef`）+ 守门位 `c500ec7`**；第二批渠道适配器：去哪儿 `763cdef`、飞猪 `c5bbc79` + buildPrice 两级 `7ccb3e8`/`3ff6146` 已入库；**第三批已派工在途**（`docs/handoff-batch3.md`））
 > 仓库：`flight-mcp`（本文所有路径均为**仓库相对路径**）
+> ⚠️ **本文正文的口径描述停留在 2026-12-06 的方案设计**（含 §6.5 的渠道对照表与含税口径表述）——
+> **现行口径一律以 PRD 为准**（PRD 现为 **v1.16**）：`qunar_list` 与 `fliggy_domestic` 的含税口径
+> 都已在 2026-12-12 前实测确证为**不含税**（`tax_excluded`），与本文正文的写法不同 —— **本文不改写历史设计**。
 > 上游依据：`docs/qunar-flight-feasibility.md`、`docs/qunar-login-session.md`、`docs/fliggy-domestic-feasibility.md`、`docs/fliggy-international-feasibility.md`、`docs/qunar-auth-cookie-design.md`（鉴权渠道设计，2026-12-05）、`reference/python/`（Python 参考实现）、`scripts/x5/`（抓包现场）
-> **契约权威 = PRD v1.9**（`docs/spec/prd-flight-mcp.md`，老四-产品维护；**v1.9 = v1.8 + §4.0 失败包络带 `data`（其中只装 `coverage`）、数据字段整体缺席、`coverage` 四集合必须存在且是数组、参数非法不带 `data`，已入库 commit `66f61f4`，只改 §4.0、§7.1/§4.1/其它章节一字未动**；v1.8 = v1.7 + §4.1 的 `channelsSkipped.reason` 枚举补第四个值 `malformed_credential`，已入库 commit `2f23f2b`，**只补列举、口径未动**；v1.7 已入库 commit `c328638`：§7.1 加 5 行 + §4.0 补 3 处半句 + 新增 AC-1.8）：工具的入参/出参字段名、统一响应包络、errorType 枚举、Offer 报价模型、凭证交付与 CDP 登录流程，一律以 PRD 为准；本方案写的是**实现要点**，与 PRD 冲突时以 PRD 为准并回来改本方案。
+> **契约权威 = PRD v1.16**（`docs/spec/prd-flight-mcp.md`，老四-产品维护；**v1.10~v1.16 已在 PRD 变更记录里逐条登记**（含 v1.15 / v1.16 两次含税口径销账）—— 完整版本链以 PRD 自身为准；**v1.9 = v1.8 + §4.0 失败包络带 `data`（其中只装 `coverage`）、数据字段整体缺席、`coverage` 四集合必须存在且是数组、参数非法不带 `data`，已入库 commit `66f61f4`，只改 §4.0、§7.1/§4.1/其它章节一字未动**；v1.8 = v1.7 + §4.1 的 `channelsSkipped.reason` 枚举补第四个值 `malformed_credential`，已入库 commit `2f23f2b`，**只补列举、口径未动**；v1.7 已入库 commit `c328638`：§7.1 加 5 行 + §4.0 补 3 处半句 + 新增 AC-1.8）：工具的入参/出参字段名、统一响应包络、errorType 枚举、Offer 报价模型、凭证交付与 CDP 登录流程，一律以 PRD 为准；本方案写的是**实现要点**，与 PRD 冲突时以 PRD 为准并回来改本方案。
 
 ## v10 变更摘要（相对 v9）
 
@@ -75,9 +78,9 @@
 | （已完成） | Step 0（`345f8df`）+ Step 1 六包（`c0bcc93`）+ 契约对齐（`420999b`）+ 口径修正（`cdcbd69`） | MCP 骨架 + 8 个工具壳 + 六包实现 + 夹具 sha256 + 对外字段名对齐 | 已入库 |
 | **第一批** | Step 1 的尾巴：`internal/suggest` 的 **19 个导出符号** + 解 L0 `//go:build l0_pending` tag + `internal/httpx` 的 `Options.Transport` | 19 符号落地、tag 解除、`go test -count=1 ./...` 全绿、`go doc -all` 导出符号清单 | **已收口** —— 验收点 `c500ec7`（实现 `7e499ef` + 守门位同笔）；干净检出 `internal/suggest` 59 PASS / `internal/mcpserver` 6 PASS。过程中已入库：`cdcbd69`（D17 首段）、`f53e035`（D17 补段 + 凭证格式非法）、`7d449b0`（D18 注释更正）、`f3e4c44`（SKILL.md §0 指针 v1.7 / v1.5） |
 | **第二批** | Step 2（去哪儿低价适配器）+ Step 3（飞猪国内适配器 + **钉死价格口径**：`docs/fliggy-price-basis.md` + 单一常量 + 契约测试） | 两个免签名渠道适配器 + 飞猪含税口径结论 | **已入库** —— 去哪儿 `763cdef`、飞猪 `c5bbc79`；**`buildPrice` 按 PM 裁定的两级回退** `7ccb3e8` + 补漏 `3ff6146`（含税口径仍 `tax_unknown`，待实测确证） |
-| **第三批** | Step 4（聚合 + `search_flights_multi_source` / `search_airports` / `search_cheapest_dates`）+ Step 5（中转方案）+ Step 6（行程候选生成） | 聚合层 + `internal/mcpserver` 出参填充 —— **L4 golden 的前置，不留尾部** | **在途** —— worker `ctx_9b5e537cd871`，照 PM spec `docs/handoff-batch3.md`；PM 追加：**去哪儿零价修正随本批一起收**（无价不是报价、不产生 errorType），须在第三批验收点之前生效 |
+| **第三批** | Step 4（聚合 + `search_flights_multi_source` / `search_airports` / `search_cheapest_dates`）+ Step 5（中转方案）+ Step 6（行程候选生成） | 聚合层 + `internal/mcpserver` 出参填充 —— **L4 golden 的前置，不留尾部** | **已收口** —— worker `ctx_9b5e537cd871`，照 PM spec `docs/handoff-batch3.md`；PM 追加：**去哪儿零价修正随本批一起收**（无价不是报价、不产生 errorType），须在第三批验收点之前生效 |
 | **第四批** | §10.2（中转时长按时刻算 = 第一批语义修正，域层 `internal/suggest`） | `IndexEntry` 带时刻 + 总时长门到门 + 中转落地→起飞 + `durationKnown` 按 R-10 取全 | **待第三批收口后开工**（PM 裁定 2026-12-06：不插进第三批，中途改 suggest 会让第三批验收结论失效）；spec 见 `docs/handoff-batch4.md` |
-| 后续 | Step 7（鉴权渠道 `qunar_list` + sidecar + CDP 登录）、Step 8（国际线 experimental）、Step 9（加固与交付） | — | 未开始 |
+| **后续** | Step 7（鉴权渠道 `qunar_list` + sidecar + CDP 登录）、Step 8（国际线 experimental）、Step 9（加固与交付） | — | **Step 7 已落地**（`internal/qunarlist` + `internal/sidecar` + `internal/cdp`；2026-12-12 真机登录跑通、凭证指纹 `89c492b9`）⇒ **Step 8 未开始**（国际线延后，与 owner「首批只做国内线」一致）、**Step 9 未开始** |
 
 ## v4 变更摘要（相对 v3）
 

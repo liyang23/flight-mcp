@@ -57,7 +57,7 @@ var l1PriceRows = []l1PriceRow{
 		basis:        price.PriceBasisTaxExcluded,
 		comparable:   false,
 		detail:       price.DetailLevelLowest,
-		note:         "去哪儿为航线级聚合参考价，新机场可能偏高",
+		note:         "去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高",
 		taxConfirmed: true,
 	},
 	{
@@ -74,11 +74,11 @@ var l1PriceRows = []l1PriceRow{
 		id:           channelid.FliggyDomestic,
 		label:        "飞猪国内",
 		kind:         price.KindFlightDetail,
-		basis:        price.PriceBasisTaxUnknown,
+		basis:        price.PriceBasisTaxExcluded,
 		comparable:   false,
 		detail:       price.DetailLevelList,
-		note:         "飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价",
-		taxConfirmed: false,
+		note:         "飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论",
+		taxConfirmed: true,
 	},
 	{
 		id:           channelid.FliggyIntlCalendar,

@@ -35,6 +35,7 @@ DEFAULT_LIMIT="30"
 DEFAULT_ADULT="1"
 DEFAULT_TRIP_TYPE="oneway"
 DEFAULT_TIMEOUT="30"
+DEFAULT_TOOL_TIMEOUT="300"
 
 usage() {
   cat <<'USAGE'
@@ -54,13 +55,20 @@ usage() {
   --route dep:arr:date 跑批路由，可重复；给了就覆盖 --dep/--arr/--date
   --channels LIST      参与比价的渠道子集，逗号分隔（默认交给服务端默认集合）
   --tool NAME          search_flights_multi_source（默认）/ search_airports /
-                       check_channel_health
+                       check_channel_health / reauth_channel
   --limit N            返回条数上限（默认 30）
   --max-price YUAN     价格上限（元）
   --cabin NAME         期望舱位，如「经济舱」
   --trip-type TYPE     行程类型，首批只支持 oneway
   --adult N            成人数量（默认 1）
+  --all-airports BOOL  是否展开同城多机场（true/false）。**不传就用服务端默认（true）**。
+                       展开会让每个渠道按「同城机场数 × 航线数」各发一轮请求 ——
+                       配额账本的口径是「1 次尝试 = 页面侧 1 条 + Go 侧 1 条 = 2 条 HTTP」，
+                       展开后实际请求量会成倍涨（2026-12-11 F3 批次超支 6 倍就是这么来的）
+                       ⇒ **取样轮请显式给 false，把请求量钉死**。
   --timeout SEC        服务进程超时秒数（默认 30）
+  --tool-timeout SEC   工具自己的等待秒数（默认 300；只对 reauth_channel 有意义 ——
+                       它要等人在弹出的浏览器里完成登录）
 
 其它：
   --json               逐路由输出原始响应包络 JSON（供其它脚本消费）
@@ -72,6 +80,7 @@ usage() {
   scripts/mcp-batch.sh --dry-run --dep 北京 --arr 杭州 --date 2026-12-21
   scripts/mcp-batch.sh --offline --route 北京:杭州:2026-12-21 --route 上海:首尔:2026-12-21
   FLIGHT_MCP_LIVE_AUTHORIZED=1 scripts/mcp-batch.sh --authorize-live --dep 北京 --arr 杭州
+  scripts/mcp-batch.sh --authorize-live --tool reauth_channel --tool-timeout 300
 USAGE
 }
 
@@ -111,7 +120,9 @@ MAX_PRICE=""
 CABIN=""
 TRIP_TYPE="$DEFAULT_TRIP_TYPE"
 ADULT="$DEFAULT_ADULT"
+ALL_AIRPORTS=""
 TOOL="search_flights_multi_source"
+TOOL_TIMEOUT="$DEFAULT_TOOL_TIMEOUT"
 ROUTES=()
 
 while [ $# -gt 0 ]; do
@@ -127,7 +138,9 @@ while [ $# -gt 0 ]; do
     --cabin) CABIN="${2:-}"; shift 2 ;;
     --trip-type) TRIP_TYPE="${2:-}"; shift 2 ;;
     --adult) ADULT="${2:-}"; shift 2 ;;
+    --all-airports) ALL_AIRPORTS="${2:-}"; shift 2 ;;
     --timeout) TIMEOUT="${2:-}"; shift 2 ;;
+    --tool-timeout) TOOL_TIMEOUT="${2:-}"; shift 2 ;;
     --bin) BIN="${2:-}"; shift 2 ;;
     --json) JSON_OUT=1; shift ;;
     --rebuild) REBUILD=1; shift ;;
@@ -143,6 +156,8 @@ need_cmd jq
 case "$TIMEOUT" in (''|*[!0-9]*) die "--timeout 必须是正整数秒数" ;; esac
 case "$LIMIT" in (''|*[!0-9]*) die "--limit 必须是正整数" ;; esac
 case "$ADULT" in (''|*[!0-9]*) die "--adult 必须是正整数" ;; esac
+case "$TOOL_TIMEOUT" in (''|*[!0-9]*) die "--tool-timeout 必须是正整数秒数" ;; esac
+[ "$TOOL_TIMEOUT" -gt 0 ] || die "--tool-timeout 必须大于 0"
 case "$DATE" in
   '') : ;;
   *-*-*) : ;;
@@ -178,6 +193,17 @@ for r in "${ROUTES[@]}"; do
   ROUTE_DATES+=("${dt:-$DEFAULT_DATE}")
 done
 
+# reauth_channel 与航线无关（它要等人在弹出的浏览器里完成登录）：
+# 强制只跑一次；整体进程超时必须盖住「等登录」的时长，否则会被总超时保险提前杀掉。
+if [ "$TOOL" = "reauth_channel" ]; then
+  ROUTE_DEPS=("reauth")
+  ROUTE_ARRS=("reauth")
+  ROUTE_DATES=("reauth")
+  if [ "$TIMEOUT" -lt $((TOOL_TIMEOUT + 60)) ]; then
+    TIMEOUT=$((TOOL_TIMEOUT + 60))
+  fi
+fi
+
 # —— 组装入参与 JSON-RPC 帧 ——
 build_args_json() {
   local tool="$1" dep="$2" arr="$3" date="$4"
@@ -187,6 +213,7 @@ build_args_json() {
         --arg dep "$dep" --arg arr "$arr" --arg date "$date" \
         --arg trip "$TRIP_TYPE" --arg cabin "$CABIN" \
         --arg maxprice "$MAX_PRICE" --arg channels "$CHANNELS" \
+        --arg allairports "$ALL_AIRPORTS" \
         --argjson adult "$ADULT" --argjson limit "$LIMIT" \
         '{
            dep: $dep, arr: $arr, date: $date, tripType: $trip,
@@ -195,6 +222,7 @@ build_args_json() {
          }
          + (if $maxprice == "" then {} else {maxPrice: ($maxprice | tonumber)} end)
          + (if $cabin == "" then {} else {cabin: $cabin} end)
+         + (if $allairports == "" then {} else {allAirports: ($allairports == "true")} end)
          + (if $channels == "" then {} else {channels: ($channels | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0)))} end)'
       ;;
     search_airports)
@@ -204,6 +232,13 @@ build_args_json() {
       jq -n --arg channels "$CHANNELS" \
         '{probe: false}
          + (if $channels == "" then {} else {channels: ($channels | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0)))} end)'
+      ;;
+    reauth_channel)
+      # 首批只支持 qunar_list（与 internal/mcpserver 的 reauthSupported 一致）。
+      # --channels 在这里被当成「渠道名」用，只取第一个（其余是比价渠道列表的语义）。
+      # 入参里没有明文 cookie —— 出参也只给指纹与到期时间。
+      jq -n --arg ch "${CHANNELS:-qunar_list}" --argjson t "$TOOL_TIMEOUT" \
+        '{channel: ($ch | split(",")[0]), timeout_sec: $t}'
       ;;
     *) die "不支持的 --tool：$tool" ;;
   esac
@@ -237,7 +272,11 @@ if [ "$MODE" = "dry-run" ]; then
   printf '\n=== 每个路由的 tools/call 入参（%s）===\n' "$TOOL"
   i=0
   while [ "$i" -lt "${#ROUTE_DEPS[@]}" ]; do
-    printf '[%s] %s -> %s  %s\n' "$((i + 1))" "${ROUTE_DEPS[$i]}" "${ROUTE_ARRS[$i]}" "${ROUTE_DATES[$i]}"
+    if [ "$TOOL" = "reauth_channel" ]; then
+      printf '[%s] reauth_channel（与航线无关）\n' "$((i + 1))"
+    else
+      printf '[%s] %s -> %s  %s\n' "$((i + 1))" "${ROUTE_DEPS[$i]}" "${ROUTE_ARRS[$i]}" "${ROUTE_DATES[$i]}"
+    fi
     printf '%s\n' "${ARGS_JSONS[$i]}"
     i=$((i + 1))
   done
@@ -358,10 +397,25 @@ while [ "$i" -lt "${#ROUTE_DEPS[@]}" ]; do
       printf '%s\n' "$resp"
     fi
   else
-    printf '\n--- [%s] %s -> %s  %s ---\n' "$((i + 1))" "${ROUTE_DEPS[$i]}" "${ROUTE_ARRS[$i]}" "${ROUTE_DATES[$i]}"
+    if [ "$TOOL" = "reauth_channel" ]; then
+      printf '\n--- [%s] reauth_channel（与航线无关）---\n' "$((i + 1))"
+    else
+      printf '\n--- [%s] %s -> %s  %s ---\n' "$((i + 1))" "${ROUTE_DEPS[$i]}" "${ROUTE_ARRS[$i]}" "${ROUTE_DATES[$i]}"
+    fi
     if [ -z "$payload" ]; then
       printf '  x 没有收到响应（服务进程可能启动失败，见 stderr）\n'
       FAILED=1
+    elif [ "$TOOL" = "reauth_channel" ]; then
+      # 出参只有指纹与到期时间 —— **没有 cookie 明文**（出参契约如此）。
+      run_jq "$payload" "$JQ_PRELUDE
+        if .ok != true then
+          [\"x 登录失败：errorType=\" + (.errorType | dash), \"error=\" + (.error | dash)] | join(\"  \")
+        else
+          [\"v 登录成功：渠道=\" + (.data.channel | dash),
+           \"凭证指纹=\" + (.data.credentialFingerprint | dash),
+           \"到期=\" + (.data.credentialExpiresAt | dash),
+           \"登录时刻=\" + (.data.loggedInAt | dash)] | join(\"  \")
+        end"
     else
       run_jq "$payload" "$JQ_PRELUDE
         if .ok != true then

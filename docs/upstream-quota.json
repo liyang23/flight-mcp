@@ -16,17 +16,47 @@
   ],
   "channels": {
     "qunar_list": {
-      "attempts_granted": 2,
-      "attempts_used": 2,
-      "attempts_granted_at": "2026-12-07",
-      "attempts_used_at": "2026-12-07",
-      "note": "第 3 轮真机：2 次尝试 = 4 条上游请求，已用满。后续真机轮次需 owner 重新授权。",
+      "attempts_granted": 5,
+      "attempts_used": 5,
+      "attempts_granted_at": "2026-12-12",
+      "attempts_used_at": "2026-12-12",
+      "note": "2026-12-12 owner 重新授权 2 次尝试：1 次真机登录（刷新已于 2026-12-11 过期的登录态凭证）+ 1 次列表价采样（飞猪 V2 跨渠道对齐）。此前 2 次已用满。；**2026-12-12 第三次授权 1 次尝试**：用于 `login_abandoned` 的真机触发取证（拉起登录窗口后不登录、等 ctx 超时；不取任何航班数据）",
       "history": [
         {
           "date": "2026-12-07",
           "granted": 2,
           "used": 2,
           "note": "第 3 轮真机（每渠道 ≤2 次尝试）"
+        },
+        {
+          "date": "2026-12-12",
+          "granted": 2,
+          "used": 0,
+          "note": "owner 重新授权（飞猪 V2 批次）：1 次真机登录 + 1 次列表价采样；本次按 --all-airports false 收敛同城多机场展开，请求量钉死"
+        },
+        {
+          "date": "2026-12-12",
+          "granted": 4,
+          "used": 3,
+          "note": "2026-12-12 真机登录（CDP passport 登录窗口，刷新已过期凭证）；指纹 89c492b9"
+        },
+        {
+          "date": "2026-12-12",
+          "granted": 4,
+          "used": 4,
+          "note": "2026-12-12 列表价采样（1 次尝试 = 页面侧 1 条 + Go 侧 1 条）；allAirports=false，去哪儿列表侧仍一次取回含两个北京场的全量"
+        },
+        {
+          "date": "2026-12-12",
+          "granted": 1,
+          "used": 0,
+          "note": "owner 授权：login_abandoned 真机触发取证（--tool-timeout 10，不登录）"
+        },
+        {
+          "date": "2026-12-12",
+          "granted": 5,
+          "used": 5,
+          "note": "2026-12-12 login_abandoned 真机触发取证（--tool-timeout 10，不登录，ctx 超时）；产出 errorType=login_abandoned"
         }
       ]
     },
@@ -46,17 +76,29 @@
       ]
     },
     "fliggy_domestic": {
-      "attempts_granted": 1,
-      "attempts_used": 1,
-      "attempts_granted_at": "2026-12-06",
-      "attempts_used_at": "2026-12-06",
-      "note": "item 15 真实上游冒烟：飞猪国内各一次，已用满。",
+      "attempts_granted": 2,
+      "attempts_used": 2,
+      "attempts_granted_at": "2026-12-12",
+      "attempts_used_at": "2026-12-12",
+      "note": "2026-12-12 owner 重新授权 1 次尝试：飞猪国内列表采样（与去哪儿列表价同一次采样，按航班号对齐做 V2 对照）。此前 1 次已用满。",
       "history": [
         {
           "date": "2026-12-06",
           "granted": 1,
           "used": 1,
           "note": "item 15 真实上游冒烟"
+        },
+        {
+          "date": "2026-12-12",
+          "granted": 1,
+          "used": 0,
+          "note": "owner 重新授权（飞猪 V2 批次）：与去哪儿同一次采样对齐用"
+        },
+        {
+          "date": "2026-12-12",
+          "granted": 2,
+          "used": 2,
+          "note": "2026-12-12 列表价采样（1 次尝试 = 城市解析 + 查价）"
         }
       ]
     }

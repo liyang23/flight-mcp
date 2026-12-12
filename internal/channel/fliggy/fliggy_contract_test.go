@@ -547,10 +547,10 @@ func TestContract_FliggyQuoteStampsFixedBasis(t *testing.T) {
 	if q.Kind != price.KindFlightDetail {
 		t.Errorf("Kind = %q，期望 %q", q.Kind, price.KindFlightDetail)
 	}
-	if q.PriceBasis != price.PriceBasisTaxUnknown {
-		t.Errorf("PriceBasis = %q，期望 %q（口径未实测确证）", q.PriceBasis, price.PriceBasisTaxUnknown)
+	if q.PriceBasis != price.PriceBasisTaxExcluded {
+		t.Errorf("PriceBasis = %q，期望 %q（2026-12-12 实测确证为不含税）", q.PriceBasis, price.PriceBasisTaxExcluded)
 	}
-	if q.Note != "飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价" {
+	if q.Note != "飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论" {
 		t.Errorf("Note = %q，期望 PRD §3.2 原文", q.Note)
 	}
 	if q.DetailLevel != price.DetailLevelList {

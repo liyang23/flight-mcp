@@ -36,9 +36,9 @@ const l0FactsYAMLPath = "../../reference/channel-facts.yaml"
 
 // PRD §3.2 的固定文案（逐字断言用；产品口径，测试侧不另拟）。
 const (
-	l0NoteQunarLowprice    = "去哪儿为航线级聚合参考价，新机场可能偏高"
+	l0NoteQunarLowprice    = "去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高"
 	l0NoteFliggyIntlCal    = "日期粒度最低价，无起降时刻，仅供国际线日期级比价"
-	l0NoteFliggyDomestic   = "飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价"
+	l0NoteFliggyDomestic   = "飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论"
 	l0NoteQunarList        = "来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低"
 	l0NoteFliggyIntlDetail = "国际线明细级报价（fixture 回放口径）"
 )
@@ -683,8 +683,9 @@ func TestL0_TCAC2_09_PriceBasisEnumAndPerChannelConstant(t *testing.T) {
 			continue
 		}
 		docPath := map[channelid.ID]string{
-			channelid.QunarList:     price.QunarListPriceBasisDocPath,
-			channelid.QunarLowprice: price.QunarLowpricePriceBasisDocPath,
+			channelid.QunarList:      price.QunarListPriceBasisDocPath,
+			channelid.QunarLowprice:  price.QunarLowpricePriceBasisDocPath,
+			channelid.FliggyDomestic: price.FliggyPriceBasisDocPath,
 		}[b.Channel]
 		if docPath == "" {
 			t.Errorf("%s：priceBasis == tax_excluded，但该渠道没有实测结论文档 ⇒ 不得落到 tax_excluded", b.Channel)
@@ -817,9 +818,9 @@ func TestL0_TCAC2_11_NoteVerbatimAndReasonCategory(t *testing.T) {
 		note     string
 		category string
 	}{
-		{channelid.QunarLowprice, l0NoteQunarLowprice, "A+B"},
+		{channelid.QunarLowprice, l0NoteQunarLowprice, "A+B+D"},
 		{channelid.FliggyIntlCalendar, l0NoteFliggyIntlCal, "A"},
-		{channelid.FliggyDomestic, l0NoteFliggyDomestic, "C"},
+		{channelid.FliggyDomestic, l0NoteFliggyDomestic, "D"},
 		{channelid.QunarList, l0NoteQunarList, "A+D"},
 		{channelid.FliggyIntlDetail, l0NoteFliggyIntlDetail, "-"},
 	}
@@ -847,6 +848,22 @@ func TestL0_TCAC2_11_NoteVerbatimAndReasonCategory(t *testing.T) {
 			}
 			if !l0NoteHasCategoryB(b.Note) {
 				t.Errorf("%s：note %q 必须命中理由类别 B（新机场覆盖缺口偏高：「新机场」且「偏高」）", c.id, b.Note)
+			}
+		case "A+B+D":
+			// 去哪儿低价库：粒度不同（A）+ 新机场覆盖缺口偏高（B）+
+			// **已确证为不含税（D）** —— 2026-12-12 起 note 必须明确声明「不含机建与燃油」
+			// （口径已确证为不含税，就不能再只写「聚合参考价」而不提税口径）。
+			if !l0NoteHasCategoryA(b.Note) {
+				t.Errorf("%s：note %q 必须命中理由类别 A（粒度不同）", c.id, b.Note)
+			}
+			if !l0NoteHasCategoryB(b.Note) {
+				t.Errorf("%s：note %q 必须命中理由类别 B（新机场覆盖缺口偏高：「新机场」且「偏高」）", c.id, b.Note)
+			}
+			if !l0NoteHasCategoryD(b.Note) {
+				t.Errorf("%s：note %q 必须命中理由类别 D（已确证为不含税：明确写「不含机建」与「燃油」）", c.id, b.Note)
+			}
+			if l0NoteHasCategoryC(b.Note) {
+				t.Errorf("%s：note %q 落成了类别 C（口径未确证），但该渠道口径已实测确证为不含税", c.id, b.Note)
 			}
 		case "A":
 			if !l0NoteHasCategoryA(b.Note) {
@@ -901,7 +918,7 @@ func TestL0_TCAC2_12_NoSemanticEquivalenceClaimAcrossChannels(t *testing.T) {
 		}
 	}
 
-	// 去哪儿（route_min）落 A+B；飞猪国内落 C。
+	// 去哪儿（route_min）落 A+B；飞猪国内落 D（2026-12-12 起口径已实测确证为不含税）。
 	ql, ok := price.BasisOf(channelid.QunarLowprice)
 	if !ok {
 		t.Fatalf("%s：常量表里没有这个渠道", channelid.QunarLowprice)
@@ -913,8 +930,11 @@ func TestL0_TCAC2_12_NoSemanticEquivalenceClaimAcrossChannels(t *testing.T) {
 	if !l0NoteHasCategoryA(ql.Note) || !l0NoteHasCategoryB(ql.Note) {
 		t.Errorf("%s：note %q 必须同时命中 A 与 B", channelid.QunarLowprice, ql.Note)
 	}
-	if !l0NoteHasCategoryC(fd.Note) {
-		t.Errorf("%s：note %q 必须命中 C", channelid.FliggyDomestic, fd.Note)
+	if !l0NoteHasCategoryD(fd.Note) {
+		t.Errorf("%s：note %q 必须命中 D（已确证为不含税：明确写「不含机建」与「燃油」）", channelid.FliggyDomestic, fd.Note)
+	}
+	if l0NoteHasCategoryC(fd.Note) {
+		t.Errorf("%s：note %q 落成了类别 C（口径未确证），但该渠道口径已实测确证为不含税", channelid.FliggyDomestic, fd.Note)
 	}
 
 	// 两条的 comparable 都必须是 false。
@@ -922,7 +942,7 @@ func TestL0_TCAC2_12_NoSemanticEquivalenceClaimAcrossChannels(t *testing.T) {
 		t.Errorf("%s：comparable 必须为 false", channelid.QunarLowprice)
 	}
 	if price.BasisComparable(channelid.FliggyDomestic) {
-		t.Errorf("%s：comparable 必须为 false（口径未确证）", channelid.FliggyDomestic)
+		t.Errorf("%s：comparable 必须为 false（确证 ≠ 可比：公式只认 tax_included）", channelid.FliggyDomestic)
 	}
 
 	// 飞猪国内未确证不得断言含税。
@@ -959,8 +979,15 @@ func TestL0_TCAC2_13_ReasonAndFieldsAreSelfConsistent(t *testing.T) {
 				t.Errorf("%s：note %q 必须命中 A", b.Channel, b.Note)
 			}
 		case channelid.FliggyDomestic:
-			if !l0NoteHasCategoryC(b.Note) {
-				t.Errorf("%s：note %q 必须命中 C（口径未确证）", b.Channel, b.Note)
+			// 飞猪国内：2026-12-12 起口径已实测确证为不含税 ⇒ 落 D（明确声明不含机建与燃油），
+			// 且**不得**再落 C（那是「口径未确证」的措辞）。
+			if !l0NoteHasCategoryD(b.Note) {
+				t.Errorf("%s：note %q 必须命中 D（已确证为不含税：明确写「不含机建」与「燃油」）",
+					b.Channel, b.Note)
+			}
+			if l0NoteHasCategoryC(b.Note) {
+				t.Errorf("%s：note %q 落成了类别 C（口径未确证），但该渠道口径已实测确证为不含税",
+					b.Channel, b.Note)
 			}
 		case channelid.QunarList:
 			// 去哪儿列表：口径已实测确证为不含税（V2′）⇒ 落 D（明确声明不含机建与燃油），

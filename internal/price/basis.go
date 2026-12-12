@@ -46,7 +46,7 @@ var bases = []Basis{
 		Label:              "去哪儿低价库",
 		Kind:               KindRouteMin,
 		PriceBasis:         PriceBasisTaxExcluded,
-		Note:               "去哪儿为航线级聚合参考价，新机场可能偏高",
+		Note:               "去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高",
 		TaxConfirmed:       true,
 		DefaultDetailLevel: DetailLevelLowest,
 	},
@@ -60,12 +60,16 @@ var bases = []Basis{
 		DefaultDetailLevel: DetailLevelList,
 	},
 	{
+		// fliggy_domestic 的含税口径已于 2026-12-12 实测确证为**不含税**：
+		// 跨渠道对齐（与已确证是票面价的去哪儿列表价按航班号对齐，85 条样本）
+		// ⇒ price 与票面价是同一个量 ⇒ tax_excluded。
+		// ⚠️ **确证 ≠ 可比**：公式只认 tax_included ⇒ comparable 仍为 false。
 		Channel:            channelid.FliggyDomestic,
 		Label:              "飞猪国内",
 		Kind:               KindFlightDetail,
-		PriceBasis:         PriceBasisTaxUnknown,
-		Note:               "飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价",
-		TaxConfirmed:       false,
+		PriceBasis:         PriceBasisTaxExcluded,
+		Note:               "飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论",
+		TaxConfirmed:       true,
 		DefaultDetailLevel: DetailLevelList,
 	},
 	{
@@ -251,10 +255,19 @@ func parsePriceBasisConclusion(raw []byte) PriceBasis {
 
 // FliggyPriceBasisConfirmed 报告飞猪国内的含税口径是否已实测确证。
 //
-// 已确证（含税）时，bases 里该渠道的 priceBasis 必须是 tax_included，
-// 且 comparable 由公式自动变为 true（PRD §3.2 / AC-2.13）。
+// 「已确证」= 结论文档给出的取值不是 tax_unknown（含税 tax_included 与不含税 tax_excluded 都算确证）；
+// 判不出来（tax_unknown）才是未确证。
+//
+// ⚠️ **语义于 2026-12-12 与同族函数对齐**（此前本函数返回「== tax_included」，
+// 与 `QunarListPriceBasisConfirmed` / `QunarLowpricePriceBasisConfirmed` 的
+// 「!= tax_unknown」不一致）。对齐的原因是**实测结论是「不含税」**：
+// 若仍按「== tax_included」判定，「已确证」会误报成 false，与
+// bases 里的 `TaxConfirmed` 字段（口径是否已实测确证）自相矛盾。
+//
+// 注意：**确证 ≠ 可比** —— 公式只认 tax_included（PRD §3.2 / AC-2.10），
+// 所以本渠道确证为 tax_excluded 后 comparable 仍为 false。
 func FliggyPriceBasisConfirmed() bool {
-	return ExpectedFliggyDomesticPriceBasis() == PriceBasisTaxIncluded
+	return ExpectedFliggyDomesticPriceBasis() != PriceBasisTaxUnknown
 }
 
 // QunarListPriceBasisDocPath 是去哪儿列表含税口径的实测结论文档路径（相对仓库根目录）。

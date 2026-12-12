@@ -656,7 +656,7 @@ func TestContract_QunarQuoteStampsFixedBasis(t *testing.T) {
 	if q.PriceBasis != price.PriceBasisTaxExcluded {
 		t.Errorf("PriceBasis = %q，期望 %q", q.PriceBasis, price.PriceBasisTaxExcluded)
 	}
-	if q.Note != "去哪儿为航线级聚合参考价，新机场可能偏高" {
+	if q.Note != "去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高" {
 		t.Errorf("Note = %q，期望 PRD §3.2 原文", q.Note)
 	}
 	if q.DetailLevel != price.DetailLevelLowest {

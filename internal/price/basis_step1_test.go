@@ -8,11 +8,18 @@ import (
 	"flight-mcp/internal/channelid"
 )
 
-// fliggyDomesticUnconfirmedNote 是飞猪国内「口径未确证」状态下的固定文案（PRD §3.2 当前文案）。
+// fliggyDomesticUnconfirmedNote 是飞猪国内「口径未确证」状态下的固定文案（PRD §3.2 旧档位文案）。
 //
 // 口径实测确证后（Step 3 回填）该渠道的固定文案必须随回填切换（PRD AC-2.13 第 4 条），
 // 因此这条文案只在未确证状态下逐字断言。
+//
+// ⚠️ **不要跟着口径回填一起改** —— 它的作用是「口径一旦确证，note 必须换掉、
+// 不许继续用这句」。当前档位见 fliggyDomesticConfirmedNote。
 const fliggyDomesticUnconfirmedNote = "飞猪价格含税口径待实测确证，跨渠道报价不得宣称语义等价"
+
+// fliggyDomesticConfirmedNote 是飞猪国内「口径已实测确证为不含税」状态下的固定文案
+// （PRD §3.2 当前文案，2026-12-12 起）。
+const fliggyDomesticConfirmedNote = "飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论"
 
 // TestBasisTableVerbatim 逐字锁住 per-channel 口径常量表（PRD §3.2 / AC-2.8 / AC-2.9 / AC-2.11）。
 func TestBasisTableVerbatim(t *testing.T) {
@@ -30,7 +37,7 @@ func TestBasisTableVerbatim(t *testing.T) {
 			label:        "去哪儿低价库",
 			kind:         KindRouteMin,
 			priceBasis:   PriceBasisTaxExcluded,
-			note:         "去哪儿为航线级聚合参考价，新机场可能偏高",
+			note:         "去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高",
 			taxConfirmed: true,
 			detailLevel:  DetailLevelLowest,
 		},
@@ -120,6 +127,10 @@ func TestBasisTableVerbatim(t *testing.T) {
 		if fd.Note == fliggyDomesticUnconfirmedNote {
 			t.Errorf("%s：口径已确证为 %q，固定文案必须随回填切换，不能继续用未确证文案",
 				channelid.FliggyDomestic, wantBasis)
+		}
+		if fd.Note != fliggyDomesticConfirmedNote {
+			t.Errorf("%s：口径已确证为 %q，note 期望逐字 %q，实际 %q",
+				channelid.FliggyDomestic, wantBasis, fliggyDomesticConfirmedNote, fd.Note)
 		}
 	}
 	if fd.DefaultDetailLevel != DetailLevelList {
@@ -222,8 +233,9 @@ func TestExpectedFliggyDomesticPriceBasisMatchesTable(t *testing.T) {
 	if b.PriceBasis != want {
 		t.Errorf("%s：priceBasis = %q，推导出的期望值 = %q，两者必须一致", channelid.FliggyDomestic, b.PriceBasis, want)
 	}
-	if got, want := FliggyPriceBasisConfirmed(), want == PriceBasisTaxIncluded; got != want {
-		t.Errorf("%s：FliggyPriceBasisConfirmed = %v，期望 %v", channelid.FliggyDomestic, got, want)
+	if got, want := FliggyPriceBasisConfirmed(), want != PriceBasisTaxUnknown; got != want {
+		t.Errorf("%s：FliggyPriceBasisConfirmed = %v，期望 %v（结论不为 tax_unknown 即为「已确证」）",
+			channelid.FliggyDomestic, got, want)
 	}
 }
 
@@ -349,8 +361,8 @@ func TestStampSetsFixedValues(t *testing.T) {
 	if q.PriceBasis != PriceBasisTaxExcluded {
 		t.Errorf("priceBasis = %q，期望 %q", q.PriceBasis, PriceBasisTaxExcluded)
 	}
-	if q.Note != "去哪儿为航线级聚合参考价，新机场可能偏高" {
-		t.Errorf("note = %q，期望逐字 %q", q.Note, "去哪儿为航线级聚合参考价，新机场可能偏高")
+	if q.Note != "去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高" {
+		t.Errorf("note = %q，期望逐字 %q", q.Note, "去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高")
 	}
 	if q.DetailLevel != DetailLevelLowest {
 		t.Errorf("detailLevel = %q，期望 %q", q.DetailLevel, DetailLevelLowest)
