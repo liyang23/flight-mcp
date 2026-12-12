@@ -303,8 +303,9 @@ func TestQunarList_HappyPath(t *testing.T) {
 	if first.Note != "来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低" {
 		t.Errorf("固定口径提示文案被改动了：%q", first.Note)
 	}
-	if price.QuoteComparable(first) {
-		t.Error("qunar_list 的 comparable 必须为 false")
+	// ⚠️ **v1.18**：公式第二条件改成「口径已确证」⇒ qunar_list（明细级 + tax_excluded）现在可比。
+	if !price.QuoteComparable(first) {
+		t.Error("qunar_list 的 comparable 必须为 true（明细级 + 口径已确证为不含税）")
 	}
 	if first.TotalCents != 78000 {
 		t.Errorf("总价 = %d 分，期望 78000", first.TotalCents)

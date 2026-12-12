@@ -44,9 +44,11 @@
   另：V2′ 的判别结果与**上游自己的明示声明**（第 1 条）**相互独立地互证**，不是单边推断。
   ⇒ **本轮下判断为「不含税」**（owner 2026-12-07 授权 V2′；口径裁定依据见上）。
 - **推论**（由唯一公式自动得出，适配器不参与判定）：
-  `comparable = (kind == flight_detail && priceBasis == tax_included)`
-  ⇒ 去哪儿列表当前 `kind = flight_detail`、`priceBasis = tax_excluded` ⇒ **`comparable = false`**，
-  该渠道报价**仍不参与跨渠道 cheapest 结论**（**公式只认 `tax_included`，不许绕过**）。
+  `comparable = (kind == flight_detail && priceBasis != tax_unknown)`
+  ⇒ 去哪儿列表当前 `kind = flight_detail`、`priceBasis = tax_excluded`（**口径已确证**）⇒
+  **`comparable = true`** ⇒ 该渠道报价**参与**跨渠道 cheapest 结论
+  （**但只在同一 `priceBasis` 的报价内** —— PRD v1.18 / §3.4 前提 2 的**同口径分组**：
+  首批两条明细级渠道都是 `tax_excluded` ⇒ 彼此同口径、可以比；与低价库的 `route_min` 仍不可比）。
 - **对外固定文案（逐字，不得改写）**：「来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低」
   —— 写在 `internal/price` 的常量表里，由 `price.Stamp` 盖到每一条该渠道报价上。
 - **对外总价的来源**：**解码后** `data.flights[].totalPrice`（回退 `minPrice`）——
@@ -108,7 +110,7 @@
 > 两件事**正交** ⇒ **F3 的销账不改变税口径结论**（仍是不含税、`comparable` 仍 `false`）。
 > **销账口径 = 「未观察到账号级优惠」**（不是「已证明不存在」），
 > 依据与限制见上表 F3 行与台账「四十四」/「四十五」。
-> ⚠️ **销账不等于放行跨渠道比价**：`comparable` 由公式 `comparable = (kind == flight_detail && priceBasis == tax_included)`
+> ⚠️ **销账不等于放行跨渠道比价**：`comparable` 由公式 `comparable = (kind == flight_detail && priceBasis != tax_unknown)`
 > 自动得出 ⇒ `tax_excluded` ⇒ **恒 `false`** ⇒ 该渠道**仍不参与跨渠道 cheapest 结论**。
 
 ## 验证方法（真实上游对照；需 owner 授权）
@@ -120,8 +122,8 @@
   取同一天、同一条航班，在**能给出「票面价 + 税费」两段展示**的数据源（航司官网 / 下单页明细）
   与去哪儿列表的 `totalPrice` 对照：
   - 若列表价 ≈ 票面价 + 税费 ⇒ **含税**；
-  - 若列表价 ≈ 票面价 ⇒ **不含税**（此时对外 `priceBasis` 应为 `tax_excluded`，
-    但**按公式 `comparable` 仍为 `false`** —— 公式只认 `tax_included`）。
+  - 若列表价 ≈ 票面价 ⇒ **不含税**（此时对外 `priceBasis` 应为 `tax_excluded`；
+    **v1.18 起**公式第二条件是「口径已确证」⇒ 确证为不含税**照样可比**）。
   - **V2′ 与 V1′（若 F5 取到样本）两条都成立才下判断**（与飞猪同一条纪律）：
     **F5 已取样且被证伪 ⇒ V1′ 结构性不存在 ⇒ 纪律退化为「V2′ 成立即可下判断」**（裁定见「结论」段）。
   - **本轮实际走的是「下单页明细」这条路**（文档点名的两个数据源之一）：

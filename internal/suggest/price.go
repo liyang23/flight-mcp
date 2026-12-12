@@ -36,8 +36,12 @@ func (p PriceIndex) Entries() []IndexEntry {
 // 取价同时回填各段时长与总时长，并推导 DurationKnown（PRD §4.5）：
 // 时长只有在**每一段**都命中了带真实时长的索引条目时才算已知。
 //
-// Comparable 恒按 PRD §3.2 的公式判定：comparable = (kind == flight_detail && priceBasis == tax_included)。
+// Comparable 恒按 PRD §3.2 的公式判定：comparable = (kind == flight_detail && priceBasis != tax_unknown)
+// （PRD v1.18：第二条件由「必须含税」改为「口径已确证」）。
 // 口径取自渠道常量表（internal/price），本包不另写一份。
+//
+// ⚠️ **同口径约束**（PRD §3.4 前提 2）：本方案的各段可能取自不同渠道，
+// 而不同渠道可能是不同税口径 ⇒ **混口径的段拼在一起 ⇒ 总价不可比**（见 priceLegs）。
 func PriceOption(idx PriceIndex, opt Option) PricedOption {
 	out := PricedOption{
 		Option: opt,
@@ -66,7 +70,8 @@ type legPricing struct {
 	TotalCents int64
 	// DurationMin 是查得到的段的总时长（分钟）。
 	DurationMin int
-	// Comparable 表示查得到的每一段都可比（PRD §3.2 的公式）。
+	// Comparable 表示查得到的每一段都可比（PRD §3.2 的公式），
+	// **且各段的税口径一致**（PRD §3.4 前提 2 的同口径约束）。
 	Comparable bool
 	// DurationKnown 表示时长可核验：每一段都命中了带真实时长的条目，
 	// 且中转段的停留时长算得出来（PRD §4.5 / §5.5）。
@@ -83,6 +88,10 @@ type legPricing struct {
 // 不是「0 分钟」，更不许把 0 原样带进出参层。
 func priceLegs(idx PriceIndex, legs []Leg) legPricing {
 	p := legPricing{Comparable: true, DurationKnown: true}
+	// basis 是本方案各段的价格口径（PRD §3.4 前提 2 的**同口径**约束）。
+	// 各段可能取自**不同渠道**（索引里有多个渠道的条目），而不同渠道可能是不同税口径
+	// ⇒ 混口径的段拼在一起会得出一个「混合总价」⇒ 不可比。
+	basis := price.PriceBasis("")
 	for i := range legs {
 		entry, ok := idx.lowestForLeg(legs[i].Dep, legs[i].Arr, legs[i].Date, i)
 		if !ok {
@@ -94,6 +103,13 @@ func priceLegs(idx PriceIndex, legs []Leg) legPricing {
 		p.TotalCents += entry.TotalCents
 		if !entryComparable(entry) {
 			p.Comparable = false
+		} else if b, ok := entryBasis(entry); ok {
+			if basis == "" {
+				basis = b
+			} else if b != basis {
+				// ⚠️ 两段的口径不同 ⇒ 总价是「混合口径」的 ⇒ 不得对外宣称该总价可比。
+				p.Comparable = false
+			}
 		}
 		if entry.DurationMin <= 0 {
 			// 这条报价没有真实时长 ⇒ 该段时长未知（nil），不是「0 分钟」。
@@ -202,9 +218,20 @@ func (p PriceIndex) lowestWhere(match func(IndexEntry) bool) (IndexEntry, bool) 
 //
 // priceBasis 取自渠道常量表（每渠道一个常量）；未知渠道一律不可比。
 func entryComparable(e IndexEntry) bool {
-	b, ok := price.BasisOf(e.Channel)
+	basis, ok := entryBasis(e)
 	if !ok {
 		return false
 	}
-	return price.EvaluateComparable(e.Kind, b.PriceBasis)
+	return price.EvaluateComparable(e.Kind, basis)
+}
+
+// entryBasis 取该索引条目所属渠道的**价格口径**（口径来自 internal/price 的唯一常量表）。
+//
+// 渠道不在常量表里时返回 ("", false) —— 该条目**不可比**。
+func entryBasis(e IndexEntry) (price.PriceBasis, bool) {
+	b, ok := price.BasisOf(e.Channel)
+	if !ok {
+		return "", false
+	}
+	return b.PriceBasis, true
 }

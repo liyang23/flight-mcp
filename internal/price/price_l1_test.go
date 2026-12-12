@@ -65,7 +65,7 @@ var l1PriceRows = []l1PriceRow{
 		label:        "去哪儿列表",
 		kind:         price.KindFlightDetail,
 		basis:        price.PriceBasisTaxExcluded,
-		comparable:   false,
+		comparable:   true,
 		detail:       price.DetailLevelList,
 		note:         "来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低",
 		taxConfirmed: true,
@@ -75,9 +75,9 @@ var l1PriceRows = []l1PriceRow{
 		label:        "飞猪国内",
 		kind:         price.KindFlightDetail,
 		basis:        price.PriceBasisTaxExcluded,
-		comparable:   false,
+		comparable:   true,
 		detail:       price.DetailLevelList,
-		note:         "飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论",
+		note:         "飞猪为票面价口径，不含机建与燃油；与航线级聚合价粒度不同，不可直接相减",
 		taxConfirmed: true,
 	},
 	{
@@ -104,8 +104,11 @@ var l1PriceRows = []l1PriceRow{
 
 // l1FormulaRe 解析 price.ComparableFormula 的受限语法：
 //
-//	comparable = (kind == flight_detail && priceBasis == tax_included)
-var l1FormulaRe = regexp.MustCompile(`^comparable\s*=\s*\(\s*(\w+)\s*==\s*(\w+)\s*&&\s*(\w+)\s*==\s*(\w+)\s*\)$`)
+//	comparable = (kind == flight_detail && priceBasis != tax_unknown)
+//
+// ⚠️ **v1.18**：第二条件既可能是 `==` 也可能是 `!=`（公式的第二条件由
+// 「必须含税」改成「口径已确证」）⇒ 正则与求值器都要认这两种写法。
+var l1FormulaRe = regexp.MustCompile(`^comparable\s*=\s*\(\s*(\w+)\s*==\s*(\w+)\s*&&\s*(\w+)\s*(==|!=)\s*(\w+)\s*\)$`)
 
 // l1EvalFormula 按公式字符串本身求值 comparable（不依赖实现侧的 EvaluateComparable，
 // 这样才能证明「常量字符串」与「实现行为」说的是同一件事）。
@@ -114,11 +117,15 @@ func l1EvalFormula(formula string, kind price.Kind, basis price.PriceBasis) (boo
 	if m == nil {
 		return false, fmt.Errorf("公式 %q 不符合受限语法", formula)
 	}
-	kindVar, kindVal, basisVar, basisVal := m[1], m[2], m[3], m[4]
+	kindVar, kindVal, basisVar, op, basisVal := m[1], m[2], m[3], m[4], m[5]
 	if kindVar != "kind" || basisVar != "priceBasis" {
 		return false, fmt.Errorf("公式 %q 的变量名不是 kind / priceBasis", formula)
 	}
-	return string(kind) == kindVal && string(basis) == basisVal, nil
+	basisOK := string(basis) == basisVal
+	if op == "!=" {
+		basisOK = !basisOK
+	}
+	return string(kind) == kindVal && basisOK, nil
 }
 
 // TestL1_PriceBasisTableMatchesInventoryS3 覆盖 L1 新增「渠道能力表 ↔ 清单 §3」（price 侧）：
@@ -196,7 +203,7 @@ func TestL1_PriceAllBasesCoversAllChannelsInStableOrder(t *testing.T) {
 // 常量 price.ComparableFormula 的字符串按其字面求值，必须与 price.EvaluateComparable
 // 与 price.BasisComparable 三者完全一致。
 func TestL1_PriceComparableFormulaConstantIsTheOnlySource(t *testing.T) {
-	const wantFormula = "comparable = (kind == flight_detail && priceBasis == tax_included)"
+	const wantFormula = "comparable = (kind == flight_detail && priceBasis != tax_unknown)"
 	if price.ComparableFormula != wantFormula {
 		t.Errorf("price.ComparableFormula = %q，期望 PRD §3.2 / AC-2.10 的 %q", price.ComparableFormula, wantFormula)
 	}

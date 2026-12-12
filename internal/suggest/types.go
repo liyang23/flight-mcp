@@ -290,7 +290,7 @@ type OptionPrice struct {
 	// TotalCents 是取价总额（分）。
 	TotalCents int64
 	// Comparable 表示该总价能否参与跨渠道比价结论。
-	// 恒按 PRD §3.2 的公式判定：comparable = (kind == flight_detail && priceBasis == tax_included)；
+	// 恒按 PRD §3.2 的公式判定：comparable = (kind == flight_detail && priceBasis != tax_unknown)；
 	// 某段查不到价时恒为 false。
 	Comparable bool
 }

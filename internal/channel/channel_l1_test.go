@@ -15,7 +15,7 @@ import (
 // 覆盖用例：L1 新增「渠道能力表 ↔ 清单 §3」（用例集里暂无对应 TC，故本条在报告里单列为 L1 新增）。
 //
 // 断言的五组口径：
-//   ① `comparable` 与常量 price.ComparableFormula（comparable = (kind == flight_detail && priceBasis == tax_included)）求值一致；
+//   ① `comparable` 与常量 price.ComparableFormula（comparable = (kind == flight_detail && priceBasis != tax_unknown)）求值一致；
 //   ② route_min 类渠道的 comparable 恒 false；
 //   ③ fliggy_intl_detail 的 comparable == true 且标记 experimental；
 //   ④ kind 无 unknown、priceBasis 无第四种取值；
@@ -64,7 +64,7 @@ var l1Rows = []l1ChannelRow{
 		label:        "去哪儿列表",
 		kind:         price.KindFlightDetail,
 		basis:        price.PriceBasisTaxExcluded,
-		comparable:   false,
+		comparable:   true,
 		detail:       price.DetailLevelList,
 		note:         "来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低",
 		auth:         channel.AuthClassCredential,
@@ -75,9 +75,9 @@ var l1Rows = []l1ChannelRow{
 		label:        "飞猪国内",
 		kind:         price.KindFlightDetail,
 		basis:        price.PriceBasisTaxExcluded,
-		comparable:   false,
+		comparable:   true,
 		detail:       price.DetailLevelList,
-		note:         "飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论",
+		note:         "飞猪为票面价口径，不含机建与燃油；与航线级聚合价粒度不同，不可直接相减",
 		auth:         channel.AuthClassNone,
 		experimental: false,
 	},

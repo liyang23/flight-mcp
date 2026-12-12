@@ -32,11 +32,16 @@
   - 一手证据（采样事实、逐环证据、限制、可复现命令）：
     `docs/handoff-fliggy-v2-price-basis-report.md`。
 - **推论**（由唯一公式自动得出，适配器不参与判定）：
-  `comparable = (kind == flight_detail && priceBasis == tax_included)`
-  ⇒ 飞猪国内当前 `kind = flight_detail`、`priceBasis = tax_excluded` ⇒ **`comparable = false`**，
-  飞猪的报价**不参与跨渠道 cheapest 结论**（**确证 ≠ 可比** —— 公式只认 `tax_included`）。
-- **对外固定文案（逐字，不得改写）**：「飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论」
+  `comparable = (kind == flight_detail && priceBasis != tax_unknown)`
+  ⇒ 飞猪国内当前 `kind = flight_detail`、`priceBasis = tax_excluded`（**口径已确证**）⇒
+  **`comparable = true`** ⇒ 该渠道的报价**参与**跨渠道 cheapest 结论。
+  ⚠️ **但「参与」不等于「可以和任意渠道比」**：cheapest 只在**同一 `priceBasis`** 的报价里选
+  （PRD v1.18 / §3.4 前提 2 的**同口径分组**）⇒ 首批三条国内渠道全是 `tax_excluded`
+  ⇒ 彼此**同口径**，可以比。
+- **对外固定文案（逐字，不得改写）**：「飞猪为票面价口径，不含机建与燃油；与航线级聚合价粒度不同，不可直接相减」
   —— 写在 `internal/price` 的常量表里，由 `price.Stamp` 盖到每一条飞猪报价上。
+  ⚠️ **文案里不得出现「同口径」「可直接比较」等宣称等价的措辞**（AC-2.12 的禁词表）
+  ⇒ 「能不能比」不写进固定文案，由 skill 在运行时按实际数据的 `priceBasis` 判断。
 - **对外总价的来源**：只有 `cabin.price` / `cabin.ticketPrice` **两级**
   （PRD §3.3 + AC-2.3；PM 裁定 2026-12-06）。**`buildPrice` 不作对外总价**，
   只作独立字段透出，不参与排序、不可用于跨渠道比价；且它**不是逐航班量**（见上）。
@@ -70,10 +75,13 @@
 
 ## 跨渠道比价规则
 
-1. **当前**：飞猪国内 `comparable = false` ⇒
-   - 不参与跨渠道 cheapest 结论（`price.Cheapest` 只在可比集里选）；
-   - **不得对外宣称与其他渠道的价格语义等价**（不同渠道的税口径可能不同）；
-   - 飞猪国内报价**只能**在飞猪国内内部比价（同一渠道内按 `totalPrice` 升序）。
+1. **当前（v1.18 起）**：飞猪国内 `comparable = **true**`（明细级 + 口径已确证）⇒
+   - **参与**跨渠道 cheapest 结论，但**只在同一 `priceBasis` 的报价内**
+     （§3.4 前提 2 的**同口径分组**：首批两条明细级渠道都是 `tax_excluded` ⇒ 彼此同口径、可以比）；
+   - **不得对外宣称与不同税口径的报价语义等价**（不同 `priceBasis` 的报价不得混进同一个「最便宜」结论）；
+   - 飞猪国内报价**既可**在飞猪国内内部比价（同一渠道内按 `totalPrice` 升序），
+     **也可**与同口径的其他明细级渠道比价 —— 但「同口径」这件事**必须由运行时按实际 `priceBasis` 判定**
+     （固定文案不得宣称可比，AC-2.12）。
    - **`buildPrice` 不可用于任何比价**：它**不是这条航班的价**（按航司/舱位固定的起价），
      与对外总价不是同一口径（PM 裁定 2026-12-06；2026-12-12 实测补充）。
 2. **对外文案**：固定用常量表里的那句「飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论」，
@@ -124,8 +132,9 @@ F1/F2 判「不含税」，F3 的问法作废（`buildPrice` 不是逐航班量�
    契约测试会比对「文档推导值 ↔ 常量表 ↔ comparable 公式推导值」，不一致即失败。
 
 **判定为不含税后的回填动作**：同上，但 `priceBasis = tax_excluded`；
-注意 `comparable` 公式要求 `priceBasis == tax_included`，所以**不含税时 `comparable` 仍为 false**
-（公式不允许被绕过）。
+注意 `comparable` 公式（**v1.18 起**）要求 `priceBasis != tax_unknown`（**口径已确证**），
+所以**不含税时 `comparable` 为 true**（v1.17 之前公式要求 `priceBasis == tax_included`，
+那时不含税 ⇒ 恒 false）。
 
 ## 记录
 

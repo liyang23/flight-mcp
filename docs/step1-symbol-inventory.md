@@ -381,7 +381,7 @@ func (r *Runner) Run(ctx context.Context, ch channelid.ID) ([]credential.CookieP
 
 ### `internal/channel`
 
-来源 commit（该包非测试文件的最近改动）：`c945c8e`
+来源 commit（该包非测试文件的最近改动）：`42b3ad0`
 
 ```
 package channel // import "flight-mcp/internal/channel"
@@ -552,12 +552,11 @@ func (r *Registry) Register(a Adapter) error
 
 func (r *Registry) Registered() []channelid.ID
     Registered 返回已登记直连适配器的渠道标识，顺序稳定（按 All() 的顺序）。
-
 ```
 
 ### `internal/channel/fliggy`
 
-来源 commit（该包非测试文件的最近改动）：`910dc7d`
+来源 commit（该包非测试文件的最近改动）：`42b3ad0`
 
 ```
 package fliggy // import "flight-mcp/internal/channel/fliggy"
@@ -584,8 +583,10 @@ Package fliggy 是飞猪渠道适配器（国内线）：免签名、免登录�
     2026-12-06，否则用户看到的总价会低于真实到手价），只作独立字段返回， **不参与排序**（AC-2.3），也**不可用于跨渠道比价**。
   - 飞猪国内**没有单独的税费字段**：对外总价就是上游给的那个到手价， 票面/税的拆分拿不到 ⇒ tax = 0、priceBreakdownKnown
     = false。
-  - **含税口径至今没有实测结论**（PRD §3.3 脚注 ①）：本包不宣称含税， priceBasis 由 internal/price
-    的唯一常量表给出（当前 tax_unknown）， 结论与验证方法见 docs/fliggy-price-basis.md。
+  - **含税口径已于 2026-12-12 实测确证为「不含税」**（PRD §3.3 脚注 ①）：
+    对外总价是**票面价**（不含机建与燃油）；本包不宣称含税， priceBasis 由 internal/price
+    的唯一常量表给出（当前 tax_excluded）， 结论与验证方法见 docs/fliggy-price-basis.md
+    （一手证据：docs/handoff-fliggy-v2-price-basis-report.md）。
 
 # 并发
 
@@ -823,12 +824,11 @@ type SearchResult struct {
 
 func (r SearchResult) Quotes(observedAt time.Time) ([]price.Quote, error)
     Quotes 把有价的航班盖成归一化报价（无价的航班不出现，PRD §3.2：不留 null 占位）。
-
 ```
 
 ### `internal/channel/qunar`
 
-来源 commit（该包非测试文件的最近改动）：`58e38ea`
+来源 commit（该包非测试文件的最近改动）：`42b3ad0`
 
 ```
 package qunar // import "flight-mcp/internal/channel/qunar"
@@ -1054,7 +1054,6 @@ type QueryResult struct {
 	DroppedCombinations int
 }
     QueryResult 是一次低价查询的结果。
-
 ```
 
 ### `internal/channelid`
@@ -2555,7 +2554,7 @@ type TripInput struct {
 
 ### `internal/price`
 
-来源 commit（该包非测试文件的最近改动）：`c42dac3`
+来源 commit（该包非测试文件的最近改动）：`42b3ad0`
 
 ```
 package price // import "flight-mcp/internal/price"
@@ -2566,7 +2565,7 @@ Package price 负责报价的归一化与口径语义。
 
     kind        报价粒度：flight_detail（明细级）/ route_min（航线级聚合价）/ unknown（出现即 bug）
     priceBasis  含税口径：tax_included / tax_excluded / tax_unknown，每渠道一个常量
-    comparable  恒等于 (kind == flight_detail && priceBasis == tax_included)
+    comparable  恒等于 (kind == flight_detail && priceBasis != tax_unknown)
     note        口径提示文案；comparable=false 或 kind=route_min 时必须非空
 
 comparable 的判定与 per-channel priceBasis 常量表只在本包实现一处（basis.go）， aggregate
@@ -2576,11 +2575,23 @@ comparable 的判定与 per-channel priceBasis 常量表只在本包实现一处
 
 CONSTANTS
 
-const ComparableFormula = "comparable = (kind == flight_detail && priceBasis == tax_included)"
-    ComparableFormula 是 comparable 的唯一公式字符串（PRD v1.3 定稿，PRD §3.2 / AC-2.10）。
+const ComparableFormula = "comparable = (kind == flight_detail && priceBasis != tax_unknown)"
+    ComparableFormula 是 comparable 的唯一公式字符串（PRD v1.18 定稿，PRD §3.2 / AC-2.10）。
 
     它与 reference/channel-facts.yaml 的 meta.comparable_formula 是同一条公式： yaml
     是事实侧的可读副本，本常量是 Go 侧的事实源，契约测试锁住两者一致。
+
+    ⚠️ **v1.18 的口径变更**（owner 2026-12-12 裁「方案 B」）： 公式的第二条件由「`priceBasis
+    == tax_included`」改为「**`priceBasis != tax_unknown`**」，
+    判据从「**必须含税**」改成「**口径已实测确证**」。
+
+    为什么要改：首批三条国内渠道的含税口径**现已全部实测确证为「不含税」** （`qunar_lowprice` / `qunar_list`
+    / `fliggy_domestic` 全是 `tax_excluded`）⇒ 旧公式**永不命中** ⇒ 首批的 `cheapest`
+    结构性为 `null`（**实测结果，不是未完成的缺口**）。 而「可比」的真正前提是「**与被比较的报价同口径**」，不是「必须含税」——
+    当所有渠道都是票面价时，它们彼此**本来就是同口径**。
+
+    ⚠️ **「同口径」这条约束靠公式表达不出来**（布尔值说不了「相对于谁」）⇒ 由 `Cheapest` 的**同口径分组**落实（PRD §3.4
+    前提 2）：只在**同一 `priceBasis`** 的报价里选， 不同税口径的报价**不得放进同一个「最便宜」结论**。
 
 const CurrencyCNY = "CNY"
     CurrencyCNY 是唯一支持的币种。
@@ -2606,10 +2617,10 @@ FUNCTIONS
 func BasisComparable(id channelid.ID) bool
     BasisComparable 按渠道常量表推导该渠道的可比性。
 
-    route_min 类渠道（qunar_lowprice、fliggy_intl_calendar）恒 false； fliggy_domestic
-    因含税口径未确证（tax_unknown）恒 false； qunar_list 的口径已确证为 tax_excluded（票面价不含机建与燃油）⇒
-    公式只认 tax_included ⇒ 仍为 false； fliggy_intl_detail 为 flight_detail +
-    tax_included，按公式为 true。
+    route_min 类渠道（qunar_lowprice、fliggy_intl_calendar）恒 false —— **粒度**不同
+    （「某航线当日最低价」与「某条航班价」不是同一个东西），与税口径无关； 明细级且口径已确证的渠道（qunar_list、fliggy_domestic
+    均为 tax_excluded； fliggy_intl_detail 为 tax_included）为 true ——
+    但**是否真的能与别的渠道互比， 还要看同一次查询里有没有别的口径组**（见 Cheapest 的同口径分组，PRD §3.4 前提 2）。
 
 func CentsToYuan(cents int64) float64
     CentsToYuan 把整数分换算回「元」。
@@ -2635,8 +2646,16 @@ func EvaluateComparable(kind Kind, priceBasis PriceBasis) bool
 func FliggyPriceBasisConfirmed() bool
     FliggyPriceBasisConfirmed 报告飞猪国内的含税口径是否已实测确证。
 
-    已确证（含税）时，bases 里该渠道的 priceBasis 必须是 tax_included， 且 comparable 由公式自动变为
-    true（PRD §3.2 / AC-2.13）。
+    「已确证」= 结论文档给出的取值不是 tax_unknown（含税 tax_included 与不含税 tax_excluded 都算确证）；
+    判不出来（tax_unknown）才是未确证。
+
+    ⚠️ **语义于 2026-12-12 与同族函数对齐**（此前本函数返回「== tax_included」， 与
+    `QunarListPriceBasisConfirmed` / `QunarLowpricePriceBasisConfirmed` 的 「!=
+    tax_unknown」不一致）。对齐的原因是**实测结论是「不含税」**： 若仍按「== tax_included」判定，「已确证」会误报成
+    false，与 bases 里的 `TaxConfirmed` 字段（口径是否已实测确证）自相矛盾。
+
+    注意：**确证 ≠ 可比** —— 公式只认 tax_included（PRD §3.2 / AC-2.10）， 所以本渠道确证为
+    tax_excluded 后 comparable 仍为 false。
 
 func ParseYuanToCents(s string) (int64, error)
     ParseYuanToCents 解析上游给的「元」字符串并换算成整数分。
@@ -2747,10 +2766,21 @@ func Cheapest(offers []Offer) *Offer
     kind == flight_detail，可比集内部天然同 kind， 不会出现 route_min 与 flight_detail
     混进同一个「最便宜」结论（AC-2.10）。
 
+    ⚠️ **同口径分组**（PRD v1.18 / §3.4 前提 2，owner 2026-12-12 裁「方案 B」）： comparable
+    的公式第二条件是「**口径已确证**」（`priceBasis != tax_unknown`）， 它**不再保证**可比集内部的税口径一致 ⇒
+    **只在同一 `priceBasis` 的报价子集内选**， 不同税口径的报价**不得放进同一个「最便宜」结论**。
+
+    一次查询里出现多个口径组时（首批不会：三条国内渠道全是 `tax_excluded`； 二期国际两渠道是 `tax_included`）⇒
+    取**条数最多**的那一组， **并列时取 `priceBasis` 字典序小的那一组**（保证结果确定、可测）。
+    其余组的报价**照常出现在列表里**（不藏起来），只是不进 cheapest。
+
 func CheapestAny(offers []Offer) *Offer
     CheapestAny 取列表里价格最低的一条（任何 kind 都算）。
 
     用途是显式暴露「更低但口径/粒度不可比」的价：不可比不等于可以藏起来 （PRD §3.2 第 4 条 / AC-1.7）。最低价相同时按同样的三键定序。
+
+    ⚠️ **它不分组**：它的用途就是「把更低的那个价显式摆出来」⇒ 取的是**整个列表**的最低价 （含不可比的），并由 `kind` 与 `note`
+    说明它的口径。
 
 func SortOffers(offers []Offer) []Offer
     SortOffers 按三键排序并返回新切片（不改动入参）。
@@ -2972,7 +3002,6 @@ type Segment struct {
 
     DurationMin 为 nil = 该航段拿不到真实起降时刻（**不是**「0 分钟」， PRD §7.6）；出参层直接照抄这个指针，nil
     序列化成 null。
-
 ```
 
 ### `internal/qunarlist`
@@ -3395,7 +3424,7 @@ type Result struct {
 
 ### `internal/suggest`
 
-来源 commit（该包非测试文件的最近改动）：`4b43523`
+来源 commit（该包非测试文件的最近改动）：`42b3ad0`
 
 ```
 package suggest // import "flight-mcp/internal/suggest"
@@ -3726,7 +3755,7 @@ type OptionPrice struct {
 	// TotalCents 是取价总额（分）。
 	TotalCents int64
 	// Comparable 表示该总价能否参与跨渠道比价结论。
-	// 恒按 PRD §3.2 的公式判定：comparable = (kind == flight_detail && priceBasis == tax_included)；
+	// 恒按 PRD §3.2 的公式判定：comparable = (kind == flight_detail && priceBasis != tax_unknown)；
 	// 某段查不到价时恒为 false。
 	Comparable bool
 }
@@ -3766,8 +3795,12 @@ func PriceOption(idx PriceIndex, opt Option) PricedOption
 
     取价同时回填各段时长与总时长，并推导 DurationKnown（PRD §4.5）： 时长只有在**每一段**都命中了带真实时长的索引条目时才算已知。
 
-    Comparable 恒按 PRD §3.2 的公式判定：comparable = (kind == flight_detail &&
-    priceBasis == tax_included)。 口径取自渠道常量表（internal/price），本包不另写一份。
+    Comparable 恒按 PRD §3.2 的公式判定：comparable = (kind == flight_detail
+    && priceBasis != tax_unknown) （PRD v1.18：第二条件由「必须含税」改为「口径已确证」）。
+    口径取自渠道常量表（internal/price），本包不另写一份。
+
+    ⚠️ **同口径约束**（PRD §3.4 前提 2）：本方案的各段可能取自不同渠道， 而不同渠道可能是不同税口径 ⇒ **混口径的段拼在一起 ⇒
+    总价不可比**（见 priceLegs）。
 
 type Suggestion struct {
 	// Label 是候选的标签。
@@ -3837,7 +3870,6 @@ type Violation struct {
 	Detail string `json:"detail"`
 }
     Violation 是一条未满足的规则。
-
 ```
 
 
@@ -3845,7 +3877,7 @@ type Violation struct {
 
 | 包 | 符号 | 语义 |
 |---|---|---|
-| `internal/price` | `ComparableFormula` | comparable 的唯一公式字符串（`comparable = (kind == flight_detail && priceBasis == tax_included)`） |
+| `internal/price` | `ComparableFormula` | comparable 的唯一公式字符串（`comparable = (kind == flight_detail && priceBasis != tax_unknown)`） |
 | `internal/price` | `CurrencyCNY` | 唯一支持的币种 |
 | `internal/price` | `FliggyPriceBasisDocPath` | 飞猪国内含税口径的实测结论文档路径（Step 3 产出，**文件现已存在**：`docs/fliggy-price-basis.md`，结论为「未知（未实测确证）」） |
 | `internal/channelid` | `AirportSuggestSource` | 机场码解析的来源名（`qunar_airport_suggest`） |
@@ -3899,16 +3931,16 @@ type Violation struct {
 
 | 渠道 `go_id` | 渠道标签 | `kind` | `priceBasis` | `comparable` | 默认 `detailLevel` | `note`（固定文案，逐字） |
 |---|---|---|---|---|---|---|
-| `qunar_lowprice` | 去哪儿低价库 | `route_min` | `tax_included`（⚠️ **含税口径未确证**：2026-12-09 重验落在「无法确证」分支 ⇒ 维持现值，owner 拍板；结论见 `docs/qunar-lowprice-price-basis.md`） | **false** | `lowest` | 去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高 |
-| `qunar_list` | 去哪儿列表 | `flight_detail` | `tax_excluded` | **false** | `list` | 来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低 |
-| `fliggy_domestic` | 飞猪国内 | `flight_detail` | `tax_excluded` | **false** | `list` | 飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论 |
+| `qunar_lowprice` | 去哪儿低价库 | `route_min` | `tax_excluded`（✅ **含税口径已确证为不含税**，F6 已销账，2026-12-09 owner 拍板 —— **结构同一性**判据：低价库那个价 == 当日最低条目的 `extparams.lowPrice` == 详情页 `vendors[*].price`，且**同一详情响应带上游自己的 `fuelTax =「以下价格不含机建燃油」`**、`constructionFee` 为空、`fjj` 零命中 ⇒ 那个数就是票面价；结论见 `docs/qunar-lowprice-price-basis.md`） | **false**（`route_min` **恒不可比** —— 因粒度） | `lowest` | 去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高 |
+| `qunar_list` | 去哪儿列表 | `flight_detail` | `tax_excluded` | **true**（明细级 + 口径已确证） | `list` | 来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低 |
+| `fliggy_domestic` | 飞猪国内 | `flight_detail` | `tax_excluded` | **true**（明细级 + 口径已确证） | `list` | 飞猪为票面价口径，不含机建与燃油；与航线级聚合价粒度不同，不可直接相减 |
 | `fliggy_intl_calendar` | 飞猪国际日历 | `route_min` | `tax_included` | **false** | `calendar` | 日期粒度最低价，无起降时刻，仅供国际线日期级比价 |
 | `fliggy_intl_detail` | 飞猪国际明细 | `flight_detail` | `tax_included` | **true** | `list` | 国际线明细级报价（fixture 回放口径） |
 
 **可比性判据（唯一公式，yaml 与 Go 侧共用一份）**：
 
 ```
-comparable = (kind == flight_detail && priceBasis == tax_included)
+comparable = (kind == flight_detail && priceBasis != tax_unknown)
 ```
 
 **枚举固定三值**（不得出现第四种写法）：`kind ∈ {flight_detail, route_min, unknown}`（`unknown` 出现即视为 bug）；`priceBasis ∈ {tax_included, tax_excluded, tax_unknown}`（判不出来填 `tax_unknown`，**不用 `tax_excluded` 兜底**）。
@@ -3988,9 +4020,9 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
   |---|---|---|
   | `internal/apperr` | 12695 | `538c3bb6ac894807` |
   | `internal/cdp` | 4593 | `de82c124bc0b2d6b` |
-  | `internal/channel` | 8404 | `8973b41ea1cd6f7f` |
-  | `internal/channel/fliggy` | 13218 | `f06be7dea19cf60e` |
-  | `internal/channel/qunar` | 11489 | `3ae745b71cde2775` |
+  | `internal/channel` | 8403 | `09263eee6ba09644` |
+  | `internal/channel/fliggy` | 13375 | `fe2de5e611dcfd8d` |
+  | `internal/channel/qunar` | 11488 | `d7fca3dfe69f90aa` |
   | `internal/channelid` | 1943 | `44c79d622d82b9b6` |
   | `internal/channelset` | 2126 | `5789c6480a4b2d0b` |
   | `internal/config` | 2923 | `3ac0e023efa71077` |
@@ -3999,11 +4031,11 @@ comparable = (kind == flight_detail && priceBasis == tax_included)
   | `internal/geo` | 3414 | `dbc2fa9e214551d1` |
   | `internal/httpx` | 6141 | `e74b9b53526cd535` |
   | `internal/mcpserver` | 29902 | `be0424e1e92b5459` |
-  | `internal/price` | 18608 | `2a6f0a971ddb6b40` |
+  | `internal/price` | 21469 | `fda1b0b998885d9a` |
   | `internal/qunarlist` | 6145 | `c8add464c2592678` |
   | `internal/redact` | 3554 | `1ba4b7ae85a960f6` |
   | `internal/sidecar` | 5095 | `a3e9a3ce2245f028` |
-  | `internal/suggest` | 20551 | `d494e11a90e9f79c` |
+  | `internal/suggest` | 20857 | `9f28f386219c7480` |
 
   **复核方式（只读，一条命令即可复现上面这张表）**：
 

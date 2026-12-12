@@ -191,15 +191,17 @@ func TestQunarLowpriceComparableComesFromFormulaOnly(t *testing.T) {
 
 	// 粒度差异是结构性的：route_min 无论口径如何都不可比。
 	if EvaluateComparable(KindRouteMin, PriceBasisTaxIncluded) {
-		t.Errorf("kind = %q 且 priceBasis = %q 时 comparable 必须为 false（公式只认 flight_detail）",
+		t.Errorf("kind = %q 且 priceBasis = %q 时 comparable 必须为 false（公式要求 flight_detail —— **因粒度**，与税口径无关）",
 			KindRouteMin, PriceBasisTaxIncluded)
 	}
 	// 可比的那一格必须是 flight_detail + tax_included。
 	if !EvaluateComparable(KindFlightDetail, PriceBasisTaxIncluded) {
 		t.Errorf("flight_detail + %q 时公式必须推出 comparable = true（AC-2.13）", PriceBasisTaxIncluded)
 	}
-	if EvaluateComparable(KindFlightDetail, PriceBasisTaxExcluded) {
-		t.Errorf("口径为 %q 时 comparable 必须为 false（公式只认 tax_included）", PriceBasisTaxExcluded)
+	// ⚠️ **v1.18**：公式第二条件改成「口径已确证」⇒ flight_detail + tax_excluded **也可比**。
+	// 低价库之所以仍不可比，靠的是 **kind = route_min**（粒度），不是税口径。
+	if !EvaluateComparable(KindFlightDetail, PriceBasisTaxExcluded) {
+		t.Errorf("flight_detail + %q 时公式必须推出 comparable = true（口径已确证即可比）", PriceBasisTaxExcluded)
 	}
 }
 

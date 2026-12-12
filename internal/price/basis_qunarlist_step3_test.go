@@ -139,8 +139,8 @@ func TestQunarListBasisCurrentStateIsTaxExcluded(t *testing.T) {
 	}
 	// comparable 当前必须为 false（由公式推出，见下一条）——**确证 ≠ 可比**：
 	// 公式只认 tax_included，tax_excluded 一律不可比。
-	if BasisComparable(channelid.QunarList) {
-		t.Errorf("%s：当前 comparable 必须是 false（口径确证为 tax_excluded，公式只认 tax_included）",
+	if !BasisComparable(channelid.QunarList) {
+		t.Errorf("%s：当前 comparable 必须是 true（明细级 + 口径已确证；v1.18 起公式第二条件是「口径已确证」）",
 			channelid.QunarList)
 	}
 }
@@ -186,8 +186,8 @@ func TestQunarListComparableComesFromFormulaOnly(t *testing.T) {
 	if !EvaluateComparable(confirmed.Kind, confirmed.PriceBasis) {
 		t.Errorf("口径切到 %q 后，公式必须推出 comparable = true（AC-2.13）", PriceBasisTaxIncluded)
 	}
-	if EvaluateComparable(confirmed.Kind, PriceBasisTaxExcluded) {
-		t.Errorf("口径为 %q 时 comparable 必须为 false（公式只认 tax_included）", PriceBasisTaxExcluded)
+	if !EvaluateComparable(confirmed.Kind, PriceBasisTaxExcluded) {
+		t.Errorf("口径为 %q 时 comparable 必须为 true（v1.18：公式第二条件是「口径已确证」）", PriceBasisTaxExcluded)
 	}
 }
 
@@ -214,7 +214,7 @@ func TestQunarListQuoteCarriesTheBasis(t *testing.T) {
 	if q.Passenger.Adult != 1 {
 		t.Errorf("adult = %d，期望 1", q.Passenger.Adult)
 	}
-	if QuoteComparable(q) {
-		t.Errorf("口径确证为不含税时报价不得可比（comparable 必须为 false）")
+	if !QuoteComparable(q) {
+		t.Errorf("口径确证为不含税时报价必须可比（v1.18：公式第二条件是「口径已确证」）")
 	}
 }

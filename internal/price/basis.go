@@ -63,12 +63,16 @@ var bases = []Basis{
 		// fliggy_domestic 的含税口径已于 2026-12-12 实测确证为**不含税**：
 		// 跨渠道对齐（与已确证是票面价的去哪儿列表价按航班号对齐，85 条样本）
 		// ⇒ price 与票面价是同一个量 ⇒ tax_excluded。
-		// ⚠️ **确证 ≠ 可比**：公式只认 tax_included ⇒ comparable 仍为 false。
+		// ⚠️ **v1.18**：公式第二条件改为「口径已确证」后，本渠道 comparable 变 true
+		// ⇒ 固定文案里的「不参与最便宜结论」已不成立，逐字切到「与航线级聚合价粒度不同，
+		// 不可直接相减」（PRD v1.18 / 规格 v1.15 / `SKILL.md` 三方同步）。
+		// ⚠️ **文案里不得出现「同口径」「可直接比较」等宣称等价的措辞**（AC-2.12 的禁词表）
+		// ⇒ 「能不能比」不写进固定文案，由 skill 在运行时按实际数据的 `priceBasis` 判断。
 		Channel:            channelid.FliggyDomestic,
 		Label:              "飞猪国内",
 		Kind:               KindFlightDetail,
 		PriceBasis:         PriceBasisTaxExcluded,
-		Note:               "飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论",
+		Note:               "飞猪为票面价口径，不含机建与燃油；与航线级聚合价粒度不同，不可直接相减",
 		TaxConfirmed:       true,
 		DefaultDetailLevel: DetailLevelList,
 	},
@@ -117,26 +121,41 @@ func AllBases() []Basis {
 	return out
 }
 
-// ComparableFormula 是 comparable 的唯一公式字符串（PRD v1.3 定稿，PRD §3.2 / AC-2.10）。
+// ComparableFormula 是 comparable 的唯一公式字符串（PRD v1.18 定稿，PRD §3.2 / AC-2.10）。
 //
 // 它与 reference/channel-facts.yaml 的 meta.comparable_formula 是同一条公式：
 // yaml 是事实侧的可读副本，本常量是 Go 侧的事实源，契约测试锁住两者一致。
-const ComparableFormula = "comparable = (kind == flight_detail && priceBasis == tax_included)"
+//
+// ⚠️ **v1.18 的口径变更**（owner 2026-12-12 裁「方案 B」）：
+// 公式的第二条件由「`priceBasis == tax_included`」改为「**`priceBasis != tax_unknown`**」，
+// 判据从「**必须含税**」改成「**口径已实测确证**」。
+//
+// 为什么要改：首批三条国内渠道的含税口径**现已全部实测确证为「不含税」**
+// （`qunar_lowprice` / `qunar_list` / `fliggy_domestic` 全是 `tax_excluded`）⇒
+// 旧公式**永不命中** ⇒ 首批的 `cheapest` 结构性为 `null`（**实测结果，不是未完成的缺口**）。
+// 而「可比」的真正前提是「**与被比较的报价同口径**」，不是「必须含税」——
+// 当所有渠道都是票面价时，它们彼此**本来就是同口径**。
+//
+// ⚠️ **「同口径」这条约束靠公式表达不出来**（布尔值说不了「相对于谁」）⇒
+// 由 `Cheapest` 的**同口径分组**落实（PRD §3.4 前提 2）：只在**同一 `priceBasis`** 的报价里选，
+// 不同税口径的报价**不得放进同一个「最便宜」结论**。
+const ComparableFormula = "comparable = (kind == flight_detail && priceBasis != tax_unknown)"
 
 // EvaluateComparable 按 ComparableFormula 求值。
 //
 // 这是全服务唯一一处口径公式实现：按渠道判定、按报价判定、cheapest 与
 // cheapestAny 的筛选都走它，不得各写一份。
 func EvaluateComparable(kind Kind, priceBasis PriceBasis) bool {
-	return kind == KindFlightDetail && priceBasis == PriceBasisTaxIncluded
+	return kind == KindFlightDetail && priceBasis != PriceBasisTaxUnknown
 }
 
 // BasisComparable 按渠道常量表推导该渠道的可比性。
 //
-// route_min 类渠道（qunar_lowprice、fliggy_intl_calendar）恒 false；
-// fliggy_domestic 因含税口径未确证（tax_unknown）恒 false；
-// qunar_list 的口径已确证为 tax_excluded（票面价不含机建与燃油）⇒ 公式只认 tax_included ⇒ 仍为 false；
-// fliggy_intl_detail 为 flight_detail + tax_included，按公式为 true。
+// route_min 类渠道（qunar_lowprice、fliggy_intl_calendar）恒 false —— **粒度**不同
+// （「某航线当日最低价」与「某条航班价」不是同一个东西），与税口径无关；
+// 明细级且口径已确证的渠道（qunar_list、fliggy_domestic 均为 tax_excluded；
+// fliggy_intl_detail 为 tax_included）为 true —— 但**是否真的能与别的渠道互比，
+// 还要看同一次查询里有没有别的口径组**（见 Cheapest 的同口径分组，PRD §3.4 前提 2）。
 func BasisComparable(id channelid.ID) bool {
 	b, ok := BasisOf(id)
 	if !ok {

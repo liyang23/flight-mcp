@@ -4,7 +4,7 @@
 //
 //	kind        报价粒度：flight_detail（明细级）/ route_min（航线级聚合价）/ unknown（出现即 bug）
 //	priceBasis  含税口径：tax_included / tax_excluded / tax_unknown，每渠道一个常量
-//	comparable  恒等于 (kind == flight_detail && priceBasis == tax_included)
+//	comparable  恒等于 (kind == flight_detail && priceBasis != tax_unknown)
 //	note        口径提示文案；comparable=false 或 kind=route_min 时必须非空
 //
 // comparable 的判定与 per-channel priceBasis 常量表只在本包实现一处（basis.go），

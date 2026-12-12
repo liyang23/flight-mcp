@@ -31,7 +31,7 @@ const fliggyDomesticStep3UnconfirmedNote = "飞猪价格含税口径待实测确
 // fliggyDomesticStep3ConfirmedNote 是飞猪国内「口径已实测确证为不含税」状态下的固定文案。
 //
 // 与 basis_step1_test.go 里的同名常量一致（PRD §3.2 逐字文案）。
-const fliggyDomesticStep3ConfirmedNote = "飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论"
+const fliggyDomesticStep3ConfirmedNote = "飞猪为票面价口径，不含机建与燃油；与航线级聚合价粒度不同，不可直接相减"
 
 // TestFliggyDomesticBasisDocIsTheBackfillTarget 断言结论文档存在、可被机器解析，
 // 且解析结果与常量表一致（文档改了、常量没改，或反过来，测试都会红）。
@@ -141,8 +141,9 @@ func TestFliggyDomesticBasisCurrentStateIsConfirmedTaxExcluded(t *testing.T) {
 	}
 	// comparable 当前必须为 false（由公式推出，见下一条）——
 	// **确证 ≠ 可比**：公式只认 tax_included，tax_excluded 一律不可比。
-	if BasisComparable(channelid.FliggyDomestic) {
-		t.Errorf("%s：当前 comparable 必须是 false（公式只认 tax_included）", channelid.FliggyDomestic)
+	if !BasisComparable(channelid.FliggyDomestic) {
+		t.Errorf("%s：当前 comparable 必须是 true（明细级 + 口径已确证；v1.18 起公式第二条件是「口径已确证」）",
+			channelid.FliggyDomestic)
 	}
 }
 
@@ -186,8 +187,8 @@ func TestFliggyDomesticComparableComesFromFormulaOnly(t *testing.T) {
 	if !EvaluateComparable(confirmed.Kind, confirmed.PriceBasis) {
 		t.Errorf("口径切到 %q 后，公式必须推出 comparable = true（AC-2.13）", PriceBasisTaxIncluded)
 	}
-	if EvaluateComparable(confirmed.Kind, PriceBasisTaxExcluded) {
-		t.Errorf("口径为 %q 时 comparable 必须为 false（公式只认 tax_included）", PriceBasisTaxExcluded)
+	if !EvaluateComparable(confirmed.Kind, PriceBasisTaxExcluded) {
+		t.Errorf("口径为 %q 时 comparable 必须为 true（v1.18：公式第二条件是「口径已确证」）", PriceBasisTaxExcluded)
 	}
 }
 
@@ -214,8 +215,8 @@ func TestFliggyDomesticQuoteCarriesTheBasis(t *testing.T) {
 	if q.Passenger.Adult != 1 {
 		t.Errorf("adult = %d，期望 1", q.Passenger.Adult)
 	}
-	if QuoteComparable(q) {
-		t.Errorf("口径未确证时报价不得可比（comparable 必须为 false）")
+	if !QuoteComparable(q) {
+		t.Errorf("口径已确证为不含税时报价必须可比（v1.18：公式第二条件是「口径已确证」）")
 	}
 }
 

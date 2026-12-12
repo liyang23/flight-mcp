@@ -107,7 +107,10 @@ func TestSortDoesNotMutateInput(t *testing.T) {
 // 构造 280（不可比）/ 310（不可比）/ 500（可比）三条：cheapest 必须是 500，
 // 280 与 310 不得出现在 cheapest 里（它们仍然照常列在 quotes 里）。
 //
-// 这里用 fliggy_intl_detail 造那条可比报价：它是当前公式上唯一 comparable == true 的渠道。
+// ⚠️ **v1.18**：公式第二条件改成「口径已确证」⇒ 飞猪（tax_excluded）与去哪儿列表（tax_excluded）
+// 现在都可比 ⇒ 这三条报价分属**两个口径组**（tax_excluded 两条 / tax_included 一条）
+// ⇒ cheapest 落在**条数最多的那组**（tax_excluded）内 = 28000 那条，
+// **不是** tax_included 组的 50000 ⇒ 这正是「同口径分组」的验证点。
 // 「某个渠道是否参与线上 cheapest 结论」是聚合层的准入问题（PRD §3.2 的边界说明），
 // 不由本包的函数决定。
 func TestCheapestOnlyComparable(t *testing.T) {
@@ -121,11 +124,12 @@ func TestCheapestOnlyComparable(t *testing.T) {
 	if cheapest == nil {
 		t.Fatalf("cheapest 不应是 nil")
 	}
-	if cheapest.Quote.TotalCents != 50000 {
-		t.Errorf("cheapest.totalPrice = %d，期望 50000", cheapest.Quote.TotalCents)
+	if cheapest.Quote.TotalCents != 28000 {
+		t.Errorf("cheapest.totalPrice = %d，期望 28000（同口径分组：tax_excluded 组 2 条 > tax_included 组 1 条）",
+			cheapest.Quote.TotalCents)
 	}
-	if cheapest.channelOf() != channelid.FliggyIntlDetail {
-		t.Errorf("cheapest.channel = %q，期望 %q", cheapest.channelOf(), channelid.FliggyIntlDetail)
+	if cheapest.channelOf() != channelid.FliggyDomestic {
+		t.Errorf("cheapest.channel = %q，期望 %q", cheapest.channelOf(), channelid.FliggyDomestic)
 	}
 	if !QuoteComparable(cheapest.Quote) {
 		t.Errorf("cheapest 必须是 comparable == true 的报价")
@@ -134,10 +138,11 @@ func TestCheapestOnlyComparable(t *testing.T) {
 
 // TestCheapestNilWhenNoneComparable 全部不可比时 cheapest == nil（AC-1.6 后半句）。
 func TestCheapestNilWhenNoneComparable(t *testing.T) {
+	// ⚠️ **v1.18**：明细级且口径已确证的渠道现在**可比** ⇒ 「全都不可比」只能用
+	// **粒度不同**的渠道（route_min）构造。
 	offers := []Offer{
-		stampedOffer(t, channelid.FliggyDomestic, 28000),
-		stampedOffer(t, channelid.QunarList, 31000),
-		stampedOffer(t, channelid.QunarLowprice, 50000),
+		stampedOffer(t, channelid.QunarLowprice, 28000),
+		stampedOffer(t, channelid.FliggyIntlCalendar, 31000),
 	}
 	for _, o := range offers {
 		if QuoteComparable(o.Quote) {

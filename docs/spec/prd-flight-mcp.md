@@ -1,7 +1,7 @@
 # 细化需求说明：flight-mcp —— Go 版多渠道比价 MCP 服务 + 行程票价建议 skill
 
-- 文档版本：**v1.17**
-- 日期：2026-12-12（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 于 2026-12-05 同日增补；v1.9 / v1.10 / v1.11 于 2026-12-06；v1.12 / v1.13 / v1.14 / v1.15 于 2026-12-07；**v1.16 / v1.17 于 2026-12-12**）
+- 文档版本：**v1.18**
+- 日期：2026-12-12（v1.1 / v1.2 / v1.3 / v1.4 / v1.5 / v1.6 / v1.7 / v1.8 于 2026-12-05 同日增补；v1.9 / v1.10 / v1.11 于 2026-12-06；v1.12 / v1.13 / v1.14 / v1.15 于 2026-12-07；**v1.16 / v1.17 / v1.18 于 2026-12-12**）
 - 作者：老四-产品（v1.3 的改动由 大姐夫-研发 按 李阳-项目经理 的裁定代改，老四-产品复核并补全 §11 Q10 及相关条目）
 - 需求方：李阳-项目经理（转 owner 2026-12-05 两句话需求 + 三条追加决定）
 - 实施： 大姐夫-研发　　测试： 老大-测试
@@ -180,6 +180,18 @@
 6. **⚠️ 本版不含任何口径变更**：`priceBasis` / `comparable` / `cheapest` 规则 / §3.4 前提 2 **一律未动**
    ⇒ 首批「不给『最便宜』结论」的现状**不变**（owner 裁 A 的直接后果，见台账「五十」）。
 
+**v1.18 变更**（李阳-项目经理 2026-12-12 拍板「方案 B：解锁『最便宜』」；**`comparable` 公式的第二条件变更** ⇒ 判定口径变更 ⇒ 版本号 +1）—— 只动 `comparable` 的判定与 `cheapest` 的选取规则，**对外字段集、类型、嵌套结构、`priceBasis`、`kind`、固定文案集合（除 `fliggy_domestic` 一句因语义失效而必须切）一律未变**：
+
+1. **动因**：首批三条国内渠道的含税口径**现已全部实测确证为「不含税」**（全是 `tax_excluded`）⇒ 旧公式 `comparable = (kind == flight_detail && priceBasis == tax_included)` **永不命中** ⇒ **首批的 `cheapest` 结构性为 `null`**（**实测结果**，不是未完成的缺口）。而**可比性的真正前提是「与被比较的报价同口径」，不是「必须含税」** —— 当所有渠道都是票面价时，它们彼此**本来就是同口径**。owner 裁「方案 B」（材料 `docs/comparable-formula-ruling-brief.md`，记录见台账「五十二」）。
+2. **公式变更（§3.2 / AC-2.10）**：`comparable = (kind == flight_detail && priceBasis != tax_unknown)` —— 第二条件由「必须含税」改成「**口径已实测确证**」。`route_min` 类渠道**仍恒 `false`** —— **理由由「税口径」改成「粒度」**（`route_min` 是航线级聚合价，与明细级不是同一个东西）。
+3. **新增「同口径分组」约束（§3.4 前提 2 / **AC-2.14 新增**）**：`cheapest` **只在同一 `priceBasis` 的报价子集内选** —— 不同税口径的报价**不得放进同一个「最便宜」结论**。一次查询出现**多个口径组**时取**条数最多**的那一组（**并列时取 `priceBasis` 字典序小的**，保证确定、可测）；其余组的报价**照常出现在 `quotes[]` 里**（不得藏起来），只是不进 `cheapest`。`cheapestAny` **不分组**（它的用途就是显式暴露更低的那个价）。**候选方案侧同理**：`internal/suggest` 取一个多段方案的总价时，各段**必须同 `priceBasis`**，否则该方案的 `comparable` 置 `false`。
+4. **§3.2 表**：`qunar_list` 与 `fliggy_domestic` 的 `comparable` 由 `false` 改为 **`true`**；**`fliggy_domestic` 的固定 `note` 逐字切换** —— 旧的「跨渠道报价不参与最便宜结论」**已不成立**（它现在参与 cheapest），改为「**飞猪为票面价口径，不含机建与燃油；与航线级聚合价粒度不同，不可直接相减**」。
+   > ⚠️ **文案里不得出现「同口径」「可直接比较」等宣称等价的措辞**（AC-2.12 的禁词表）⇒ **能不能比不写进固定文案**，由 skill 在运行时按实际数据的 `priceBasis` 判断（§3.4 前提 2 / AC-2.14）。
+5. **§3.4 前提 2** 由「**且对外输出的总价确证含税**」改为「**且与被比较的报价同 `priceBasis`**」；**§3.4 前提 4** 补「且同 `priceBasis`」；**§3.4 已知偏差表**：飞猪那行改写（`comparable=true`、与低价库粒度不同），「首批 `cheapest` 结构性为 null」那行标记**已解除**；**§5** 的 `comparable=false` 判据由「税口径」改为「**粒度**」。
+6. **AC-2.12 补充**：裁 B 后渠道之间**确实可能同口径可比**，但「能不能比」取决于**同一次查询里的口径组** ⇒ **固定文案不得宣称可比**。
+7. **落点清单**：① PRD §3.2 表与示例 JSON / §3.2 表下注 / §3.4 前提 2 与前提 4 与已知偏差表 / §5 / §9 AC-2.9 / AC-2.10 / AC-2.11 / AC-2.12 / **新增 AC-2.14**；② 规格 §3.3 表 / §3.4 行为表 / §6.1 话术 / §8.1 golden 块（**规格升 v1.15**）；③ `SKILL.md` 同上 + §0 两个指针；④ `reference/channel-facts.yaml`（`meta.comparable_formula` + `comparable_formula_detail` + 两个渠道行的 `comparable` + 飞猪 `note`）**与镜像** `reference/channel-facts.md`；⑤ `internal/price` 的唯一公式 + `Cheapest` 的同口径分组 + `internal/suggest` 的跨段同口径约束；⑥ 三份口径判据文档的公式与推论段；⑦ 符号清单（§1 五个包的 `go doc` 快照 + §3 表 + §5 自证表）；⑧ **L4 golden 复跑**（§3.3 与 §8.1 落在基准五节内）；⑨ golden 夹具（`cheapest` 由 `null` 改为有值）+ `scripts/verify-fixtures.sh` 的 sha 校验。
+8. **⚠️ 本版仍是「首批口径」内的变更**：不涉及国际线（`fliggy_intl_calendar` / `fliggy_intl_detail` 延后，**二者的 `comparable` 取值不变**）；`priceBasis` **一律未动**（仍是三渠道全 `tax_excluded`）；**对外字段集、类型、嵌套结构、判定语义（除 comparable 与 cheapest 选取外）一律未变**。
+
 **v1.15 澄清 ①**（李阳-项目经理 2026-12-08；**只把已落地的失败分流口径写明确** ⇒ **不动版本号**，PRD 仍 **v1.15**）—— **§3.7.2 第 6 步伪码**那句「判据在等待窗口内一直不满足 → 返回 `login_state_missing`」**字面读会把「用户什么都没做」也算成 `login_state_missing`**，与 §3.7.3 的两条触发条件冲突：§3.7.3 写 `login_abandoned` = 「用户在登录窗口里**放弃或超时**」、`login_state_missing` = 「**登录页走完了**，但拿不到登录态标志」；§7.1 降级矩阵那两行与 AC-14.2 / AC-14.3 同形。⇒ 正文改写为「**登录页走完了但拿不到 8 条标志 ⇒ `login_state_missing`；用户未完成登录而放弃/超时 ⇒ `login_abandoned`**」⇒ **两类的归属与 §3.7.3 / §7.1 / AC-14 对齐**；**四类失败的 `errorType` 取值集合与逐字文案一字未动**（变的只是**哪个场景落到哪一类**），**对外字段集 / 类型 / 判定语义 / `priceBasis` / `comparable` 一律未变**。
 
 > **本澄清对应的实现变更**（2026-12-08，commit `6fc9995`）：`internal/cdp` 的登录等待路径② 加了两道证据门 —— ①「换页了」（只差 query/fragment 的两个 URL 算同一文档；SPA `pushState`/`replaceState` **不算**离开登录页）、②「还在工具打开的那个站点上」（当前 host ≠ 落地 host ⇒ 被 302 甩到别的站点）—— 落地页 SPA 变址 / 被甩站**不再**被判成「登录页走完了」⇒ **用户什么都没做**时该场景对外由 `login_state_missing` 改落 **`login_abandoned`**（§3.7.3 的「放弃或超时」）⇒ **与本次澄清同向**。**已知边界（登记）**：落地页不重定向、且其 SPA 只改 path 段时，仍会命中「登录页走完了」这一支；**默认落地页会 302 到 `www.qunar.com`**，故真机默认路径不在此边界内。**skill 规格与 `SKILL.md` 一字未动**（§6.4 话术表不在本次澄清范围 ⇒ **L4 golden 基准物未变 ⇒ 不复跑**）；**用例集在仓库外**（测试侧维护）⇒ 由测试侧登记这一处分流变化。
@@ -304,7 +316,7 @@ flight-mcp（Go 服务，stdio）
   "detailLevel": "list",
   "priceBasis": "tax_unknown",
   "comparable": false,
-  "note": "飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论",
+  "note": "飞猪为票面价口径，不含机建与燃油；与航线级聚合价粒度不同，不可直接相减",
   "route": {
     "depCity": "北京", "depCode": "BJS", "depAirport": "PKX",
     "arrCity": "杭州", "arrCode": "HGH", "arrAirport": "HGH"
@@ -360,15 +372,18 @@ flight-mcp（Go 服务，stdio）
 
 | 渠道 | `kind` | `priceBasis` | `comparable` | `note`（固定文案） |
 |---|---|---|---|---|
-| `fliggy_domestic` | `flight_detail` | **`tax_excluded`**（2026-12-12 跨渠道对齐实测确证：票面价**不含机建与燃油**；结论见 `docs/fliggy-price-basis.md`，一手证据见 `docs/handoff-fliggy-v2-price-basis-report.md`） | `false`（**确证 ≠ 可比**：公式只认 `tax_included`，`tax_excluded` 一律不可比） | 「飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论」 |
+| `fliggy_domestic` | `flight_detail` | **`tax_excluded`**（2026-12-12 跨渠道对齐实测确证：票面价**不含机建与燃油**；结论见 `docs/fliggy-price-basis.md`，一手证据见 `docs/handoff-fliggy-v2-price-basis-report.md`） | **`true`**（**v1.18**：明细级 + 口径已确证 ⇒ 按新公式可比；同口径分组见 §3.4 前提 2） | 「飞猪为票面价口径，不含机建与燃油；与航线级聚合价粒度不同，不可直接相减」（**v1.18** 逐字切换：旧的「跨渠道报价不参与最便宜结论」已不成立） |
 | `qunar_lowprice` | `route_min` | `tax_excluded`（✅ **含税口径已确证为不含税**，F6 已销账，2026-12-09 owner 拍板 —— 判据是**结构同一性**而非页面展示形态：① 列表条目的 `extparams.flightNoAndAirports` 是 **`flightNo → 低价库 flightCode`** 的映射 ⇒ 可**同键对齐**（「不带航班号」是低价库**对外接口**的形状，不是上游数据的形状）；② 低价库那个价 == 当日最低条目的 `extparams.lowPrice`（**逐字相等**；上游自标的 `lowestPriceFlight` 条目**互证**）；③ **多航线稳健**：4 条航线 **2 条逐字相等**、2 条**差 2 元**（**双向** ⇒ 实时调价抖动，非口径差）；④ 该 `lowPrice` == 详情页 `vendors[*].price`；⑤ **同一详情响应带上游自己的 `fuelTax =「以下价格不含机建燃油」`**、`constructionFee` 为空、`fjj` 零命中 ⇒ ④ 那个 `price` **落在上游自己的「不含税」声明之下** ⇒ 它是**票面价（`barePrice`）**；⑥ 与 `qunar_list` 的 V2′ **互证** ⇒ **低价库与列表同口径**。⚠️ 低价库接口**本身仍只有 `flightCode` + `price` 两个键** —— 税口径**由同一性传导**，不是它自己声明的；**粒度仍为 `route_min`**（无航班号）⇒ `comparable` 仍 `false`。结论见 `docs/qunar-lowprice-price-basis.md`，一手证据见 `docs/handoff-item23-f6-lowprice-tax-structural-report.md`） | `false`（`route_min` **恒不可比**） | 「去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高」 |
-| `qunar_list` | `flight_detail` | **`tax_excluded`**（2026-12-07 V2′ 实测确证：票面价**不含机建与燃油**；结论见 `docs/qunar-list-price-basis.md`） | `false`（**确证 ≠ 可比**：公式只认 `tax_included`，`tax_excluded` 一律不可比） | 「来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低」**（v1.15 随实测确证切换文案）** |
+| `qunar_list` | `flight_detail` | **`tax_excluded`**（2026-12-07 V2′ 实测确证：票面价**不含机建与燃油**；结论见 `docs/qunar-list-price-basis.md`） | **`true`**（**v1.18**：明细级 + 口径已确证 ⇒ 按新公式可比；**能不能与别的渠道互比还要看同一次查询里有没有别的口径组** —— §3.4 前提 2 的同口径分组） | 「来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低」**（v1.15 随实测确证切换文案）** |
 | `fliggy_intl_calendar`（**延后（不在首批）**） | `route_min` | `tax_included`（票面与税分开给，`totalPrice = price + tax` → 对外输出的总价含税） | `false`（`route_min` 恒不可比） | 「日期粒度最低价，无起降时刻，仅供国际线日期级比价」 |
 | `fliggy_intl_detail`（二期） | `flight_detail` | `tax_included`（成人价与税分开给，单位分，`totalPrice = adultPrice + adultTax` → 对外输出的总价含税） | `true`（`flight_detail` 且 `tax_included`，由公式得出） | 「国际线明细级报价（fixture 回放口径）」 |
 
 > **`fliggy_intl_detail`（二期）`comparable == true` 的边界**（李阳-项目经理 2026-12-05 裁定）：它与飞猪国内同为**明细级含税总价**，口径上**可以比**；但 —— ① 它仍是 **experimental**，**不进自动化验收**；② 它是 **C 类·人机验证渠道**，实时可得性受 **x5 风控**影响（给真实 cookie 仍被拦）；③ 二期启用前它**不参与任何跨渠道 cheapest 结论**，`comparable == true` 只是它自身口径的声明，不表示它已经上线可比。
 
-> **`route_min` 恒不可比的两条理由（分开记，不要混成一条）**：① **粒度不同** —— `route_min` 是「某航线当日最低含税价」（无航班号、无时刻），`flight_detail` 是「某条航班价」，两边税口径都确证了也不是同一个东西；② **新机场覆盖缺口方向性** —— PKX / PVG / TFU 等新机场在低价库里查不到，价格系统性偏高，混排会把「查不到」误读成「更贵」。`qunar_list` 恒 `false`（**两条独立原因**：① `route_min` 那条粒度不同不适用于它 —— 它自己是 `flight_detail`；② 它的口径已实测确证为**不含税** `tax_excluded`，而公式只认 `tax_included` ⇒ 仍不可比）。**`fliggy_domestic` 恒 `false`（v1.16）** —— 理由与 `qunar_list` 同形：它是 `flight_detail`，但口径已实测确证为**不含税** `tax_excluded` ⇒ 公式只认 `tax_included` ⇒ 仍不可比（**确证 ≠ 可比**）。
+> **`route_min` 恒不可比的两条理由（分开记，不要混成一条）**：① **粒度不同** —— `route_min` 是「某航线当日最低含税价」（无航班号、无时刻），`flight_detail` 是「某条航班价」，两边税口径都确证了也不是同一个东西；② **新机场覆盖缺口方向性** —— PKX / PVG / TFU 等新机场在低价库里查不到，价格系统性偏高，混排会把「查不到」误读成「更贵」。**（v1.18）** `qunar_list` 与 `fliggy_domestic` 现在**可比**（都是 `flight_detail` + 口径已确证 `tax_excluded`）⇒ 两者**同口径**（都是票面价）⇒ **可互比**；
+但 **与 `route_min` 的低价库仍不可比**（**因粒度**，与税口径无关）⇒ §3.4 前提 2 说的「不同口径不得混排」在这里表现为「**不同粒度**不得混排」。
+⚠️ **`comparable == true` 的准确含义**（v1.18）：「**这条报价的口径已实测确证，且与同 `priceBasis` 的报价同口径可比**」——
+**不是**「可以和任意渠道比」⇒ 实际能否互比还要看**同一次查询里有没有别的口径组**（§3.4 前提 2 的同口径分组 / AC-2.14）。
 >
 > ⚠️ **「最低含税价」这个措辞的适用范围（2026-12-09 F6 销账后补注）**：上面 ① 里的「某航线当日最低**含税**价」是对 `route_min` **粒度**的描述（它是「某航线当日最低价」这一类东西），**不是**对 `qunar_lowprice` 税口径的判定 —— 该渠道的含税口径**已于 2026-12-09 确证为「不含税」**（见 §3.2 该行与 §3.4 偏差表）。**「含税」与「不可比」是两条独立的结论**：不可比由公式与粒度决定（已定），含税与否是 F6（**已销账**）。⚠️ **既然低价库那个数本身就是票面价（不含税）**，它就更**不满足** `comparable` 的条件二（`priceBasis == tax_included`）⇒ `comparable` 恒 `false` 的结论**更强**了。
 
@@ -415,16 +430,21 @@ flight-mcp（Go 服务，stdio）
 **前提（不满足则不得放在一起宣称「谁更便宜」）**
 
 1. **同一出行口径**：同一天、同一出发城市集合、同一到达城市集合、单程、成人 1 人、同一舱位档。跨日期比较只在 `search_cheapest_dates` 里做，跨行程比较只在 `compare_itinerary_options` 里做。
-2. **同一单位与金额口径**：一律换算成「元、成人 1 人单程总价」，`totalPrice` 为唯一排序键。**且对外输出的总价确证含税**（`priceBasis == "tax_included"`）——口径未确证（`tax_unknown`）或确证为不含税（`tax_excluded`）的渠道可以按价格高低列出，但**不得参与跨渠道 cheapest 结论**，也不得宣称跨渠道语义等价。
+2. **同一单位与金额口径**：一律换算成「元、成人 1 人单程总价」，`totalPrice` 为唯一排序键。**且与被比较的报价同 `priceBasis`**（**v1.18 改**）——口径未确证（`tax_unknown`）的渠道**不得参与**跨渠道 cheapest 结论，也不得宣称跨渠道语义等价；口径**已确证**的渠道（`tax_included` 或 `tax_excluded`）之间**同口径即可比**。
+   > ⚠️ **v1.18 的口径变更**（owner 2026-12-12 裁「方案 B」）：本前提原先要求「对外输出的总价**确证含税**（`priceBasis == "tax_included"`）」，
+   > 而首批三条国内渠道的含税口径**现已全部实测确证为「不含税」** ⇒ 旧前提**永不满足** ⇒ **首批的 `cheapest` 结构性为 `null`**。
+   > 真正的可比前提是「**与被比较的报价同口径**」，不是「必须含税」⇒ 改为同 `priceBasis` 即可比。
+   > **配套的「同口径分组」约束**：`cheapest` **只在同一 `priceBasis` 的报价子集内选**（见 AC-2.14）——
+   > 不同税口径的报价**不得放进同一个「最便宜」结论**。
 3. **同一机场范围**：同城多机场（如北京 PEK+PKX）必须用 `allAirports=true` 展开所有机场组合，且响应里必须带出实际查了哪些机场码。
-4. **报价粒度一致**：只有 `comparable=true` 的报价之间才谈得上「谁更便宜」；`route_min`（航线级聚合价）与 `flight_detail`（明细级）之间的金额不可直接相减比较。
+4. **报价粒度一致**：只有 `comparable=true` **且同 `priceBasis`** 的报价之间才谈得上「谁更便宜」；`route_min`（航线级聚合价）与 `flight_detail`（明细级）之间的金额不可直接相减比较。
 
 **已知偏差（必须随报价一起暴露给用户，不得藏在内部）**
 
 | 偏差 | 影响 | 处理 |
 |---|---|---|
-| **飞猪国内含税口径已实测确证为「不含税」**（2026-12-12；原偏差「未实测确证」**已销账**） | 该渠道金额与**含税**渠道的金额不可直接比较；它与去哪儿列表/低价库**同口径**（都是票面价） | `priceBasis="tax_excluded"` + `comparable=false` + 固定 note「飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论」；**仍不参与跨渠道 cheapest 结论**（公式只认 `tax_included`） |
-| ⚠️ **首批三条国内渠道的含税口径现已全部实测确证为「不含税」**（`qunar_lowprice` / `qunar_list` / `fliggy_domestic` 全是 `tax_excluded`）⇒ 按 §3.4 前提 2 与 AC-2.10 的现公式，**首批的 `cheapest` 结构性为 `null`** | 用户要「最便宜」时，首批**给不出** cheapest 结论（只给按价升序的列表 + 每条的 `note`） | **本版不改前提 2、不改 comparable 公式**（那属口径变更，须另裁）⇒ 处置维持现状：`comparable=false` + 固定 note + 不进 cheapest；**待裁定项见台账「四十九」** |
+| **飞猪国内含税口径已实测确证为「不含税」**（2026-12-12；原偏差「未实测确证」**已销账**） | 该渠道金额与**含税**渠道的金额不可直接比较；它与去哪儿列表**同口径**（都是票面价 ⇒ **可互比**），与低价库**粒度不同**（明细级 vs 航线级聚合价 ⇒ 不可比） | `priceBasis="tax_excluded"` + `comparable=**true**`（**v1.18**：明细级 + 口径已确证）+ 固定 note「飞猪为票面价口径，不含机建与燃油；与航线级聚合价粒度不同，不可直接相减」；**参与**跨渠道 cheapest 结论，但只在**同 `priceBasis`** 的报价内（§3.4 前提 2 / AC-2.14） |
+| ~~⚠️ **首批三条国内渠道的含税口径现已全部实测确证为「不含税」** ⇒ 按旧公式，**首批的 `cheapest` 结构性为 `null`**~~ → **已解除（v1.18）** | **owner 2026-12-12 裁「方案 B：把 comparable 公式的第二条件由「必须含税」改成「口径已确证」** ⇒ 首批两条明细级渠道（`qunar_list` / `fliggy_domestic`，都是 `tax_excluded`）**同口径** ⇒ **首批的 `cheapest` 现在有值** | 处置：`comparable` = 明细级 + 口径已确证；**`cheapest` 只在同 `priceBasis` 组内选**（AC-2.14）；低价库仍因**粒度**不可比；材料见 `docs/comparable-formula-ruling-brief.md`，记录见台账「五十二」 |
 | 去哪儿**登录态列表是明细级**（航班号/时刻/中转城市），**去哪儿低价库是航线级聚合价**且**不覆盖 PKX/PVG/TFU** | 登录态列表可能给出**低于**低价库的价格（新机场出发的航线尤其明显）；两者金额口径不同，不可直接相减 | 两种口径必须在 `Quote.note` 里区分：`qunar_list` =「来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低」，`qunar_lowprice` =「去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高」；**V-1（登录态是否覆盖新机场）保留为上线前必验项** |
 | **F6（低价库含税口径）** | —— | **已销账（2026-12-09）**：判「**不含税**」。**结构同一性**判据 —— 列表条目的 `extparams.flightNoAndAirports` 携带 `flightNo → 低价库 flightCode` ⇒ **同键对齐**；低价库那个价 == 当日最低条目的 `extparams.lowPrice`（上游自标 `lowestPriceFlight` 互证；4 条航线 2 条逐字相等、2 条差 2 元双向）== 详情页 `vendors[*].price`，而**同一详情响应带上游自己的 `fuelTax =「以下价格不含机建燃油」`**、`constructionFee` 为空、`fjj` 零命中 ⇒ **那个数就是票面价（`barePrice`）** ⇒ 与 `qunar_list` 同口径。⚠️ 低价库接口**本身仍只有两个键**，税口径**由同一性传导**；**粒度未变**（`route_min`，无航班号）⇒ `comparable` 仍 `false`、**跨渠道 cheapest 不受影响**。一手证据见 `docs/handoff-item23-f6-lowprice-tax-structural-report.md` |
 | 去哪儿**登录态列表的票面价不含机建与燃油**（2026-12-07 V2′ 实测确证 `tax_excluded`），而**低价库的「含税」核实依据**（「广州→西安 329 与真实列表页一致」）**所比的页面已定位为 m 站列表页**（2026-12-09 重验查实：`docs/qunar-flight-feasibility.md` §3 与 §7 的列表页 URL），但**该比对的隐含前提「m 站列表页展示的价格含税」已被 V2′ 推翻** ⇒ **2026-12-09 两轮重验（匿名 + 登录态）均落在「无法确证」分支**（接口侧：响应全树只有 `flightCode` + `price` 两个键、税费措辞零命中，**登录态下复核仍是这两个键** ⇒ **接口自身给不出税口径**；页面侧：**登录态下那个价确实渲染出来了**，但**展示形态是「一个裸数字」** —— 无「含税/不含税/机建/燃油」任何字样、无加项拆分，页面正文税费措辞零命中、列表接口税费类键名 = 0 ⇒ **缺口性质 = 上游展示形态本身不足**，换工具/加配额也读不出来） | 两个去哪儿渠道的金额口径可能不同；低价库的含税口径**至今未确证** | **对外口径维持现值 `tax_included`**（owner 拍板：维持现状 + 登记缺口，**不降级为 `tax_unknown`**）⇒ **不构成销账**；缺口登记在 `docs/qunar-lowprice-price-basis.md` 的 F6 与 `docs/qunar-list-price-basis.md` 的 F6，**留给 owner 复核**；`comparable` 仍恒 `false`（不受影响） |
@@ -1344,7 +1364,7 @@ flight-mcp（Go 服务，stdio）
 - 排序第一不等于「一定能买到」→ skill 输出必须同时给出报价渠道，让用户知道去哪买。
 - **渠道缺席 ≠ 没有低价**：本次实际参与的渠道集合必须如实出现在 `coverage` 与 skill 输出里（「本次比价基于 N 个渠道」）。**这句是 skill 输出层的逐字话术（§5.5 / 规格 §6.2），不是 MCP 字段的取值** —— skill 从 `coverage.channelsSucceeded` 自算 N；**`coverage.note` 不承载它**（§3.4 / §4.1）。
 - **登录态渠道的账号级优惠已核对（2026-12-11 销账 F3）**：**未观察到账号级优惠** —— 同航线同日期的登录态 / 匿名态列表价对照实测（两侧均经生产解析器）**最低价逐字相等**、`priceSource` **同源**、差值方向**双向**、双方各自独有的航班**互有更低**；且**同时点实测匿名请求返回 `code=8`（上游要求登录）** ⇒ **匿名列表价在当前上游策略下不存在**（口径 = 「未观察到」，对照只覆盖 1 条航线 1 个日期，**不支撑「全站无优惠」的强断言**）。⇒ **该渠道的税口径仍为 `tax_excluded`（2026-12-07 V2′）**、**`comparable` 恒 `false`**（公式只认 `tax_included`），**口径说明写在固定 `note` 里**（「来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低」，见 §3.2 固定文案），skill 输出需带这一句；在 §3.6.6 验证通过前，不得把它当作「全网最低价」的证据。
-- **`comparable=false` 的报价不得参与 cheapest 结论**（v1.3 口径收紧）：`priceBasis != "tax_included"`（口径未确证 `tax_unknown`，或确证为不含税 `tax_excluded`）或粒度为 `route_min` 的报价照常列出并按 `totalPrice` 升序，但**不得**被表述成「最便宜」，也**不得**出现在「A 比 B 便宜 X 元」的跨渠道断言里；此时输出必须带上该报价的 `note`（§3.2 四条规则）。**`comparable == true` 的报价之间必须同 `kind`**（`route_min` 与 `flight_detail` 不得混进同一个「最便宜」结论，AC-2.10）。
+- **`comparable=false` 的报价不得参与 cheapest 结论**（v1.3 口径收紧；**v1.18 改了判据**）：**粒度**为 `route_min`（或口径未确证 `tax_unknown`）的报价照常列出并按 `totalPrice` 升序，但**不得**被表述成「最便宜」，也**不得**出现在「A 比 B 便宜 X 元」的跨渠道断言里；此时输出必须带上该报价的 `note`（§3.2 四条规则）。**`comparable == true` 的报价之间必须同 `kind`**（`route_min` 与 `flight_detail` 不得混进同一个「最便宜」结论，AC-2.10）。**⚠️ v1.18 另加一条**：**跨渠道断言还必须同 `priceBasis`** —— 不同税口径的报价不得放进同一个「最便宜」结论（AC-2.14）。
 - **国际线只有日期级数据**（v1.2，**首批**）：不得输出含时长的跨方案断言；候选一律「待你确认」（§5.5 国际线档位）。**拿到真实时刻后本条不适用**，按同一条门槛判定（见 §5.5 拍板注）。**（本条为国际线延后时的预置口径，首批只做国内线、不触发。）**
 
 ### 7.6 时长数据缺失（重要边界）
@@ -1487,9 +1507,15 @@ flight-mcp（Go 服务，stdio）
 - AC-2.7　`kind` 取值 ∈ {`route_min`, `flight_detail`, `unknown`}；**`unknown` 出现即失败**（实现不得产出未归类值）。
 - AC-2.8　⚠️ **渠道 → `kind` 固定映射**成立且不随报价内容变化：`qunar_lowprice`→`route_min`；`fliggy_intl_calendar`→`route_min`；`fliggy_domestic`→`flight_detail`；`qunar_list`→`flight_detail`；`fliggy_intl_detail`→`flight_detail`。**（`fliggy_intl_calendar` 自 v1.10 起延后、不在首批 —— 本条是二期接通时的验收口径；映射取值未变。）**
 - AC-2.9　⚠️ `priceBasis` 取值 ∈ {`tax_included`, `tax_excluded`, `tax_unknown`}，且**同一渠道的所有报价取值相同**（每渠道一个常量）；`fliggy_domestic` == **`tax_excluded`**（**2026-12-12 跨渠道对齐实测确证：票面价不含机建与燃油** —— 85 条按航班号对齐样本 36.5% 恰好差 0、68.2% 落在 ±10、零样本落在税费量级 ⇒ 与去哪儿列表价同量；同期 V1 的前提被证伪：`buildPrice` 是**按航司固定的起价**、不是逐航班量 ⇒ 纪律退化为「V2 成立即可下判断」；结论见 `docs/fliggy-price-basis.md`，一手证据见 `docs/handoff-fliggy-v2-price-basis-report.md`）、`qunar_lowprice` == **`tax_excluded`**（**2026-12-09 F6 已销账**，owner 拍板 —— **结构同一性**判据：低价库那个价 == 当日最低条目的 `extparams.lowPrice` == 详情页 `vendors[*].price`，而**同一详情响应带上游自己的 `fuelTax =「以下价格不含机建燃油」`**、`constructionFee` 为空、`fjj` 零命中 ⇒ **那个数就是票面价（`barePrice`）** ⇒ 与 `qunar_list` 同口径；结论见 `docs/qunar-lowprice-price-basis.md`，一手证据见 `docs/handoff-item23-f6-lowprice-tax-structural-report.md`）、`qunar_list` == **`tax_excluded`**（2026-12-07 V2′ 实测确证票面价不含机建与燃油；结论见 `docs/qunar-list-price-basis.md`）、`fliggy_intl_calendar` == `tax_included`（`totalPrice = price + tax`，对外输出的总价含税）、`fliggy_intl_detail` == `tax_included`。**确证前不得断言飞猪国内含税、不得断言跨渠道语义等价。**（**`fliggy_intl_calendar` 自 v1.10 起延后、不在首批** —— 本条是二期接通时的验收口径；取值未变。）
-- AC-2.10　⚠️ `comparable == (kind == "flight_detail" && priceBasis == "tax_included")`，逐条成立；**且 `comparable == true` 的报价必须同 `kind`**（不得把 `route_min` 与 `flight_detail` 混进同一个「最便宜」结论）。**附加条件只能让 comparable 更容易为 false**。`route_min` 类渠道（`qunar_lowprice`、`fliggy_intl_calendar`）**恒 `false`**，与税口径是否确证无关。**（`fliggy_intl_calendar` 自 v1.10 起延后、不在首批；公式未变。）**
-- AC-2.11　⚠️ `note` 固定文案**逐字相等**：`qunar_lowprice` = 「去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高」；`fliggy_domestic` = 「飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论」（**v1.16 随 2026-12-12 实测确证切换**）；`qunar_list` = 「来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低」（**v1.15 随 V2′ 实测确证切换**）。`comparable == false` 或 `kind == route_min` 时 `note` 必须非空。
-- AC-2.12　⚠️ 响应里**不得**出现把不同口径的报价称为「同口径」「可直接比较」「等价」的字段值或文案；`fliggy_domestic` 的 `priceBasis` 不得是 `tax_included`（实测确证为**不含税**，断言含税即错）。**v1.16**：该渠道已回填为 `tax_excluded`（AC-2.13 的「含税」分支**未命中**，走的是「不含税」分支）；**「不得断言含税」这条约束继续有效**。
+- AC-2.10　⚠️ `comparable == (kind == "flight_detail" && priceBasis != tax_unknown)`，逐条成立；**且 `comparable == true` 的报价必须同 `kind`**（不得把 `route_min` 与 `flight_detail` 混进同一个「最便宜」结论）。**附加条件只能让 comparable 更容易为 false**。`route_min` 类渠道（`qunar_lowprice`、`fliggy_intl_calendar`）**恒 `false`** —— **因粒度**，与税口径是否确证无关。**（`fliggy_intl_calendar` 自 v1.10 起延后、不在首批。）**
+  > **⚠️ v1.18 的口径变更**（owner 2026-12-12 裁「方案 B」）：公式第二条件由 `priceBasis == "tax_included"` 改为 **`priceBasis != "tax_unknown"`** —— 判据从「**必须含税**」改成「**口径已实测确证**」。
+  > **动因**：首批三条国内渠道的含税口径**现已全部实测确证为「不含税」** ⇒ 旧公式**永不命中** ⇒ **首批的 `cheapest` 结构性为 `null`**（**实测结果**，不是未完成的缺口）。
+  > **配套**：新增 **AC-2.14**（同口径分组）—— `comparable == true` **只保证「口径已确证」**，
+  > **不保证「可以和任意渠道比」** ⇒ 互比还要满足「与被比较的报价同 `priceBasis`」。
+- AC-2.11　⚠️ `note` 固定文案**逐字相等**：`qunar_lowprice` = 「去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高」；`fliggy_domestic` = 「飞猪为票面价口径，不含机建与燃油；与航线级聚合价粒度不同，不可直接相减」（**v1.18 逐字切换**：旧的「跨渠道报价不参与最便宜结论」已不成立）；`qunar_list` = 「来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低」（**v1.15 随 V2′ 实测确证切换**）。`comparable == false` 或 `kind == route_min` 时 `note` 必须非空。
+- AC-2.12　⚠️ 响应里**不得**出现把不同口径的报价称为「同口径」「可直接比较」「等价」的字段值或文案
+  （**v1.18 补充**：裁 B 后渠道之间**确实可能同口径可比**，但「能不能比」取决于**同一次查询里的口径组** ⇒ **固定文案不得宣称可比**，由 skill 在运行时按实际 `priceBasis` 判断）；`fliggy_domestic` 的 `priceBasis` 不得是 `tax_included`（实测确证为**不含税**，断言含税即错）。**v1.16**：该渠道已回填为 `tax_excluded`（AC-2.13 的「含税」分支**未命中**，走的是「不含税」分支）；**「不得断言含税」这条约束继续有效**。
+- AC-2.14　（**v1.18 新增**）⚠️ **同口径分组**：`cheapest` **只在同一 `priceBasis` 的报价子集内选** —— 不同税口径的报价**不得**放进同一个「最便宜」结论。一次查询里出现**多个口径组**时，取**条数最多**的那一组（**并列时取 `priceBasis` 字典序小的**，保证结果确定、可测）；其余组的报价**照常出现在 `quotes[]` 里**（不得藏起来），只是不进 `cheapest`。`cheapestAny` **不分组**（它的用途就是显式暴露更低的那个价）。**候选方案侧同理**：`internal/suggest` 取一个多段方案的总价时，各段**必须同 `priceBasis`**，否则该方案的 `comparable` 置 `false`（PRD §3.4 前提 2）。
 - AC-2.13　（v1.2 新增 / v1.3 补全 / v1.15 补第二个渠道）**Step 3 回填流程可测**：切换到「口径已确证」夹具（`docs/fliggy-price-basis.md` 存在且结论为含税）后，`fliggy_domestic` 的 `priceBasis == "tax_included"`、`comparable == true`；回填前必须是 `tax_unknown` + `comparable == false`。**同一套流程已在 `qunar_list` 上跑通（v1.15）**：`docs/qunar-list-price-basis.md` 结论为**不含税** ⇒ `priceBasis == "tax_excluded"`、`taxConfirmed == true`，而 **`comparable` 仍为 `false`**（**确证 ≠ 可比**：公式只认 `tax_included`；这是本流程在「确证为不含税」档位下的表现）。**`fliggy_domestic` 走的也是这个档位（v1.16）**：`docs/fliggy-price-basis.md` 结论为**不含税** ⇒ `priceBasis == "tax_excluded"`、`taxConfirmed == true`、`comparable == false`。**回填产物**：① `docs/<channel>-price-basis.md`（含原始响应样本与结论）；② **price 包里该渠道的 `priceBasis` 常量改为确证值，并由一条契约测试锁死该常量**（回填后契约测试仍绿）；③ **同步 `reference/channel-facts.yaml` 的 `price_normalization` 与 `meta.comparable_formula`**；④ **该渠道的固定 `note` 文案随之切换**（AC-2.11 的逐字期望值同步更新）。**`comparable` 由公式自动得出，任何渠道的 comparable 值都不得手改**（AC-2.10）。
 
 ### AC-3　城市 / 机场码

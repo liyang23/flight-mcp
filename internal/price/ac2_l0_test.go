@@ -38,7 +38,7 @@ const l0FactsYAMLPath = "../../reference/channel-facts.yaml"
 const (
 	l0NoteQunarLowprice    = "去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高"
 	l0NoteFliggyIntlCal    = "日期粒度最低价，无起降时刻，仅供国际线日期级比价"
-	l0NoteFliggyDomestic   = "飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论"
+	l0NoteFliggyDomestic   = "飞猪为票面价口径，不含机建与燃油；与航线级聚合价粒度不同，不可直接相减"
 	l0NoteQunarList        = "来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低"
 	l0NoteFliggyIntlDetail = "国际线明细级报价（fixture 回放口径）"
 )
@@ -333,7 +333,7 @@ func l0ParseFlowMap(body string) map[string]string {
 
 // l0EvalFormula 按 yaml 里的公式字符串求值 comparable。
 //
-// 公式形如 "comparable = (kind == flight_detail && priceBasis == tax_included)"：
+// 公式形如 "comparable = (kind == flight_detail && priceBasis != tax_unknown)"：
 // 左侧是待判定字段，右侧是字面量，条件之间是 &&。
 //
 // 解析失败一律返回错误，不做「猜一个公式」的兜底——公式变了必须让用例失败并人工复核。
@@ -352,9 +352,16 @@ func l0EvalFormula(formula string, kind string, priceBasis string) (bool, error)
 	result := true
 	for _, part := range strings.Split(right, "&&") {
 		cond := strings.TrimSpace(part)
+		// ⚠️ **v1.18**：第二条件可能是 `==` 也可能是 `!=`（公式的第二条件由
+		// 「必须含税」改成「口径已确证」）⇒ 两种写法都要认。
 		sep := strings.Index(cond, "==")
+		op := "=="
 		if sep < 0 {
-			return false, fmt.Errorf("条件里没有 '==': %q", cond)
+			sep = strings.Index(cond, "!=")
+			op = "!="
+		}
+		if sep < 0 {
+			return false, fmt.Errorf("条件里既没有 '==' 也没有 '!=': %q", cond)
 		}
 		field := strings.TrimSpace(cond[:sep])
 		want := strings.Trim(strings.TrimSpace(cond[sep+2:]), `"`)
@@ -367,7 +374,11 @@ func l0EvalFormula(formula string, kind string, priceBasis string) (bool, error)
 		default:
 			return false, fmt.Errorf("公式里出现未知字段 %q", field)
 		}
-		if got != want {
+		hit := got == want
+		if op == "!=" {
+			hit = !hit
+		}
+		if !hit {
 			result = false
 		}
 	}
@@ -759,8 +770,12 @@ func TestL0_TCAC2_10_ComparableFormulaComesFromYAML(t *testing.T) {
 		}
 	}
 	for _, p := range comparableBases {
-		if p != string(price.PriceBasisTaxIncluded) {
-			t.Errorf("comparable == true 的报价出现 priceBasis = %q；必须恒为 tax_included（tax_excluded 不是同一个东西）", p)
+		// ⚠️ **v1.18**：公式第二条件由「必须含税」改成「口径已确证」⇒ comparable == true 的
+		// 报价**可以**是 tax_excluded（首批两条明细级渠道都是）⇒ 这里只要求「口径已确证」。
+		// ⚠️ **但这不代表它们互相可比** —— 不同税口径的报价不得放进同一个「最便宜」结论，
+		// 那由 `Cheapest` 的**同口径分组**保证（PRD §3.4 前提 2）。
+		if p == string(price.PriceBasisTaxUnknown) {
+			t.Errorf("comparable == true 的报价出现 priceBasis = %q；口径未确证的报价不得可比", p)
 		}
 	}
 	if len(comparableKinds) == 0 {
@@ -820,7 +835,7 @@ func TestL0_TCAC2_11_NoteVerbatimAndReasonCategory(t *testing.T) {
 	}{
 		{channelid.QunarLowprice, l0NoteQunarLowprice, "A+B+D"},
 		{channelid.FliggyIntlCalendar, l0NoteFliggyIntlCal, "A"},
-		{channelid.FliggyDomestic, l0NoteFliggyDomestic, "D"},
+		{channelid.FliggyDomestic, l0NoteFliggyDomestic, "A+D"},
 		{channelid.QunarList, l0NoteQunarList, "A+D"},
 		{channelid.FliggyIntlDetail, l0NoteFliggyIntlDetail, "-"},
 	}
@@ -905,7 +920,8 @@ func TestL0_TCAC2_12_NoSemanticEquivalenceClaimAcrossChannels(t *testing.T) {
 		}
 	}
 
-	// 「等价」只允许以否定句出现在飞猪国内那句固定文案里。
+	// 「等价」只允许以否定句出现（v1.18：飞猪国内的新文案已不含「等价」
+	// ⇒ 实际效果是「任何渠道的固定文案都不得出现『等价』」）。
 	for _, b := range price.AllBases() {
 		if !strings.Contains(b.Note, "等价") {
 			continue
@@ -941,8 +957,8 @@ func TestL0_TCAC2_12_NoSemanticEquivalenceClaimAcrossChannels(t *testing.T) {
 	if price.BasisComparable(channelid.QunarLowprice) {
 		t.Errorf("%s：comparable 必须为 false", channelid.QunarLowprice)
 	}
-	if price.BasisComparable(channelid.FliggyDomestic) {
-		t.Errorf("%s：comparable 必须为 false（确证 ≠ 可比：公式只认 tax_included）", channelid.FliggyDomestic)
+	if !price.BasisComparable(channelid.FliggyDomestic) {
+		t.Errorf("%s：comparable 必须为 true（明细级 + 口径已确证为 tax_excluded）", channelid.FliggyDomestic)
 	}
 
 	// 飞猪国内未确证不得断言含税。
@@ -1048,10 +1064,12 @@ func TestL0_TCAC2_15_PriceBasisComparableAndCheapestShareOneSource(t *testing.T)
 	}
 
 	// ③ cheapest 与 cheapestAny 取自同一份报价数据。
+	// ⚠️ **v1.18**：飞猪（tax_excluded）与国际明细（tax_included）现在**都可比**，
+	// 且分属**两个口径组** ⇒ 用来验「cheapest 只在同口径组内选、不与列表最低混排」。
 	offers := []price.Offer{
 		{Channel: channelid.FliggyDomestic, Quote: l0QuoteFor(t, channelid.FliggyDomestic, 28000)},
 		{Channel: channelid.QunarLowprice, Quote: l0QuoteFor(t, channelid.QunarLowprice, 31000)},
-		{Channel: channelid.FliggyIntlDetail, Quote: l0QuoteFor(t, channelid.FliggyIntlDetail, 50000)},
+		{Channel: channelid.FliggyIntlDetail, Quote: l0QuoteFor(t, channelid.FliggyIntlDetail, 20000)},
 	}
 	cheapest := price.Cheapest(offers)
 	cheapestAny := price.CheapestAny(offers)
@@ -1061,16 +1079,22 @@ func TestL0_TCAC2_15_PriceBasisComparableAndCheapestShareOneSource(t *testing.T)
 	if cheapestAny == nil {
 		t.Fatalf("报价列表非空，cheapestAny 不得为 nil")
 	}
-	if cheapest.Quote.TotalCents != 50000 {
-		t.Errorf("cheapest.totalPrice = %d 分，期望 50000（只能在 comparable == true 的报价里选）",
+	// 两个口径组各 1 条 ⇒ 并列 ⇒ 取 priceBasis 字典序小的（tax_excluded < tax_included）
+	// ⇒ cheapest 落在飞猪那条（28000），**不是**列表最低的 20000（那是 tax_included 组）。
+	if cheapest.Quote.TotalCents != 28000 {
+		t.Errorf("cheapest.totalPrice = %d 分，期望 28000（同口径分组：主导组 tax_excluded 内最低）",
 			cheapest.Quote.TotalCents)
 	}
-	if cheapestAny.Quote.TotalCents != 28000 {
-		t.Errorf("cheapestAny.totalPrice = %d 分，期望 28000（列表里最低的那条，任何 kind 都算）",
+	if cheapest.Quote.PriceBasis != price.PriceBasisTaxExcluded {
+		t.Errorf("cheapest.priceBasis = %q，期望 %q（cheapest 必须落在单一口径组内）",
+			cheapest.Quote.PriceBasis, price.PriceBasisTaxExcluded)
+	}
+	if cheapestAny.Quote.TotalCents != 20000 {
+		t.Errorf("cheapestAny.totalPrice = %d 分，期望 20000（列表里最低的那条，任何 kind 都算）",
 			cheapestAny.Quote.TotalCents)
 	}
 	if cheapestAny.Quote.TotalCents > cheapest.Quote.TotalCents {
-		t.Errorf("cheapestAny（%d 分）不得高于 cheapest（%d 分）：前者是列表最低，后者是可比子集最低",
+		t.Errorf("cheapestAny（%d 分）不得高于 cheapest（%d 分）：前者是列表最低，后者是主导口径组内最低",
 			cheapestAny.Quote.TotalCents, cheapest.Quote.TotalCents)
 	}
 	// 两条都必须仍出现在完整升序列表里（不可比 ≠ 可以藏起来）。
@@ -1078,39 +1102,45 @@ func TestL0_TCAC2_15_PriceBasisComparableAndCheapestShareOneSource(t *testing.T)
 	if len(sorted) != 3 {
 		t.Fatalf("排序结果条数 = %d，期望 3", len(sorted))
 	}
-	if sorted[0].Quote.TotalCents != 28000 {
-		t.Errorf("排序结果首条 = %d 分，期望 28000", sorted[0].Quote.TotalCents)
+	if sorted[0].Quote.TotalCents != 20000 {
+		t.Errorf("排序结果首条 = %d 分，期望 20000", sorted[0].Quote.TotalCents)
 	}
 	if !l0ListContains(sorted, cheapestAny.Quote.TotalCents) {
 		t.Errorf("cheapestAny 那条（%d 分）必须仍在排序后的完整列表里", cheapestAny.Quote.TotalCents)
 	}
 
 	// 可比子集为空 ⇒ cheapest == nil（不是空对象、不是最低价那条）。
+	// ⚠️ **v1.18**：明细级且口径已确证的渠道（飞猪 / 去哪儿列表）**现在可比**
+	// ⇒ 「可比子集为空」只能用**粒度不同**的渠道（route_min）构造。
 	allIncomparable := []price.Offer{
-		{Channel: channelid.FliggyDomestic, Quote: l0QuoteFor(t, channelid.FliggyDomestic, 28000)},
 		{Channel: channelid.QunarLowprice, Quote: l0QuoteFor(t, channelid.QunarLowprice, 31000)},
+		{Channel: channelid.FliggyIntlCalendar, Quote: l0QuoteFor(t, channelid.FliggyIntlCalendar, 29000)},
 	}
 	if got := price.Cheapest(allIncomparable); got != nil {
 		t.Errorf("可比子集为空时 cheapest 必须是 nil，实际 = %d 分", got.Quote.TotalCents)
 	}
 	if got := price.CheapestAny(allIncomparable); got == nil {
 		t.Errorf("可比子集为空时 cheapestAny 仍必须给出列表最低那条")
-	} else if got.Quote.TotalCents != 28000 {
-		t.Errorf("cheapestAny.totalPrice = %d 分，期望 28000", got.Quote.TotalCents)
+	} else if got.Quote.TotalCents != 29000 {
+		t.Errorf("cheapestAny.totalPrice = %d 分，期望 29000", got.Quote.TotalCents)
 	}
 
-	// ④ 回填模拟：把某条报价的 priceBasis 从 tax_unknown 改成 tax_included，
+	// ④ 回填模拟：把某条报价的 priceBasis 从 tax_unknown 改成 tax_excluded（口径已确证），
 	// comparable / cheapest / cheapestAny 必须同步变化；改回也同步回退。
+	//
+	// ⚠️ **v1.18**：公式第二条件是「口径已确证」⇒ 确证为**不含税**也变可比
+	// （不再只有确证为含税才可比）。
 	base := price.Offer{Channel: channelid.FliggyDomestic, Quote: l0QuoteFor(t, channelid.FliggyDomestic, 28000)}
+	base.Quote.PriceBasis = price.PriceBasisTaxUnknown
 	confirmed := base
-	confirmed.Quote.PriceBasis = price.PriceBasisTaxIncluded
-	confirmed.Quote.Note = "飞猪含税口径已实测确证"
+	confirmed.Quote.PriceBasis = price.PriceBasisTaxExcluded
+	confirmed.Quote.Note = "飞猪口径已实测确证为不含税"
 
 	if price.QuoteComparable(base.Quote) {
 		t.Fatalf("前提不成立：priceBasis == tax_unknown 的报价不应可比")
 	}
 	if !price.QuoteComparable(confirmed.Quote) {
-		t.Fatalf("前提不成立：priceBasis == tax_included 的 flight_detail 报价应当可比")
+		t.Fatalf("前提不成立：priceBasis == tax_excluded 的 flight_detail 报价应当可比")
 	}
 	mixed := []price.Offer{confirmed}
 	if got := price.Cheapest(mixed); got == nil {

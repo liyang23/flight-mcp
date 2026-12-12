@@ -93,9 +93,10 @@
      `extparams` 是 **JSON 字符串**（需二次解析）；`price` 有时字符串有时数字（需类型归一）。
   11. **F6 已销账**（不再是开放项）。
 - **推论**（由唯一公式自动得出，适配器不参与判定）：
-  `comparable = (kind == flight_detail && priceBasis == tax_included)`
+  `comparable = (kind == flight_detail && priceBasis != tax_unknown)`
   ⇒ 去哪儿低价库当前 `kind = route_min`、`priceBasis = tax_excluded` ⇒ **`comparable = false`**，
-  该渠道报价**不参与跨渠道 cheapest 结论**（**公式只认明细级含税价，航线级聚合价一律不可比**）。
+  该渠道报价**不参与跨渠道 cheapest 结论**（**公式要求明细级 —— 航线级聚合价一律不可比**；
+  ⚠️ **v1.18 起公式第二条件是「口径已确证」** ⇒ 这里仍不可比**完全是因为粒度**，不是税口径）。
   ⇒ **「确证 ≠ 可比」在本渠道是结构性的**：即便日后确证为含税，`route_min` 仍恒不可比，
   **不得对外宣称其价格与其他渠道语义等价**。
 - **对外固定文案（逐字，不得改写）**：「去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高」

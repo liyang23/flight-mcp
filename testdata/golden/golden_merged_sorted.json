@@ -4,22 +4,63 @@
   "source": "multi_channel.json",
   "fixtureSha256": "987628dee731203dc477ab93efd7bafd85b2277b97d84c55a2cf549bb4ee1c6c",
   "sorted": [
-    { "channel": "fliggy_domestic", "totalPriceCents": 28000, "kind": "flight_detail" },
-    { "channel": "qunar_list", "totalPriceCents": 28000, "kind": "flight_detail" },
-    { "channel": "fliggy_domestic", "totalPriceCents": 31000, "kind": "flight_detail" },
-    { "channel": "fliggy_domestic", "totalPriceCents": 31000, "kind": "flight_detail" },
-    { "channel": "qunar_list", "totalPriceCents": 35000, "kind": "flight_detail" },
-    { "channel": "qunar_lowprice", "totalPriceCents": 36000, "kind": "route_min" },
-    { "channel": "qunar_lowprice", "totalPriceCents": 38000, "kind": "route_min" },
-    { "channel": "fliggy_domestic", "totalPriceCents": 42000, "kind": "flight_detail" }
+    {
+      "channel": "fliggy_domestic",
+      "totalPriceCents": 28000,
+      "kind": "flight_detail"
+    },
+    {
+      "channel": "qunar_list",
+      "totalPriceCents": 28000,
+      "kind": "flight_detail"
+    },
+    {
+      "channel": "fliggy_domestic",
+      "totalPriceCents": 31000,
+      "kind": "flight_detail"
+    },
+    {
+      "channel": "fliggy_domestic",
+      "totalPriceCents": 31000,
+      "kind": "flight_detail"
+    },
+    {
+      "channel": "qunar_list",
+      "totalPriceCents": 35000,
+      "kind": "flight_detail"
+    },
+    {
+      "channel": "qunar_lowprice",
+      "totalPriceCents": 36000,
+      "kind": "route_min"
+    },
+    {
+      "channel": "qunar_lowprice",
+      "totalPriceCents": 38000,
+      "kind": "route_min"
+    },
+    {
+      "channel": "fliggy_domestic",
+      "totalPriceCents": 42000,
+      "kind": "flight_detail"
+    }
   ],
-  "cheapest": null,
-  "cheapestAny": { "channel": "fliggy_domestic", "totalPriceCents": 28000, "kind": "flight_detail" },
+  "cheapest": {
+    "channel": "fliggy_domestic",
+    "totalPriceCents": 28000,
+    "kind": "flight_detail"
+  },
+  "cheapestAny": {
+    "channel": "fliggy_domestic",
+    "totalPriceCents": 28000,
+    "kind": "flight_detail"
+  },
   "notes": [
     "排序三键：totalPrice 升序 → totalDurationMin 升序（null 排最后）→ channel 字典序。",
     "第 1、2 条同价 280 元且都没有时长：按第三键 channel 字典序，fliggy_domestic 在 qunar_list 前。",
     "第 3、4 条同价 310 元：一条有 165 分钟、一条时长缺失，有时长的排前面。",
-    "本批三条渠道的 comparable 均为 false（qunar_lowprice 是 route_min 恒不可比；qunar_list 的 priceBasis 是 tax_excluded（口径已实测确证为不含税，但公式只认 tax_included，仍不可比）；fliggy_domestic 的 priceBasis 是 tax_unknown 口径未确证），因此 cheapest 为 null（PRD §3.2 第 2 条 / AC-1.6）。",
-    "cheapestAny 显式给出列表最低价 280 元，即使它不可比：不可比不等于可以藏起来（PRD §3.2 第 4 条 / AC-1.7）。"
+    "⚠️ **v1.18**：comparable 公式的第二条件由「priceBasis == tax_included」改为「priceBasis != tax_unknown」（判据从「必须含税」改成「**口径已确证**」）⇒ 本批三条渠道里，飞猪国内与去哪儿列表（都是 flight_detail + tax_excluded）**现在可比**，去哪儿低价库（route_min）仍不可比（**因粒度**）。",
+    "cheapest 落在**同一 priceBasis 的报价子集内**（PRD §3.4 前提 2 的同口径分组）：两条可比报价都是 tax_excluded ⇒ 同一组 ⇒ 组内最低 280 元；同价两条按第三键 channel 字典序，fliggy_domestic 在 qunar_list 前 ⇒ cheapest = fliggy_domestic / 280 元 / flight_detail。",
+    "cheapestAny 显式给出列表最低价 280 元 —— 与 cheapest 本次指向同一条（它也可比、且同口径）。它的用途不变：不可比的价不得藏起来（PRD §3.2 第 4 条 / AC-1.7）；本批去哪儿低价库那两条仍不可比，仍照常列在 quotes 里。"
   ]
 }

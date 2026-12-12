@@ -550,7 +550,7 @@ func TestContract_FliggyQuoteStampsFixedBasis(t *testing.T) {
 	if q.PriceBasis != price.PriceBasisTaxExcluded {
 		t.Errorf("PriceBasis = %q，期望 %q（2026-12-12 实测确证为不含税）", q.PriceBasis, price.PriceBasisTaxExcluded)
 	}
-	if q.Note != "飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论" {
+	if q.Note != "飞猪为票面价口径，不含机建与燃油；与航线级聚合价粒度不同，不可直接相减" {
 		t.Errorf("Note = %q，期望 PRD §3.2 原文", q.Note)
 	}
 	if q.DetailLevel != price.DetailLevelList {
@@ -574,12 +574,19 @@ func TestContract_FliggyQuoteStampsFixedBasis(t *testing.T) {
 	if q.Passenger.Adult != 1 {
 		t.Errorf("Adult = %d，期望 1", q.Passenger.Adult)
 	}
-	// 含税口径未确证 ⇒ 不可比（由公式得出，适配器不参与判定）。
-	if price.QuoteComparable(q) {
-		t.Error("tax_unknown 的报价不得可比")
+	// ⚠️ **v1.18**：公式第二条件由「必须含税」改成「口径已确证」⇒
+	// 飞猪国内（明细级 + tax_excluded）**现在可比**（由公式得出，适配器不参与判定）。
+	if !price.QuoteComparable(q) {
+		t.Error("fliggy_domestic 的报价（明细级 + 口径已确证）必须可比")
 	}
-	if price.BasisComparable(channelid.FliggyDomestic) {
-		t.Error("fliggy_domestic 的渠道常量不得可比")
+	if !price.BasisComparable(channelid.FliggyDomestic) {
+		t.Error("fliggy_domestic 的渠道常量必须可比")
+	}
+	// 但「口径未确证」（tax_unknown）的报价**仍不可比** —— 公式的第二条件。
+	unknown := q
+	unknown.PriceBasis = price.PriceBasisTaxUnknown
+	if price.QuoteComparable(unknown) {
+		t.Error("tax_unknown 的报价不得可比")
 	}
 }
 

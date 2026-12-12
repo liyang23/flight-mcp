@@ -19,7 +19,7 @@ const fliggyDomesticUnconfirmedNote = "飞猪价格含税口径待实测确证�
 
 // fliggyDomesticConfirmedNote 是飞猪国内「口径已实测确证为不含税」状态下的固定文案
 // （PRD §3.2 当前文案，2026-12-12 起）。
-const fliggyDomesticConfirmedNote = "飞猪为票面价口径，不含机建与燃油；跨渠道报价不参与最便宜结论"
+const fliggyDomesticConfirmedNote = "飞猪为票面价口径，不含机建与燃油；与航线级聚合价粒度不同，不可直接相减"
 
 // TestBasisTableVerbatim 逐字锁住 per-channel 口径常量表（PRD §3.2 / AC-2.8 / AC-2.9 / AC-2.11）。
 func TestBasisTableVerbatim(t *testing.T) {
@@ -169,7 +169,7 @@ func TestComparableFormula(t *testing.T) {
 	}{
 		{KindFlightDetail, PriceBasisTaxIncluded, true, "明细级且已确证含税"},
 		{KindFlightDetail, PriceBasisTaxUnknown, false, "口径未确证"},
-		{KindFlightDetail, PriceBasisTaxExcluded, false, "确证为不含税"},
+		{KindFlightDetail, PriceBasisTaxExcluded, true, "口径已确证为不含税（v1.18：口径已确证即可比）"},
 		{KindRouteMin, PriceBasisTaxIncluded, false, "航线级聚合价粒度不同"},
 		{KindRouteMin, PriceBasisTaxUnknown, false, "航线级聚合价粒度不同"},
 		{KindRouteMin, PriceBasisTaxExcluded, false, "航线级聚合价粒度不同"},
@@ -187,7 +187,7 @@ func TestComparableFormula(t *testing.T) {
 // 它是 yaml 契约测试的另一端：internal/channel 的契约测试拿它跟
 // reference/channel-facts.yaml 的 meta.comparable_formula 比对。
 func TestComparableFormulaString(t *testing.T) {
-	const want = "comparable = (kind == flight_detail && priceBasis == tax_included)"
+	const want = "comparable = (kind == flight_detail && priceBasis != tax_unknown)"
 	if ComparableFormula != want {
 		t.Errorf("公式字符串 = %q，期望 %q", ComparableFormula, want)
 	}
@@ -247,9 +247,10 @@ func TestComparablePerChannel(t *testing.T) {
 		reason  string
 	}{
 		{channelid.QunarLowprice, false, "route_min 恒不可比，与税口径是否确证无关"},
-		{channelid.QunarList, false, "口径已确证为不含税，公式只认 tax_included，恒不可比"},
+		{channelid.QunarList, true, "明细级 + 口径已确证为不含税（v1.18：口径已确证即可比）"},
 		{channelid.FliggyIntlCalendar, false, "route_min 恒不可比，与税口径是否确证无关"},
 		{channelid.FliggyIntlDetail, true, "flight_detail + tax_included，按公式为 true"},
+		{channelid.FliggyDomestic, true, "明细级 + 口径已确证为不含税（v1.18：口径已确证即可比）"},
 	}
 	for _, c := range fixed {
 		if got := BasisComparable(c.channel); got != c.want {
