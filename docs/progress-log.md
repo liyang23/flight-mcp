@@ -1929,6 +1929,34 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 6. **本批净改动**：**只有文档**（本裁定材料 + 台账本节）⇒ **零代码、零话术、零口径变更**；
    `priceBasis` / `comparable` / `cheapest` 规则 / PRD §3.2 / §3.4 / AC-2.14 / 规格 §3.4 / §6.1 **一律未动**。
 
+**五十五、`reauth_channel` 成功路径的端到端断言复验** —— **台账最后一个开放项销账**（2026-12-12，owner 授权配额 / 研发执行 / PM 复核）
+
+> **一句话**：`reauth_channel` 此前**只验过失败路径**（12-12 已拿到 `login_abandoned` 真机记录），
+> 成功路径**从未做端到端断言复验** ⇒ 本轮补齐，**PRD §4.8 的六项要求逐条通过**。
+
+1. **授权与配额**：owner 2026-12-12 授权 `qunar_list` **1 次尝试**（浏览器打开一次去哪儿 passport 登录页）
+   → 写授权进 `docs/upstream-quota.json` → `upstream-quota.sh check` 通过 → 跑完立即 `record`
+   ⇒ **`qunar_list` 累计 6/6，三个渠道额度全部用满**（`fliggy_domestic` 2/2、`qunar_lowprice` 1/1）
+   ⇒ **下次任何真机动作都需 owner 重新授权**。
+2. **实测**：CDP `passport.qunar.com` 登录窗口 → 真机登录**一次成功**
+   ⇒ 出参：`ok=true`、`data` = `{channel: "qunar_list", credentialPresent: true,
+   credentialFingerprint: "99a4d3ba", credentialExpiresAt: "2026-12-13T12:43:37Z",
+   loggedInAt: "2026-12-12T12:44:24Z"}`。
+3. **六项逐字核对（全部通过）**：
+   | # | PRD §4.8 的要求 | 实测 |
+   |---|---|---|
+   | ① | 成功体 `ok == true`、`errorType` 为空 | ✅ |
+   | ② | `data` **恰好五个字段**（多了也算违反） | ✅ 恰好 `channel` / `credentialPresent` / `credentialFingerprint` / `credentialExpiresAt` / `loggedInAt` |
+   | ③ | 字段形状：`channel == "qunar_list"`、`credentialPresent == true`、指纹为 8 位小写 hex、两个时间戳为 RFC3339 | ✅ 指纹 `99a4d3ba` |
+   | ④ | **不得**回显 cookie / cookie 片段 / 请求头原文 / 浏览器上下文（C-3 / C-4） | ✅ 整份出参无敏感线索 |
+   | ⑤ | 凭证落盘于仓库外、文件 `0600`、目录 `0700`，且**落盘指纹与出参一致** | ✅ 25 条 cookie，指纹一致 |
+   | ⑥ | 不传 `expires_at` 时按**默认 +24 小时** | ✅ 到期 − 登录 = **23.99 小时** |
+4. **销账范围**：**只关闭「`reauth_channel` 成功路径未做端到端断言复验」这一项**。
+   `reauth_channel` 的**失败路径**已在「五十二」第 12 点销账（修复后代码 + passport 落地页下的
+   `login_abandoned` 真机记录）⇒ **四类失败分流 + 成功路径，两条都已有真机记录**。
+5. **未改的**：**零代码、零话案、零口径变更**（本批只跑真机 + 核验 + 登记）；
+   `internal/mcpserver/reauth.go` / `internal/cdp` 一行未动。
+
 ## 七、风险与阻塞
 
 | 风险 | 现状 | 处置 |
