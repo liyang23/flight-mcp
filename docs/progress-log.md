@@ -1961,6 +1961,36 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 
 **五十七、接手复核（换模型）发现并修掉的两类问题** —— **前几轮改动留下的表格破损 + 编号引用漏同步**（2026-12-12）
 
+**五十八、新增 Streamable HTTP 传输** —— **owner 拍板「加 Streamable HTTP」**（2026-12-12，PRD v1.19）
+
+> **一句话**：此前只有 stdio 一种传输（PRD §4 原文「stdio 传输」）；本批新增 **Streamable HTTP**
+> （MCP 2025-03-26 规范）并**强制 Bearer 鉴权**（fail closed）⇒ **传输方式不影响任何对外契约**。
+
+1. **为什么必须鉴权**：HTTP 会开监听端口 ⇒ **本机任何进程都能连**，而 `reauth_channel` 会驱动浏览器
+   抓取登录态凭证 ⇒ 不鉴权等于把该能力开放给本机所有进程。⇒ `FLIGHT_MCP_HTTP_TOKEN` 未设时
+   **服务拒绝启动**（`config.Validate`，fail closed）。
+2. **改动面**：`internal/config`（`EnvTransport` / `EnvHTTPAddr` / `EnvHTTPToken` + `Validate`）、
+   `internal/mcpserver/http.go`（**新增**：`NewHTTPHandler` + 定长比较的 Bearer 校验）、
+   `cmd/flightmcp/main.go`（`--transport stdio|http` 分发 + `ReadHeaderTimeout` + 优雅收尾）、
+   PRD **v1.19**（§4 传输方式表 + 五条硬约束）、`README.md`（4.1 stdio / 4.2 HTTP 两种宿主配置 + curl 示例）。
+3. **验证（两层）**：
+   - **单元 7 条**：401 三种情形（没带 / token 错 / 服务端未配）、放行、方案名大小写、
+     `Config.Validate` 四分支、**HTTP 端到端握手 + 工具调用**；
+   - **真机实测**：① 未配 token ⇒ **拒绝启动**；② 起 HTTP 模式后 —— 无 token **401**、
+     错 token **401**、正确 token **200**；③ 完整 MCP 会话 —— `initialize` 返回 serverInfo、
+     `tools/list` 返回 **8 个工具**、`tools/call check_channel_health` 返回 `ok=true`。
+4. **明确不变**：两个传输下的**工具名、入参 schema、出参字段集 / 类型 / 嵌套、错误语义、
+   `note` 逐字文案完全一致**；`priceBasis` / `comparable` / `cheapest` / §3.4 前提 2 / AC-2.16 **一字未动**
+   ⇒ **传输层变更不牵动 L4 golden 基准五节**（复跑仍四节一致）。
+5. **用法**：
+   ```bash
+   FLIGHT_MCP_TRANSPORT=http FLIGHT_MCP_HTTP_TOKEN='<随机 token>' ./flightmcp
+   # 默认 127.0.0.1:8080；FLIGHT_MCP_HTTP_ADDR 可覆盖（绑非回环仍必须配 token）
+   ```
+   宿主侧 `{"type":"http","url":"http://127.0.0.1:8080","headers":{"Authorization":"Bearer <token>"}}`。
+
+
+
 > **一句话**：换模型接手后做了一轮**独立复核**（不引用前几轮结论，直接读代码与文档），
 > 抓出两类**前几轮自己引入/漏掉**的问题，均已修。
 
