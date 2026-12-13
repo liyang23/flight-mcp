@@ -13,6 +13,7 @@ import (
 
 	"flight-mcp/internal/apperr"
 	"flight-mcp/internal/channelid"
+	"flight-mcp/internal/geo"
 	"flight-mcp/internal/httpx"
 	"flight-mcp/internal/price"
 )
@@ -276,6 +277,10 @@ func (a *Adapter) SearchOW(ctx context.Context, dep, arr, date string, roundTrip
 	// 诊断日志（FLIGHT_MCP_LOG=1 才开）：过滤前 vs 过滤后条数 ——
 	// 「上游给少了」与「过滤误杀了」必须能一眼分开。
 	logForeignFilter(depCity, arrCity, trimmed, len(data.Flight), len(flights))
+	// 逐条记「机场码 + 判定结果」（不记航班号/金额）—— 定位误杀必须看到机场码。
+	for _, f := range data.Flight {
+		logForeignOne(f, depCity, arrCity, data.AirportMap)
+	}
 	result.Flights = normalizeFlights(flights, data.AirlineNameMap, data.AirportMap)
 	return result, nil
 }
@@ -291,6 +296,25 @@ func logForeignFilter(depCity, arrCity City, date string, raw, kept int) {
 	fmt.Fprintf(os.Stderr,
 		"[flightmcp] fliggy foreign-filter route=%s(%s)->%s(%s)@%s rawFlights=%d keptFlights=%d dropped=%d\n",
 		depCity.Name, depCity.Code, arrCity.Name, arrCity.Code, date, raw, kept, raw-kept)
+
+}
+
+// logForeignOne 记一条航班的机场码与判定（stderr，默认关闭）。
+//
+// **不记**航班号 / 金额；只记机场码、城市码、airportMap 里查到的机场名、判定结果。
+func logForeignOne(f rawFlight, depCity, arrCity City, airportMap map[string]string) {
+	v := strings.TrimSpace(os.Getenv("FLIGHT_MCP_LOG"))
+	if v != "1" && !strings.EqualFold(v, "true") {
+		return
+	}
+	dep, arr := strings.TrimSpace(f.DepAirport), strings.TrimSpace(f.ArrAirport)
+	depName, depOK := airportMap[dep]
+	arrName, arrOK := airportMap[arr]
+	fmt.Fprintf(os.Stderr,
+		"[flightmcp]   fliggy one dep=%s(%s,map=%v) arr=%s(%s,map=%v) depCity=%s(%s) arrCity=%s(%s) => depBelongs=%v arrBelongs=%v\n",
+		dep, depName, depOK, arr, arrName, arrOK,
+		depCity.Name, depCity.Code, arrCity.Name, arrCity.Code,
+		belongsToCity(dep, depCity, airportMap), belongsToCity(arr, arrCity, airportMap))
 }
 
 // filterForeignFlights 丢弃「出发或到达机场不属于查询城市」的航班。
@@ -360,13 +384,29 @@ func belongsToCity(airport string, city City, airportMap map[string]string) bool
 	if code != "" && strings.EqualFold(arr, code) {
 		return true
 	}
+	// 判据 2：**城市 → 机场码集合**（PRD §4.3 的城市/机场模型）。
+	//
+	// ⚠️ 一个城市常有多个机场，而城市码只等于**其中一个**机场码
+	// （上海：城市码 SHA，机场 PVG + SHA）⇒ 只靠判据 1 会误杀 PVG 出发的航班
+	// （2026-12-13 实测：上海→南宁 43 条里 PVG 出发的 20 条被误杀）。
+	if name != "" {
+		if codes, ok := geo.AirportsOf(name); ok {
+			for _, c := range codes {
+				if strings.EqualFold(arr, c) {
+					return true
+				}
+			}
+			// 表里登记了该城市、但机场码不在其中 ⇒ 外来航班。
+			return false
+		}
+	}
+	// 判据 3：airportMap 里机场名含城市名（如「南宁吴圩」含「南宁」）。
 	if name != "" {
 		airportName, ok := airportMap[arr]
 		if !ok {
 			// airportMap 不完整 ⇒ 无从判断 ⇒ 保留（fail open）。
 			//
-			// ⚠️ 不能丢：上游 airportMap 缺 PVG（上海浦东）时，PVG 出发的本航线
-			// 航班会被误杀（实测 43 → 9 条，丢了 20 条本航线 + 14 条外来）。
+			// ⚠️ 不能丢：上游 airportMap 缺某机场时，该机场出发的本航线航班会被误杀。
 			return true
 		}
 		return strings.Contains(airportName, name)
