@@ -1,6 +1,9 @@
 package geo
 
-import "testing"
+import (
+	"regexp"
+	"testing"
+)
 
 // TestAirportsOfMultiAirportCity 守「一个城市多个机场」的核心事实。
 //
@@ -63,5 +66,38 @@ func TestAirportsOfReturnsCopy(t *testing.T) {
 	again, _ := AirportsOf("上海")
 	if again[0] != "PVG" {
 		t.Errorf("内部表被调用方改坏：再次取到 %v，期望 [PVG SHA]", again)
+	}
+}
+
+// TestCityAirportsFormat 守映射表的**格式**：机场码必须是 3 位大写字母。
+//
+// 为什么重要：`belongsToCity` 的判据 2 是「机场码 ∈ 该城市机场集合」，
+// 表里登记了该城市但码写错（小写/位数不对/拼写错）⇒ 本航线航班会被**误杀**
+// （比未登记更危险 —— 未登记会 fail open 保留，登记错会丢）。
+func TestCityAirportsFormat(t *testing.T) {
+	re := regexp.MustCompile(`^[A-Z]{3}$`)
+	for city, codes := range cityAirports {
+		if len(codes) == 0 {
+			t.Errorf("城市 %q 的机场码集合为空", city)
+			continue
+		}
+		for _, c := range codes {
+			if !re.MatchString(c) {
+				t.Errorf("城市 %q 的机场码 %q 不是 3 位大写字母", city, c)
+			}
+		}
+	}
+}
+
+// TestCityAirportsNoDuplicate 守：同一城市的机场码不重复。
+func TestCityAirportsNoDuplicate(t *testing.T) {
+	for city, codes := range cityAirports {
+		seen := map[string]bool{}
+		for _, c := range codes {
+			if seen[c] {
+				t.Errorf("城市 %q 的机场码 %q 重复", city, c)
+			}
+			seen[c] = true
+		}
 	}
 }
