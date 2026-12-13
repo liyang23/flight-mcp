@@ -334,7 +334,23 @@ func (a *aggregator) queryRoute(ctx context.Context, ids []channelid.ID, r route
 }
 
 // queryChannel 查一个渠道。
-func (a *aggregator) queryChannel(ctx context.Context, id channelid.ID, r routeQuery) channelResult {
+func (a *aggregator) queryChannel(ctx context.Context, id channelid.ID, r routeQuery) (out channelResult) {
+	// 诊断日志（FLIGHT_MCP_LOG=1 才开）：记渠道级结局与条数。
+	// 不记金额 / 航班号 / 错误原文（见 log.go 的红线）。
+	started := time.Now()
+	date := ""
+	if len(r.Dates) > 0 {
+		date = r.Dates[0]
+	}
+	defer func() {
+		reason := out.Reason
+		if out.Err != nil && reason == "" {
+			reason = ""
+		}
+		logChannel("", id, r.Dep, r.Arr, date, string(out.Status), reason,
+			len(out.Quotes), out.Err, out.Truncated, out.Dropped, time.Since(started))
+	}()
+
 	capability, ok := channel.CapabilityOf(id)
 	if !ok {
 		return channelResult{ID: id, Status: coverage.StatusSkipped,

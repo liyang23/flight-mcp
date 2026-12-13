@@ -423,6 +423,7 @@ func handleMultiSource(cfg config.Config, reg *channel.Registry) func(context.Co
 		if tripType != "oneway" {
 			return nil, invalidEnvelope[MultiSourceData]("首批只实现单程：tripType 只能是 oneway"), nil
 		}
+		started := time.Now()
 		limit := defaultLimit
 		if in.Limit != nil {
 			limit = *in.Limit
@@ -467,6 +468,10 @@ func handleMultiSource(cfg config.Config, reg *channel.Registry) func(context.Co
 		kept, cabinMatched := filterOffers(res.Offers, quoteFilter{
 			cabin: strings.TrimSpace(in.Cabin), maxCents: maxCents, limit: limit,
 		})
+		// 诊断日志（FLIGHT_MCP_LOG=1 才开）：记筛选前后条数 —— 排查「为什么只查到 N 条」。
+		logFiltered(ToolSearchFlightsMultiSource, dep, arr, in.Date,
+			len(res.Offers), len(kept), limit, in.MaxPrice != nil,
+			strings.TrimSpace(in.Cabin), allAirports, in.Channels, time.Since(started))
 		quotes := make([]Quote, 0, len(kept))
 		for _, o := range kept {
 			quotes = append(quotes, mapQuote(o.Quote))
