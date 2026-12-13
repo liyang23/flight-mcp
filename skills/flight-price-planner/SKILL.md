@@ -7,15 +7,21 @@ description: 机票比价与行程票价建议。跨渠道比价、找更便宜�
 
 跨渠道机票比价与行程票价建议。调用 flight-mcp 的 8 个 MCP 工具取数，按固定口径挑方案、按固定话术解释。
 
-## 0. 权威来源与红线
+## 0. 本包自包含：口径与话术都在本文件里
 
-| 事项 | 权威 |
+**本文件是自包含的**：判定口径（采纳阈值、报价模型、含税口径与可比性、错误语义、工具契约、首批渠道范围）与逐字话术**全部写在本文件内**。把它连同 MCP 服务复制到任何一台机器上都能独立运行，**不依赖本仓库的任何文件，也不依赖任何外部文档**。
+
+| 事项 | 在本文件哪里 |
 |---|---|
-| 判定口径（阈值 R-1..R-10、报价模型、价格口径、错误语义、工具契约、首批渠道范围） | `docs/spec/prd-flight-mcp.md`（PRD，当前 v1.20） |
-| skill 侧怎么用这些口径（调用什么、拿什么字段、怎么呈现、逐字话术） | `docs/spec/skill-flight-price-planner.md`（规格，当前 v1.17） |
-| 渠道事实（`kind` / `priceBasis` / `comparable` / `note` / `detailLevel`） | `reference/channel-facts.yaml`，与 PRD §3.2 对齐 |
+| 采纳阈值 R-1..R-10、度量指标 | §12.1 |
+| 报价字段语义、含税口径枚举、`comparable` 公式、可比性四前提、首批渠道范围与各渠道固定值 | §12.2 |
+| 工具入参与默认值、响应包络、`errorType` 枚举 | §12.3 |
+| 逐字话术（对外文案，一个字不许改） | §6 |
+| 职责边界与硬禁止 F-1..F-8 | §1、§0 末 |
+| 失败与缺席时按 `errorType` 逐类执行 | §7.1 |
+| 上游锚点（PRD / 规格 的章节号）在本文件里的对应位置 | §12.4 |
 
-**冲突处理**：口径一律以 PRD 为准。唯一以本 skill 规格为准的是**逐字话术**（§6）与**职责边界**（§1）。
+**冲突处理**：**运行时以本文件为准**（本文件是包内口径与话术的唯一载体）。上游需求文档**不在本包内**、只用于变更溯源（**运行不需要**）—— 若发现上游口径与本文件不一致，**以上游为准并据此修订本文件**（本文件是载体，不是口径的源头）。
 
 **一句话红线**：这个 skill 只做**取数、挑选、措辞**三件事。凡是「数字」「判定」「候选」，都来自工具返回，不来自模型。
 
@@ -23,10 +29,10 @@ description: 机票比价与行程票价建议。跨渠道比价、找更便宜�
 
 | # | 禁止 | 在本 skill 里的落点 |
 |---|---|---|
-| **F-1** | **不得自造价格数字**：输出里出现的每一个金额、时长、天数，都必须能在工具返回里找到 | §3.2 字段清单、§10.3「不许心算」 |
-| **F-2** | **不得自己算阈值判定**：`saving` / `extraDurationMin` / `meetsConstraints` / `violations` 一律用工具返回值，skill 不重算 | §2.5、§3.2、§3.5 |
+| **F-1** | **不得自造价格数字**：输出里出现的每一个金额、时长、天数，都必须能在工具返回里找到 | §3.2 字段清单、§10 第 3 条「不许心算」 |
+| **F-2** | **不得自己算阈值判定**：`saving` / `extraDurationMin` / `meetsConstraints` / `violations` 一律用工具返回值，skill 不重算 | §2.5、§3.2、§3.5、§12.1 |
 | **F-3** | **不得自造候选**：加中转站 / 调顺序 / 平移日期的候选由 Go 领域层生成，skill 不自己编中转城市、不自己做排列 | §2.2 路径 A/B/C 只调 `suggest_itinerary_variants` 取候选 |
-| **F-4** | **不得改口径字段**：`kind` / `priceBasis` / `comparable` / `note` 原样带给用户，不改写、不二次解读、不省略 `note` | §3.3 固定映射表、§3.4、§4 |
+| **F-4** | **不得改口径字段**：`kind` / `priceBasis` / `comparable` / `note` 原样带给用户，不改写、不二次解读、不省略 `note` | §3.3 固定映射表、§3.4、§12.2 |
 | **F-5** | **不得把不可比的报价称为「最便宜」**，不得把 `cheapestAny` 说成「最便宜航班」 | §3.4、§6.1 |
 | **F-6** | **不得用 `fliggy_intl_detail`（二期·experimental）做跨渠道结论** | §3.3、§5.4、§8 |
 | **F-7** | **不得替用户确认**：候选需要人工判断（签证 / 顺序 / 国际线）时只能给「待你确认」 | §5.2、§7.3 |
@@ -62,7 +68,7 @@ flight-mcp Go 服务（8 个工具）──► 报价、delta、meetsConstraints
 
 | 字段 | 必填 | 说明 |
 |---|---|---|
-| `cities` | 是 | 城市序列（中文名或三字码），≥ 2 个，首末为起点/终点；顺序调整只动中间城市（R-8） |
+| `cities` | 是 | 城市序列（中文名或三字码），≥ 2 个，首末为起点/终点；顺序调整只动中间城市（R-8，见 §12.1） |
 | `dates` | 否 | **每段航班的出发日期**，长度 = 段数 = `len(cities) - 1`。缺日期走 §4 |
 | `passengers` | 否 | 默认 `{adult:1, child:0, infant:0}`；首批只按成人取价，儿童/婴儿只回显不参与比价 |
 | `preferences` | 否 | 用户偏好：`maxPrice`、`minSavingYuan`、`maxExtraDurationMin`、`allowOrderChange`、`allowExtraStopCity`、`allowDateShift`、`transferWindow` |
@@ -80,15 +86,15 @@ flight-mcp Go 服务（8 个工具）──► 报价、delta、meetsConstraints
 
 **为什么建议路径走 `suggest_itinerary_variants` 而不是 `compare_itinerary_options`**：候选生成与阈值判定在 Go 领域层（F-3、F-2）。`suggest` 一并返回 `delta` / `meetsConstraints` / `violations` / `origin` / `changeSummary`；`compare` 用于**用户自带方案**的比价。
 
-**`limit` 怎么传**（v1.17 补，2026-12-13）：
+**`limit` 怎么传**：
 
-- **不得依赖默认值**：`search_flights_multi_source` 的 `limit` **默认已是 500**（PRD v1.20，原为 30），
+- **不得依赖默认值**：`search_flights_multi_source` 的 `limit` **默认已是 500**（不是 30），
   但**调用方仍应显式传** —— 默认 500 是「**不截断真实报价**」的兜底，不是鼓励全量取。
 - **按需收窄**：只要「最低的几条」时传 30~50；需要**完整报价集合**（如用户要逐条比、
   或要看清有哪些中转方案）时传 ≥ 500。
-  ⚠️ 实测教训：上海→南宁单航线就有 **43 条**（29 直飞 + 14 中转）⇒ 默认 30 会让用户
-  **看不到完整报价、也看不到中转方案**（owner 2026-12-13 实测报障）。
-- **`allAirports`**：默认 `true`（PRD §4.1，**必须 true**，否则会系统性偏高）；
+  ⚠️ 实测：上海→南宁单航线就有 **43 条**（29 直飞 + 14 中转）⇒ 默认 30 会让用户
+  **看不到完整报价、也看不到中转方案**。
+- **`allAirports`**：默认 `true`（§12.3，**必须 true**，否则会系统性偏高）；
   除非用户明确要求「只看某个机场」，否则**不传**。
 
 ### 2.3 辅助调用（按需，不在主路径里）
@@ -111,10 +117,10 @@ flight-mcp Go 服务（8 个工具）──► 报价、delta、meetsConstraints
 
 ### 2.5 阈值怎么传（⚠️ 关键）
 
-- 阈值**只有一个来源**：PRD §5.2 的默认值，或用户偏好覆盖后的值。skill 把最终值**原样**放进 `suggest_itinerary_variants` / `compare_itinerary_options` 的 `constraints`。
+- 阈值**只有一个来源**：§12.1 的默认值，或用户偏好覆盖后的值。skill 把最终值**原样**放进 `suggest_itinerary_variants` / `compare_itinerary_options` 的 `constraints`。
 - skill 输出里写的门槛数字，必须与**传给工具的 `constraints` 逐字相等**（测试侧逐字比对）。
 - **调阈值 ≠ 重算阈值**：用户说「多花两小时没关系」→ 传 `maxExtraDurationMin=120`；用户说「至少省 500 才值得」→ 传 `minSavingYuan=500`。skill **不得**自己判断「省 500 算不算值得」，那是工具按传入阈值判的。
-- 默认门槛（owner 2026-12-05 定）：**省 ≥ 100 元、多花 ≤ 180 分钟**。
+- **默认门槛**：**省 ≥ 100 元、多花 ≤ 180 分钟**；配套的其余默认值为 **中转 90–300 分钟、每城停留 ≥ 12 小时、日期平移 ≤ ±3 天**（全套 R-1..R-10 与各自含义见 §12.1）。
 
 ---
 
@@ -173,26 +179,28 @@ skill 组装每条建议时，下列字段**一个都不能少**（缺数据的�
 | `fliggy_intl_calendar`（**延后（不在首批）**） | 飞猪国际日历 | `route_min` → 航线级聚合价 | `calendar` → 日期粒度 | 「日期粒度最低价，无起降时刻，仅供国际线日期级比价」 |
 | `fliggy_intl_detail` | 飞猪国际明细（二期·experimental） | `flight_detail` → 航班明细价 | `list` → 明细（带时刻） | 「国际线明细级报价（fixture 回放口径）」 |
 
-> **三条硬规则**：① `note` **逐字等于上表**（PRD §3.2 是唯一权威，`reference/channel-facts.yaml` 与之对齐，一个字都不许改；测试侧 TC-AC2-11 逐字断言）；② `reference/channel-facts.yaml` 里的 **`note_detail` 是解释性补充（给人读与夹具调试用），不进 skill 输出**，也不许拿来替代 `note`；③ `fliggy_intl_detail` 是 experimental，**不做跨渠道结论**（F-6），其 `note` 里「fixture 回放口径」不得被改写成「实时价」。
+> **三条硬规则**：① `note` **逐字等于上表**（**上表即权威口径，一个字都不许改**；上游 PRD §3.2 与渠道事实台账与之一一对应）；② 渠道事实台账里的 **`note_detail` 是解释性补充（给人读与夹具调试用），不进 skill 输出**，也不许拿来替代 `note`；③ `fliggy_intl_detail` 是 experimental，**不做跨渠道结论**（F-6），其 `note` 里「fixture 回放口径」不得被改写成「实时价」。
 
 ### 3.4 ⚠️ 不可比报价怎么呈现（最容易做错的地方）
 
 | 情况 | 必须怎么做 |
 |---|---|
 | `comparable == false` 的报价 | 照常在对比表/列表里列出（**不得藏起来**），带 `channelLabel` + `kind` 价格类型 + **`note` 原样**；**不得**说「最便宜」「等价」「同口径」 |
-| `comparable == true` 的报价 | 可参与「谁更便宜」的结论，但**只在 `priceBasis` 相同的报价之间**比（PRD §3.4 前提 2 / AC-2.16）⇒ **跨渠道断言前必须确认两条报价的 `priceBasis` 相同** |
+| `comparable == true` 的报价 | 可参与「谁更便宜」的结论，但**只在 `priceBasis` 相同的报价之间**比（§12.2 前提 2）⇒ **跨渠道断言前必须确认两条报价的 `priceBasis` 相同** |
 | `cheapest` 有值（可比子集非空） | **单独一段**呈现：渠道名 + `kind` 价格类型 + 价格 + **`note` 原样**（⚠️ 首批两条明细级渠道的 `note` 都说明**这是票面价、不含机建与燃油** ⇒ 必须原样带出，**不得**把它说成「到手价 / 最终支付价」）；**不得**说成「全渠道最低」（它只在同一 `priceBasis` 内成立） |
 | `cheapest == null`（可比子集为空） | 说明「本次没有口径可比的报价可以判定『最便宜航班』」，然后按价格高低列出并各自标注口径。**不得**说「没有更便宜的」 |
 | `cheapestAny`（整体最低，可能是不可比报价） | **当它与 `cheapest` 不是同一条时**，**单独一段**呈现：渠道名 + `kind` 价格类型 + 价格 + `note` 原样，并说明它与上面的明细价**口径不同、不能直接相减**。它是「显式暴露更低价」，**不是**结论 |
-| `cheapest` 与 `cheapestAny` 指向不同报价 | **两者都要给出**，不得只给 `cheapest`（测试侧 TC-AC9-9 ②） |
-| `cheapest` 与 `cheapestAny` 指向**同一条**报价 | **只呈现一次**（按 `cheapest` 那条呈现）；**不得**说「另外有一条更低价」—— 指向同一条时那句话是**假的**（既不是「另外一条」，也不是「更低」）。⚠️ **这是首批的常态**：裁 B 后可比集与全局最低常常重合（12-12 真实采样：两者都是飞猪 MU5193 ¥478）⇒ **这一档不是边角情形，是常态** |
+| `cheapest` 与 `cheapestAny` 指向不同报价 | **两者都要给出**，不得只给 `cheapest` |
+| `cheapest` 与 `cheapestAny` 指向**同一条**报价 | **只呈现一次**（按 `cheapest` 那条呈现）；**不得**说「另外有一条更低价」—— 指向同一条时那句话是**假的**（既不是「另外一条」，也不是「更低」）。⚠️ **这是首批的常态**：可比集与全局最低常常重合（12-12 真实采样：两者都是飞猪 MU5193 ¥478）⇒ **这一档不是边角情形，是常态** |
 | 报价的 `priceBasis == "tax_unknown"` | **必须**带该渠道的 `note` 原文（逐字）；**不得**把它改写成另一种说法（例如不得写成「含税口径未确证」这种自造句） |
+
+> **`comparable` 怎么算**（完整口径见 §12.2）：**明细级**（`kind == "flight_detail"`）**且**含税口径**已确证**（`priceBasis != "tax_unknown"`）才算可比；`route_min`（航线级聚合价）**恒不可比**（粒度不同，与税口径无关）。即使 `comparable == true`，**跨渠道断言还必须同 `priceBasis`**（同口径分组，不同税口径的报价不得放进同一个「最便宜」结论）。
 
 ### 3.5 三类建议的措辞
 
 | 类型 | 措辞要点 |
 |---|---|
-| 加中转站 | 写清中转城市、中转时长、新增的航班段数；中转时长落在 R-3/R-4 之外时进「其他可选」并写明差在哪条规则 |
+| 加中转站 | 写清中转城市、中转时长、新增的航班段数；中转时长落在 R-3/R-4 之外时进「其他可选」并写明差在哪条规则（R-3/R-4 见 §12.1） |
 | 调整顺序 | **必须**原样引用工具返回的 `changeSummary`（含「游玩顺序变了，酒店与门票预订要跟着改」类提醒），并在代价说明里写「游玩顺序改变，需调整酒店与门票预订」；并列出每城停留夜数（体现没有砍游玩时间）；⚠️ 若新顺序可能影响签证/免签窗口 → 标 `needsUserConfirm`（工具已标，skill 原样带） |
 | 平移日期 | 写清平移了几天、原日期 → 新日期；日期平移超出 `maxDateShiftDays` 时进「其他可选」 |
 
@@ -231,7 +239,7 @@ skill 组装每条建议时，下列字段**一个都不能少**（缺数据的�
 
 ### 4.4 需要真实时刻的推算在没有日期时怎么办
 
-owner 示例①「加中转站省 500 元、多 3 小时」这类推算**必须有具体航班与时刻**才能核验。没有日期时：
+§8.1 的示例①「加中转站省 500 元、多 3 小时」这类推算**必须有具体航班与时刻**才能核验。没有日期时：
 
 1. **先做日期级试算**（§4.2 第 1 步），拿到候选日期；
 2. 用候选日期再跑 `suggest_itinerary_variants`，此时才有时刻，才谈得上「多花多久」；
@@ -241,18 +249,18 @@ owner 示例①「加中转站省 500 元、多 3 小时」这类推算**必须�
 
 ## 5. 国际线档位
 
-> **本节是国际线延后时的预置口径，首批只做国内线、不触发**（owner 2026-12-06 拍板「首批收敛为只做国内线」；`fliggy_intl_calendar` 国际日历与国际明细**均不在首批**）。**本节内容一律保留**，二期接通国际线时直接沿用，**不得因为首批不做国际线就删掉这些判定口径**。
+> **本节是国际线延后时的预置口径，首批只做国内线、不触发**（`fliggy_intl_calendar` 国际日历与国际明细**均不在首批**）。**本节内容一律保留**，二期接通国际线时直接沿用，**不得因为首批不做国际线就删掉这些判定口径**。
 
 ### 5.1 档位判定（⚠️ 依据是工具返回的 `durationKnown`，不是 skill 自判）
 
 | `durationKnown` | 档位 | 建议处理 |
 |---|---|---|
-| `true`（拿到了真实时刻） | **可核验档** | 按 R-1..R-10 判定；`meetsConstraints=true` 的可进推荐列表 |
+| `true`（拿到了真实时刻） | **可核验档** | 按 R-1..R-10 判定（阈值见 §12.1）；`meetsConstraints=true` 的可进推荐列表 |
 | `false`（无起降时刻，首批国际线就是这个状态） | **国际档** | R-10 不满足 → `meetsConstraints=false`、`violations` 含 `R-10`、`needsUserConfirm=true` → **一律「待你确认」，不自动采纳** |
 
 **skill 不得自己判断某条线是国内还是国际**（F-8）：档位只看工具返回的 `durationKnown`。首批国际线只有日期级能力（`fliggy_intl_calendar` 是 `route_min`），拿不到时刻（**该渠道延后、不在首批**）。
 
-> **国际线不是天然只给「待你确认」**（owner 2026-12-05 拍板）：首批之所以落「待你确认」，是因为**拿不到真实时刻**（`durationKnown == false`）。拿到时刻后按**同一条门槛**判定，**自动采纳**（与国内线一致，**无额外金额门槛**）。因此 §5.1 的判定依据、`durationKnown` 优先、**不查城市属国**这三条都不变——**不要**为国际线另加属国判断，也**不要**因为「国际线更谨慎」而加额外门槛（如省 ≥500 元才采纳）。
+> **国际线不是天然只给「待你确认」**：首批之所以落「待你确认」，是因为**拿不到真实时刻**（`durationKnown == false`）。拿到时刻后按**同一条门槛**判定，**自动采纳**（与国内线一致，**无额外金额门槛**）。因此 §5.1 的判定依据、`durationKnown` 优先、**不查城市属国**这三条都不变——**不要**为国际线另加属国判断，也**不要**因为「国际线更谨慎」而加额外门槛（如省 ≥500 元才采纳）。
 
 ### 5.2 `needsUserConfirm=true` 怎么呈现
 
@@ -262,13 +270,13 @@ owner 示例①「加中转站省 500 元、多 3 小时」这类推算**必须�
 - 必须写明「国际线目前只能按日期比价，具体航班与时刻要出票页确认」。
 - 必须保留与时长无关的真实成本（如顺序调整的「游玩顺序改变，需调整酒店与门票预订」）。
 
-### 5.3 owner 示例② 属于国际档
+### 5.3 ⚠️ 示例②（国际线调序）属于国际档
 
-owner 的示例②「上海-首尔-釜山-上海 → 上海-釜山-首尔-上海，省 100 元」**本身是国际行程**，按首批国际线档位（只有日期级比价、无时刻）**只能给「待你确认」、不自动采纳**（**国际线延后时的预置口径，首批只做国内线、不触发**）。
+§8.2 的示例②「上海-首尔-釜山-上海 → 上海-釜山-首尔-上海，省 100 元」**本身是国际行程**，按首批国际线档位（只有日期级比价、无时刻）**只能给「待你确认」、不自动采纳**（**国际线延后时的预置口径，首批只做国内线、不触发**）。
 
-> 依据：owner 2026-12-05「国际线首批只做日期级比价」+ owner 同日拍板（国际线拿到真实时刻后自动采纳、无额外金额门槛）。PRD §5.6 里原先那句「请李阳并稿时给一句确认」**已由 owner 的拍板结论取代**（PRD commit `75d7b75`）——不是待确认项，**实现时不要再去问 owner**。同一形态的调顺序建议在**能拿到时刻的线路上（国内线）**才是自动采纳；国际线拿到时刻后同样自动采纳（§5.1 补注、§11 D-5）。
+> 依据：**国际线首批只做日期级比价**；**国际线拿到真实时刻后自动采纳、无额外金额门槛**。这已是定论，**不是待确认项**——实现时不要再去追问上游。同一形态的调顺序建议在**能拿到时刻的线路上（国内线）**才是自动采纳；国际线拿到时刻后同样自动采纳（§5.1 补注）。
 
-> **示例编号口径（PRD §5.6，PRD v1.6 / 规格 v1.3 起两份文档统一）**：示例①/② 指**建议类型**——**① = 加中转站类**、**② = 调顺序类**，可以套在**国内线或国际线**上；同一形态的建议落到哪一档，由工具返回的 **`durationKnown`** 决定（**不查城市属国**），**不按示例编号本身决定**。所以「示例② 属于国际档」说的是**那个具体行程是国际行程**，不是「调顺序类一律落国际档」——调顺序类在能拿到时刻的线路上自动采纳（`durationKnown == true`），首批国际线拿不到时刻才落国际档。
+> **示例编号口径**：示例①/② 指**建议类型**——**① = 加中转站类**、**② = 调顺序类**，可以套在**国内线或国际线**上；同一形态的建议落到哪一档，由工具返回的 **`durationKnown`** 决定（**不查城市属国**），**不按示例编号本身决定**。所以「示例② 属于国际档」说的是**那个具体行程是国际行程**，不是「调顺序类一律落国际档」——调顺序类在能拿到时刻的线路上自动采纳（`durationKnown == true`），首批国际线拿不到时刻才落国际档。
 
 ### 5.4 国际线的禁止事项
 
@@ -293,7 +301,7 @@ owner 的示例②「上海-首尔-釜山-上海 → 上海-釜山-首尔-上海
 | `cheapest` 有值 | 「可比的报价里最低的一条：{渠道名} {价格} 元（{kind 价格类型}）——{note 原样}。」 | skill 自撰（PRD §3.4；⚠️ `note` 原样带出 ⇒ 票面价口径由它自己说清） | skill 自撰（PRD §3.4 第 2 条） |
 | 出现 `cheapestAny`（**且与 `cheapest` 不是同一条**） | 「另外有一条更低价：{渠道名} {价格} 元（{kind 价格类型}）——{note 原样}。它和上面的明细价口径不同，不能直接相减比较。」 | skill 自撰（PRD §3.4 第 4 条） |
 | `cheapest` 与 `cheapestAny` 指向**同一条** | 「最低的一条：{渠道名} {价格} 元（{kind 价格类型}）——{note 原样}。」—— **只说一次**，**不得**再说「另外有一条更低价」（指向同一条时那句话是假的） | skill 自撰（PRD §3.4；⚠️ 首批常态） |
-| 禁止出现的说法 | 「全网最低价」「一定能买到」「A 比 B 便宜 X 元」（**跨渠道且两条报价的 `priceBasis` 不同**时；`priceBasis` 相同才可说，PRD §3.4 前提 2 / AC-2.16） | PRD §7.5 / §3.4 |
+| 禁止出现的说法 | 「全网最低价」「一定能买到」「A 比 B 便宜 X 元」（**跨渠道且两条报价的 `priceBasis` 不同**时；`priceBasis` 相同才可说，PRD §3.4 前提 2） | PRD §7.5 / §3.4 |
 
 ### 6.2 缺席、时效与波动
 
@@ -317,7 +325,7 @@ owner 的示例②「上海-首尔-釜山-上海 → 上海-釜山-首尔-上海
 | 国际线候选建议（加中转 / 调顺序） | 「按当前渠道，这个方案理论上能省 {X} 元，但国际线暂时拿不到起降时刻、没法核对多花的时长，建议你确认后再定。」 | PRD §5.5 逐字 |
 | ⚠️ 国际线候选**必须**附带的模板句 | 「国际线目前只能按日期比价，具体航班与时刻要出票页确认」——**必须出现在「待你确认」区**（用户要拍板的地方），可再在不确定性段重复一次 | PRD §5.5 逐字 |
 
-> **模板句的使用条件（PRD v1.6 AC-9.7）**：这句模板句**仅首批适用**（拿不到真实时刻、`durationKnown == false`）。拿到真实时刻后**不再输出该句**，按同一条门槛判定、可自动采纳。
+> **模板句的使用条件（PRD §9 AC-9.7）**：这句模板句**仅首批适用**（拿不到真实时刻、`durationKnown == false`）。拿到真实时刻后**不再输出该句**，按同一条门槛判定、可自动采纳。
 >
 > **本节是国际线延后时的预置口径，首批只做国内线、不触发**（owner 2026-12-06 拍板）。**逐字话术一律保留**，二期接通国际线时直接沿用。
 
@@ -385,7 +393,7 @@ owner 的示例②「上海-首尔-釜山-上海 → 上海-釜山-首尔-上海
 
 > ⚠️ **`CredentialExpired` 不做细分**：上游同时给出风控信号与失效信号时**按风控算**（→ `ChallengeRequired`），skill 侧不用区分这两者谁先到，直接按工具给的 `errorType` 走对应行。
 >
-> **`coverage` 的两处读法（PRD §7.1 / §4.1 逐字同步，v1.10 补）**：① **「渠道正常但无报价」行的 coverage 集合 = 空** —— 空指 **`channelsFailed` 与 `channelsSkipped` 均无条目**；该渠道**仍记 `channelsQueried` + `channelsSucceeded`**（成功但无价仍是成功）。② **`coverage.note` 有覆盖缺口时逐字承载**「去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高」，**无覆盖缺口时为空字符串**；同一句在 **`data.notes[]` 同步双写**（§6.2「工具返回的 `notes[]`」逐条带出）。skill 侧**从 `coverage.channelsSucceeded` 自算渠道数**、**不从 `coverage.note` 反推** —— 「本次比价基于 N 个渠道」（§6.2「渠道缺席」行）是 **skill 输出层**的话术，**不是 MCP 字段的取值**。
+> **`coverage` 的两处读法（PRD §7.1 / §4.1 逐字同步）**：① **「渠道正常但无报价」行的 coverage 集合 = 空** —— 空指 **`channelsFailed` 与 `channelsSkipped` 均无条目**；该渠道**仍记 `channelsQueried` + `channelsSucceeded`**（成功但无价仍是成功）。② **`coverage.note` 有覆盖缺口时逐字承载**「去哪儿低价库不覆盖大兴/浦东/天府，该渠道价格可能偏高」，**无覆盖缺口时为空字符串**；同一句在 **`data.notes[]` 同步双写**（§6.2「工具返回的 `notes[]`」逐条带出）。skill 侧**从 `coverage.channelsSucceeded` 自算渠道数**、**不从 `coverage.note` 反推** —— 「本次比价基于 N 个渠道」（§6.2「渠道缺席」行）是 **skill 输出层**的话术，**不是 MCP 字段的取值**。
 
 ### 7.2 登录引导流程
 
@@ -483,7 +491,7 @@ owner 的示例②「上海-首尔-釜山-上海 → 上海-釜山-首尔-上海
 
 ## 9. 输出前自查（SP-1..SP-18）
 
-> 编号前缀 **SP-**（skill 规范），与 PRD 的 `AC-x` 不冲突。**SP ↔ TC 的映射以规格 `docs/spec/skill-flight-price-planner.md` §9 为唯一权威**，本文件不重复该列（避免两份映射表并存漂移）；下表第三列给出每条断言在本文件里的落点。
+> 编号前缀 **SP-**（本文件自有的自查编号）。第二列是断言、第三列是它在**本文件**里的落点；**每次输出前逐条自查**。
 
 | # | 断言 | 落在本文件哪一节 |
 |---|---|---|
@@ -496,11 +504,11 @@ owner 的示例②「上海-首尔-釜山-上海 → 上海-釜山-首尔-上海
 | SP-7 | 不确定性段**必填**，即使无异常也要写明价格时效 | §3.1、§6.2 |
 | SP-8 | 输出必须给出**报价渠道名**（让用户知道去哪买） | §3.2、§3.3 |
 | SP-9 | ⚠️ **不可比报价不得被藏起来**：更低的 `comparable=false` 报价必须出现；`cheapest` 与 `cheapestAny` 不同时两者都要给出，且 `cheapestAny` 那条要标明**渠道名 + kind 价格类型**；不得把不可比报价与可比报价混称「最便宜」 | §3.4、§6.1 |
-| SP-10 | ⚠️ **首批国际线输出口径**（本条**仅适用于拿不到真实时刻的首批国际线**，即 `durationKnown == false`）：不得出现含时长代价的断言；候选一律带「待你确认」；**「国际线目前只能按日期比价，具体航班与时刻要出票页确认」必须出现在「待你确认」区**。**拿到真实时刻后国际线按同一条门槛判定、可自动采纳，不适用本条**（§5.1 补注、§11 D-5）**（本条为国际线延后时的预置口径，首批只做国内线、不触发）** | §5.1、§5.2、§6.3 |
+| SP-10 | ⚠️ **首批国际线输出口径**（本条**仅适用于拿不到真实时刻的首批国际线**，即 `durationKnown == false`）：不得出现含时长代价的断言；候选一律带「待你确认」；**「国际线目前只能按日期比价，具体航班与时刻要出票页确认」必须出现在「待你确认」区**。**拿到真实时刻后国际线按同一条门槛判定、可自动采纳，不适用本条**（§5.1 补注）**（本条为国际线延后时的预置口径，首批只做国内线、不触发）** | §5.1、§5.2、§6.3 |
 | SP-11 | 无日期时：实际试算日期数 == 7（锚点 ±3 天），输出列出这 7 个日期，给出**最便宜 + 次优**两个，价格用「约 X 元」或附时效说明 | §4.2、§4.3 |
-| SP-12 | ⚠️ **阈值只调不重算**：传给工具的 `constraints` 与输出里写的门槛**逐字相等**；输出里的价格数字全部能回查 | §2.5、§6.6 |
+| SP-12 | ⚠️ **阈值只调不重算**：传给工具的 `constraints` 与输出里写的门槛**逐字相等**；输出里的价格数字全部能回查 | §2.5、§6.6、§12.1 |
 | SP-13 | ⚠️ **档位判定依据是 `durationKnown`**：`false` 的候选 `needsUserConfirm=true`、`meetsConstraints=false`、`violations` 含 R-10、进「待你确认」区、不进推荐列表 | §5.1、§5.2 |
-| SP-14 | ⚠️ **失败与缺席的行为**：按 §7.1 逐 errorType 给出对应话术；**不**因单渠道失败让整次对话失败；**不**自动重试风控渠道 | §7.1、§7.3 |
+| SP-14 | ⚠️ **失败与缺席的行为**：按 §7.1 逐 errorType 给出对应话术；**不**因单渠道失败让整次对话失败；**不**自动重试风控渠道 | §7.1、§7.3、§12.3 C.2 |
 | SP-15 | ⚠️ **登录引导**：缺凭证时先问用户再调 `reauth_channel`；成功后对该渠道重试一次并把结果并入；失败照抄 §6.4 四条文案 | §7.2、§6.4 |
 | SP-16 | 顺序调整类建议必须**原样引用 `changeSummary`**（含「游玩顺序变了，酒店与门票预订要跟着改」类提醒），并在代价说明里写出「游玩顺序改变，需调整酒店与门票预订」 | §3.5、§6.6 |
 | SP-17 | 不得用 `fliggy_intl_detail`（experimental）做跨渠道结论 | F-6、§3.3、§5.4 |
@@ -511,19 +519,19 @@ owner 的示例②「上海-首尔-釜山-上海 → 上海-釜山-首尔-上海
 ## 10. 最容易理解错的三处
 
 1. **`cheapest` 与 `cheapestAny` 不是一回事，`cheapestAny` 也不是「最便宜」；而 `note` 与 `note_detail` 也不是一回事。**
-   `cheapest` 只在**可比**报价里选（口径可证 + 明细级），可比子集为空时是 `null`；`cheapestAny` 是列表里**整体最低**的一条，可能是一条航线级聚合价。skill 必须在 `cheapest == null` 时说「没有口径可比的报价可以判定最便宜航班」，并**单独**呈现 `cheapestAny`（渠道名 + kind 价格类型 + `note`），**不得**把它说成「最便宜航班」，也**不得**因为它更低就把它藏起来。同理，`note` 是**逐字**的固定文案（PRD §3.2 唯一权威），`note_detail` 是解释性补充、**不进 skill 输出**——把 `note_detail` 当成 `note` 输出，或把 `note` 改写得更「通顺」，都会让逐字断言挂掉。实现时容易犯的错：看到 `cheapest == null` 就写「没有更便宜的」；把 `cheapestAny` 直接当结论；顺手把 `note_detail` 也贴上。
+   `cheapest` 只在**可比**报价里选（口径可证 + 明细级），可比子集为空时是 `null`；`cheapestAny` 是列表里**整体最低**的一条，可能是一条航线级聚合价。skill 必须在 `cheapest == null` 时说「没有口径可比的报价可以判定最便宜航班」，并**单独**呈现 `cheapestAny`（渠道名 + kind 价格类型 + `note`），**不得**把它说成「最便宜航班」，也**不得**因为它更低就把它藏起来。同理，`note` 是**逐字**的固定文案（§3.3 是唯一权威），`note_detail` 是解释性补充、**不进 skill 输出**——把 `note_detail` 当成 `note` 输出，或把 `note` 改写得更「通顺」，都会让逐字断言挂掉。实现时容易犯的错：看到 `cheapest == null` 就写「没有更便宜的」；把 `cheapestAny` 直接当结论；顺手把 `note_detail` 也贴上。
 
 2. **国际档不是「这条线是国外的」，而是「这次没拿到时刻」。**
-   判定只看工具返回的 `durationKnown`：为 `false` 时 R-10 不通过、`needsUserConfirm=true`，候选**一律进「待你确认」区、绝不进推荐列表**，且**不得出现任何对候选的时长断言**（连「多花 3 小时」都不行）。skill 不得自己查城市属国来判断档位，也不得因为「价格差看起来够大」就自动采纳。owner 示例②（上海-首尔-釜山-上海 调序省 100 元）就属这一档；同一形态的调顺序建议在**能拿到时刻的线路上（国内线）**才是自动采纳。
+   判定只看工具返回的 `durationKnown`：为 `false` 时 R-10 不通过、`needsUserConfirm=true`，候选**一律进「待你确认」区、绝不进推荐列表**，且**不得出现任何对候选的时长断言**（连「多花 3 小时」都不行）。skill 不得自己查城市属国来判断档位，也不得因为「价格差看起来够大」就自动采纳。§8.2 的示例②（上海-首尔-釜山-上海 调序省 100 元）就属这一档；同一形态的调顺序建议在**能拿到时刻的线路上（国内线）**才是自动采纳。
 
 3. **阈值是「传给工具的参数」，不是「skill 心里的一把尺子」。**
-   skill 只能把阈值（默认 省 ≥100 元 / 多花 ≤180 分钟，或用户覆盖后的值）**原样**传给工具；判定结果一律用工具返回的 `delta` / `meetsConstraints` / `violations`。输出里写的门槛数字必须与传入值**逐字相等**（单位统一用「分钟」，别跟着 PRD 示例把 180 换成「3 小时」），输出里的每个价格数字都必须能在工具返回里找到——**不许自造、不许心算、不许四舍五入后再自己改写**。
+   skill 只能把阈值（默认 省 ≥100 元 / 多花 ≤180 分钟，或用户覆盖后的值）**原样**传给工具；判定结果一律用工具返回的 `delta` / `meetsConstraints` / `violations`。输出里写的门槛数字必须与传入值**逐字相等**（单位统一用「分钟」，别把 180 换成「3 小时」），输出里的每个价格数字都必须能在工具返回里找到——**不许自造、不许心算、不许四舍五入后再自己改写**。
 
 ---
 
-## 11. 工具现状与未决依赖
+## 11. 工具清单与已知边界
 
-### 11.1 8 个工具（名字逐字不得改，测试侧按快照比对）
+### 11.1 8 个工具（名字逐字不得改）
 
 | 工具 | 用途 |
 |---|---|
@@ -536,23 +544,218 @@ owner 的示例②「上海-首尔-釜山-上海 → 上海-釜山-首尔-上海
 | `check_channel_health` | 渠道健康自检：状态、冷却剩余、凭证状态（只回显指纹，不回显凭证明文） |
 | `reauth_channel` | 引导用户浏览器登录、刷新指定渠道凭证；**不接受 cookie 参数**，只回显指纹与过期时间 |
 
-> 工具名以 `internal/mcpserver/tools.go` 与 `internal/channel/registry.go` 为准。早期草稿里的 `compare_prices` / `search_price_calendar` / `search_flights` / `search_lowest_price` / `search_qunar_flights` **已作废**。
+> 工具名与入参以 **MCP 服务器暴露的 schema** 为准；上表是本 skill 用到的 8 个。早期草稿里的 `compare_prices` / `search_price_calendar` / `search_flights` / `search_lowest_price` / `search_qunar_flights` **已作废**，不要用。
 
-### 11.2 当前实现进度（落地本文件时的事实，勿当已就绪）
+### 11.2 字段缺失时怎么办
 
-| 状态 | 内容 |
+工具返回里某个字段没有值时：按 §3.2 写「未知（{原因}）」，**绝不猜测、绝不用其他字段顶替**。拿不到真实时刻的时长字段一律出 `null`、**不写 0**（§12.2 B.6、§5.1）。
+
+### 11.3 已知边界（与口径有关的几条）
+
+| 边界 | 状态 |
 |---|---|
-| **已就位** | 8 个工具的注册与必填入参；`Quote` 的口径四字段（`kind` / `priceBasis` / `comparable` / `note`）+ `channelLabel` / `detailLevel` / `observedAt`；`coverage` 四集合（`channelsQueried` / `channelsSucceeded` / `channelsSkipped` / `channelsFailed`，含 `errorType` / `retryAfterSec`）；`cheapest` / `cheapestAny` / `notes[]` / `dataEmpty`；`search_cheapest_dates` 的 `results[]`（含 `status` / `reason`）、`minPrice` / `cheapestDate` / `secondCheapestDate` / `deltaVsStartDate` / `coveredCount` / `totalCount`；`internal/price` 的 `comparable` 判定与 `internal/coverage` 的三条不变式 |
-| **待后续 Step 落地** | 入参侧：`constraints`、`days`、`baselineLabel`、`allAirports`、`passengers`、`channels`、`probe`。出参侧：**`durationKnown`**（档位判定的唯一依据；出参类型里**字段已声明**，但**取值**要 Step 2 的 `internal/suggest` 产出、Step 4 填进 `options[]`——拿不到时刻时 `totalDurationMin` 出 `null` 而不是 `0`）、`delta`、`nightsPerCity`、`totalDays`、`transferDurationMin`、`stopCount`（当前叫 `transferCount`）、`needsUserConfirm`（出参类型里**字段已声明**、对外名已按 PRD 定为 `needsUserConfirm`；**取值**待 Step 2 / Step 4）、`coverage.legsWithoutPrice`、`recommendation`、`options[].legs[].{totalPrice, priced, quote}`、`priceMode` / `priceStrict` |
+| 国际线（`fliggy_intl_calendar` / `fliggy_intl_detail`）**延后、不在首批** | 首批只做国内线；国际线的档位与话术作为**预置口径**保留在 §5、§6.3、§8.2，二期接通时直接沿用 |
+| `fliggy_intl_detail` 是 experimental | 不进自动化验收、**不做跨渠道结论**（F-6、§5.4） |
+| `qunar_list` 是**鉴权类渠道** | 没有登录态就**安静缺席**（进 `channelsSkipped`、`reason="no_credential"`，**不算错误**）；缺凭证时先问用户再调 `reauth_channel`（§6.4、§7.2） |
+| 首批渠道集合 | `fliggy_domestic` + `qunar_lowprice` + `qunar_list`（`qunar_list` 凭证就绪才启用）—— 逐渠道固定值见 §12.2 B.2 |
+| 儿童票 / 婴儿票 | 首批**不做独立工具**，只回显、不参与比价（§2.1） |
+| 缓存 | 命中缓存必须回填 `stale=true` + `observedAt`，输出里要单独标「缓存价（X 分钟前）」（§6.2、§12.2 B.5） |
 
-**使用原则**：字段缺失时按 §3.2 写「未知（{原因}）」，**绝不猜测、绝不用其他字段顶替**。等对应 Step 落地后按 §2.4 的字段清单逐项核对。
+---
 
-### 11.3 未决与依赖
+## 12. 附录：判定口径与工具契约（自包含部分）
 
-| # | 事项 | 状态 |
+> 本附录是**本包自带的判定口径**：阈值、报价口径、可比性、工具契约、错误语义都在这里，**运行不需要本仓库的任何其他文件**。
+
+### 12.1 附录 A｜采纳阈值（R-1..R-10）与度量指标
+
+**度量指标**
+
+| 指标 | 定义 | 数据来源 |
 |---|---|---|
-| D-1 | 本规格依赖 flight-mcp 的 **8 个工具契约**（PRD §4.1–4.8）；工具 schema 变动时本文件同步更新 | 已定 |
-| D-2 | Q1（国际 poller 的 sidecar 何时开）、Q4（儿童票/婴儿票是否独立成工具）**owner 已拍板（2026-12-05）**：儿童票/婴儿票**首批不做**独立工具；国际 poller 的 sidecar 实时抓取**二期再开**，首批先用 fixture 回放固化口径。**（国际线自 v1.10 起整体延后、不在首批，本条为二期口径）** | 已定 |
-| D-3 | `fliggy_intl_detail` 为 experimental、不进自动化验收，skill 不做跨渠道结论 | 已定 |
-| D-4 | 本文件由研发实现、**产品侧定稿**（PRD §12 交付物 5） | 待产品侧校对 |
-| D-5 | **国际线取得真实时刻后，调顺序类建议自动采纳**（owner 2026-12-05 拍板，与国内线一致，**无额外金额门槛**）。本批（首批国际线无时刻）行为不变：`durationKnown == false` → 落「待你确认」档。判定依据是 `durationKnown`，**不查城市属国**。**（国际线延后时的预置口径，首批只做国内线、不触发）** | 已定 |
+| `totalPrice` | 全部段成人总价（元）；含税口径由各段的 `priceBasis` 声明，行程建议**不替各段断言口径** | 各段各渠道最低价之和 |
+| `saving` | `baseline.totalPrice - option.totalPrice` | — |
+| `totalDurationMin` | 门到门总时长（分钟） | 需各段有起降时刻 |
+| `extraDurationMin` | `option.totalDurationMin - baseline.totalDurationMin` | — |
+| `transferDurationMin` | 中转时长 = 上一段落地 → 下一段起飞 | 需相邻两段都有时刻 |
+| `stopCount` / `transferCities` | 中转次数 / 中转城市 | 渠道明细或候选生成记录 |
+| `nightsPerCity` | 每城停留夜数（段间日期差） | 行程日期 |
+| `totalDays` | 行程总天数 | 行程日期 |
+| `orderChanged` | 城市访问顺序是否变化 | 候选生成记录 |
+
+**采纳规则（阈值表）**
+
+一个候选方案相对基准方案要**同时**满足下列全部条件，才进入「推荐」列表；否则降级为「仅供了解」。
+
+| 规则 ID | 默认阈值 | 判定 | 不满足的后果 |
+|---|---|---|---|
+| R-1 省够钱 | `minSavingYuan = 100` | `saving >= 100` | 降级为「仅供了解」 |
+| R-2 换得起时间 | `maxExtraDurationMin = 180` | `extraDurationMin <= 180`（约 3 小时） | 降级 |
+| R-3 中转不能太赶 | `minTransferMin = 90` | 每次中转 ≥ 90 分钟 | 降级 |
+| R-4 中转不能太久 | `maxTransferMin = 300` | 每次中转 ≤ 300 分钟 | 降级 |
+| R-5 停留不缩水 | `minStayHours = 12` | 每城停留 ≥ 12 小时（过境不过夜） | 降级 |
+| R-6 总天数不减 | 硬约束 | `option.totalDays >= baseline.totalDays` | 降级 |
+| R-7 国家集合不变 | `requireSameCountrySet = true` | 不得引入/删除国家 | 降级 |
+| R-8 首末城市固定 | `keepFirstLastCity = true` | 起点与终点不变 | 降级 |
+| R-9 日期平移上限 | `maxDateShiftDays = 3`（绝对上限 7） | 平移天数在范围内 | 降级 |
+| R-10 时长代价可核验 | 硬约束 | `durationKnown = true`（即拿到了真实时刻） | **不自动采纳**，转为「待你确认」 |
+
+- 阈值可被用户偏好覆盖（§2.5）；**判定由工具执行**，结果以 `meetsConstraints`（bool）+ `violations[]`（如 `["R-2: extraDurationMin=240 > 180"]`）返回，skill 只做展示与措辞、**不重算**（F-2）。
+- **R-5 一律按夜数判定**：`minStayHours = 12` ⇒ 至少 **1 夜**（1 夜 = 24 小时向上取整），依据是 `nightsPerCity`；**过境不过夜（0 夜）不适用 R-5**；每城停留夜数**不得少于基准方案**（顺序调整时须与基准**逐一相等**）。
+- 顺序调整还要满足：只调整**中间城市**、首末固定（R-8）；每城停留夜数逐一不变；调整后每一段仍有对应航班（否则该候选直接淘汰，不作为「缺价」候选展示）；可能影响签证/免签窗口时标 `needsUserConfirm=true`。
+- 加中转站还要满足：新增中转城市必须是**合理的地理中转点**（同国家或同一大区，且不改变最终目的地）；中转时长落在 [90, 300] 分钟（R-3/R-4）；总时长增量计入 `extraDurationMin`（R-2）。
+
+### 12.2 附录 B｜报价口径、含税口径与可比性
+
+**B.1 报价字段语义**
+
+| 字段 | 含义 | 取值 / 约束 |
+|---|---|---|
+| `kind` | **报价粒度** | `flight_detail`（明细级，有航班号/时刻/中转城市）/ `route_min`（航线级聚合最低价，无明细）/ `unknown`（**出现即视为 bug**） |
+| `priceBasis` | **含税口径**：说的是**对外输出的那个总价**含不含税 | `tax_included`（输出总价含税）/ `tax_excluded`（输出总价不含税）/ `tax_unknown`（判不出来）。**每渠道一个常量**（同一渠道所有报价取值相同）；`tax_excluded` **不能作为默认猜测** |
+| `detailLevel` | **信息粒度** | `list`（有明细与时刻）/ `lowest`（仅价）/ `calendar`（仅日期粒度）。决定该报价能否参与时长类比较 |
+| `comparable` | 能否参与**跨渠道语义等价**比较 | 见 B.3 |
+| `note` | 该报价的口径提示（**按渠道的固定文案**，见 B.2） | 必填，直接进 skill 输出；`comparable=false` 或 `kind=route_min` 时**必须非空** |
+| `price` / `tax` / `priceBreakdownKnown` | 票面价 / 税费 / 是否知道拆分 | 两者之和必须 == `totalPrice`（误差 ≤ 0.01）；`priceBreakdownKnown` 与 `priceBasis` 是两个维度 |
+| `totalPrice` | **排序键**：成人 1 人单程总价（元） | 无价时该条目**不出现**（不留 `null` 占位） |
+| `bookable` | 是否可出票 | **首批全部为 `false`**（当前报价，不保证可出票） |
+| `stale` / `observedAt` | 是否来自缓存 / 数据观测时刻 | 缓存命中必须 `stale=true` |
+| `segments[].durationMin` | 该航段飞行时长（分钟） | 拿不到真实时刻 ⇒ **`null`**（**不写 0**） |
+| `route.depCode` / `route.arrCode` | **只是查询入参用的城市码** | **不等于真实出发/到达机场**；真实机场看 `route.depAirport` / `route.arrAirport` |
+
+**B.2 各渠道固定值与首批范围**
+
+| 渠道 ID | 首批 | `kind` | `priceBasis` | `comparable` | 固定 `note`（逐字，与 §3.3 一致） |
+|---|---|---|---|---|---|
+| `fliggy_domestic` | ✅ | `flight_detail` | `tax_excluded` | **`true`** | 「飞猪为票面价口径，不含机建与燃油；与航线级聚合价粒度不同，不可直接相减」 |
+| `qunar_lowprice` | ✅ | `route_min` | `tax_excluded` | `false`（**`route_min` 恒不可比**） | 「去哪儿为航线级聚合参考价，票面价不含机建与燃油；新机场可能偏高」 |
+| `qunar_list` | ✅（**凭证就绪即启用**） | `flight_detail` | `tax_excluded` | **`true`** | 「来自登录态渠道，票面价不含机建与燃油；与航线级聚合价口径不同，可能更低」 |
+| `fliggy_intl_calendar` | ❌ **延后（不在首批）** | `route_min` | `tax_included` | `false` | 「日期粒度最低价，无起降时刻，仅供国际线日期级比价」 |
+| `fliggy_intl_detail` | ❌ 二期（experimental） | `flight_detail` | `tax_included` | `true`（但**不参与任何跨渠道结论**，F-6） | 「国际线明细级报价（fixture 回放口径）」 |
+
+- **首批只做国内线**：`fliggy_domestic` + `qunar_lowprice` + `qunar_list` 三个；国际线**延后**，其口径作为预置口径保留（§5、§6.3、§8.2）。
+- `fliggy_intl_detail` 的 `comparable == true` 只表示**它自身口径的声明**，**不表示它已上线可比**。
+
+**B.3 `comparable` 怎么算 + 可比性四前提**
+
+- **公式**：明细级（`kind == "flight_detail"`）**且**含税口径**已确证**（`priceBasis != "tax_unknown"`）⇒ 可比；否则不可比。`route_min` **恒不可比**——理由是**粒度不同**（航线级聚合最低价 vs 某条航班价），与税口径无关。
+- **前提（不满足则不得放在一起宣称「谁更便宜」）**：
+  1. **同一出行口径**：同一天、同一出发城市集合、同一到达城市集合、单程、成人 1 人、同一舱位档。跨日期比较只在 `search_cheapest_dates` 里做，跨行程比较只在 `compare_itinerary_options` 里做。
+  2. **同一单位与金额口径**：一律换算成「元、成人 1 人单程总价」，`totalPrice` 为唯一排序键；**且与被比较的报价同 `priceBasis`**——口径未确证（`tax_unknown`）的渠道不得参与跨渠道 cheapest 结论；口径已确证（`tax_included` 或 `tax_excluded`）的渠道**同口径即可比**。
+  3. **同一机场范围**：同城多机场必须用 `allAirports=true` 展开所有组合。
+  4. **报价粒度一致**：`route_min` 与 `flight_detail` 的金额**不可直接相减比较**。
+
+**B.4 不可比报价必须遵守的四条**
+
+1. 该报价**照常出现在 `quotes[]` 里**并按 `totalPrice` 升序排列。
+2. 该报价**不参与跨渠道 cheapest 结论**：只有 `comparable=true` 且同 `priceBasis` 的报价才允许被说成「最便宜」。
+3. 任何「A 比 B 便宜 X 元且两者口径等价」的断言，在有 `comparable=false` 的报价参与时**不得出现**。
+4. 但它**不得被藏起来**：若它是列表里价格最低的一条，必须由 `cheapestAny` 显式给出（带 `kind` 与 `note`）。
+
+**B.5 缓存与新鲜度**
+
+| 渠道 | TTL |
+|---|---|
+| `fliggy_domestic` | 5 分钟 |
+| `qunar_lowprice` | 15 分钟 |
+| `qunar_list` | 5 分钟 |
+| `fliggy_intl_calendar`（延后） | 6 小时 |
+
+- 命中缓存必须回填 `stale=true` + `observedAt`；**不得**把缓存价当成实时价展示。
+- 多渠道排序时，若某渠道是缓存价，输出里必须单独标注「缓存价（X 分钟前）」（§6.2）。
+- **凭证永不进缓存**（缓存只存报价数据）。
+
+**B.6 时长「未知」的口径**
+
+- 拿不到真实时刻的时长字段（`totalDurationMin` / `transferDurationMin` / `segments[].durationMin`）出 **`null`**、**不写 0**。
+- 判「未知」**只认 `durationKnown`**，**不认「数值是不是 0」**——**已知 0 是合法值**（如 `delta.durationMin: 0` 表示「调顺序不增加总时长」）。
+- option 的 leg **不带时长字段**；option 级时长只有 `totalDurationMin` / `transferDurationMin` / `durationKnown`。
+- 若必须给国际线一个估算时长，用 `durationEstimated=true` 标记，并向用户明说「中转时长为估算，未从实时时刻表核验」。
+
+### 12.3 附录 C｜工具契约要点
+
+**C.1 统一响应包络**
+
+```
+{ "ok": true,  "data": { ... } }
+{ "ok": false, "error": "人类可读原因", "errorType": "Timeout",
+  "data": { "coverage": { "channelsQueried": [], "channelsSucceeded": [],
+                          "channelsSkipped": [], "channelsFailed": [] } } }
+```
+
+- **部分渠道失败不导致整体失败**：`ok=true`，失败渠道逐条进 `data.coverage.channelsFailed[]`。
+- `coverage` 的四个集合 `channelsQueried` / `channelsSucceeded` / `channelsSkipped` / `channelsFailed` **必须存在且都是数组**，没有条目时是 `[]`（**不许 `null`、不许缺字段**）。
+- 聚合类工具（`search_flights_multi_source` / `search_flight_details` / `search_cheapest_dates` / `compare_itinerary_options` / `suggest_itinerary_variants`）整体级失败（`ok=false`）时**带 `data`、其中只装 `coverage`**；`reauth_channel` 的工具级失败同理；`search_airports` / `check_channel_health` 的失败体**不带 `data`**；`InvalidArgument`（参数非法）**不带 `data`**。
+- 数据字段整体缺席时**字段不出现**（不是空数组、不是 `null`、不是空对象占位）。
+- **`NoData` / `dataEmpty=true` 不是错误**：查不到价 ≠ 查询失败（§7.1 末两行）。
+
+**C.2 `errorType` 枚举（全服务统一）**
+
+| errorType | 什么时候出现 | skill 侧怎么处理 |
+|---|---|---|
+| `InvalidArgument` | 参数非法（日期格式、缺字段、候选数超限、`days>31`、渠道名不支持） | 直接回显 `error` 文本；不重试（§7.1 末行） |
+| `NotFound` | 城市/机场解析不到 | 回显 `error`；建议换用三字码或邻近城市 |
+| `ChannelUnavailable` | 渠道网络异常 / 5xx / 超时 / 签名校验失败 / 侧车未就绪 | 对应 §6.5 的三行（「某渠道失败」/「签名校验失败」/「侧车不可用」）；不重试 |
+| `RateLimited` | 渠道被限流 | 按 `retryAfterSec` 说明可稍后重试（§6.5）；**不重试** |
+| `LoginRequired` | 需人工登录（自动化登录不可得） | §6.5「需人工登录一次（首次）」；引导 `reauth_channel` |
+| `CredentialRequired` | 鉴权渠道**缺凭证**（尚未登录过） | 进 `channelsSkipped`（`reason="no_credential"`），**不算错误**；先问用户是否登录（§6.4、§7.2） |
+| `CredentialExpired` | 凭证失效（上游 `code=8` 或返回登录页 HTML）**或本地判定凭证格式非法** | 失效 → §6.4「凭证失效」；格式非法 → 进 `channelsSkipped`（`reason="malformed_credential"`）→ §6.4「凭证格式非法」。**风控优先**：`code=7`/10004/滑块/x5 → 归 `ChallengeRequired` |
+| `ChallengeRequired` | 触发人机验证（滑块 / x5） | §6.5「触发风控」；**不重试**打上游 |
+| `browser_unavailable` | CDP 登录：本机无可用浏览器 / 调试端口起不来 | §6.4 对应行 |
+| `login_abandoned` | CDP 登录：用户放弃或超时 | §6.4 对应行 |
+| `login_state_missing` | CDP 登录：登录完成但没取到**登录态标志** | §6.4 对应行 |
+| `credential_store_unwritable` | CDP 登录：凭证文件写不进去 | §6.4 对应行 |
+| `NoData` | （**仅供内部诊断，不进响应体的 `errorType`**）渠道正常但无报价 | 用 `dataEmpty=true` + `quotes=[]` 表达（§7.1 末两行） |
+| `AllChannelsUnavailable` | 所有渠道都失败 | §6.5「全部渠道失败」 |
+| `Timeout` | **整体**墙钟耗尽且**未取得任何渠道结论** | 回显 `error`；被掐断的渠道进 `channelsFailed` |
+| `Internal` | 未预期异常 | 回显 `error` |
+
+**C.3 各工具入参要点**
+
+| 工具 | 关键入参 | 默认 / 约束 |
+|---|---|---|
+| `search_flights_multi_source` | `dep` / `arr`（城市名或三字码，必填）、`date`（`YYYY-MM-DD`，必填）、`tripType`、`passengers`、`cabin`、`maxPrice`、`limit`、`channels`、`allAirports`、`includeRaw` | `tripType` 只支持 `"oneway"`（其他值 → `InvalidArgument`）；`passengers` 默认 `{adult:1,child:0,infant:0}`（首批只按成人取价）；`limit` 默认 **500**；`allAirports` 默认 **true**；`channels` 默认＝首批国内三渠道（`qunar_list` 仅在凭证就绪时加入）；**不接受任何凭证参数**（传未定义参数 → `InvalidArgument`） |
+| `search_flight_details` | `channel` + 航线与日期 | 单渠道完整明细（航班号、时刻、舱位、中转城市） |
+| `search_airports` | 城市名 | 返回城市码 + 全部机场码（`placeType`：`city` / `airport` / `other`）；城市名可能对应多机场 |
+| `search_cheapest_dates` | `dep` / `arr` / `startDate` / `days` | `days` 硬上限 **31**（默认窗口 7 天，见 §4.1）；未覆盖的天以 `totalPrice=null` + `status=not_covered` 显式出现 |
+| `compare_itinerary_options` | `options[]`（用户方案 + 候选方案）、`baselineLabel`、`constraints`、`channels` | `baselineLabel` = 基准方案标签；`constraints` 见 §12.1 |
+| `suggest_itinerary_variants` | `trip{cities, dates, anchorLabel}`、`constraints`、`channels`、`maxCandidates` | `cities` ≥ 2 且 `dates` 数量与之一致（否则 `InvalidArgument`）；`cities` 指**整条行程的城市序列（含首末两端）**⇒ `cities.length > 6` 时**不生成顺序调整候选**（加中转 / 平移日期照常）；`maxCandidates` 默认 **6**；`constraints` 见 §12.1 |
+| `check_channel_health` | `channels`（可选，默认全部）、`probe` | `probe` 默认 **false**（只读进程内状态、不发真实探测请求）；每条渠道回 `status` / `credentialPresent` / `credentialFingerprint` / `credentialExpiresAt` / `cooldownRemainingSec`；`status` 取值：`ok` / `rate_limited` / `unavailable` / `login_required` / `credential_required` / `credential_expired` / `challenge_required` / `no_data` |
+| `reauth_channel` | `channel`（首批只允许 `"qunar_list"`）、`expires_at`、`timeout_sec` | `expires_at` 默认 **+24 小时**；`timeout_sec` 默认 **300**（超时按 `login_abandoned` 处理）；**不接受 cookie 等任何凭证参数**；返回只允许 `channel` / `credentialPresent` / `credentialFingerprint` / `credentialExpiresAt` / `loggedInAt` 五个字段 |
+
+**C.4 凭证硬约束**
+
+- **凭证永不作为工具参数传入**：工具不接受 cookie / token / session；`reauth_channel` 由服务拉起浏览器登录、把凭证写成本机文件，**环境变量只放路径**。
+- 面向用户的输出**不得**出现 cookie、cookie 片段、请求头原文或浏览器上下文内容；只允许凭证指纹与过期时间。
+- 缓存里**永不存凭证**（缓存键与值都不得包含凭证指纹或任何可逆片段）。
+
+### 12.4 附录 D｜上游锚点 → 本文件对应位置
+
+> 本文件正文的固定话术表里带「PRD §x.y」这类**上游锚点**（变更溯源用）。上游文档**不在本包内，本包运行不需要它们**；下表给出每个锚点在**本文件**里的对应位置，读到锚点时按此表就地取材。
+
+| 上游锚点 | 本文件对应位置 |
+|---|---|
+| PRD §3.1（首批渠道范围） | §12.2 B.2、§11.3 |
+| PRD §3.2（统一报价模型、各渠道固定值） | §12.2 B.1、B.2；固定 `note` 文案见 §3.3 |
+| PRD §3.3（各渠道原始字段来源） | §12.2 B.1、B.2 |
+| PRD §3.4（可比性四前提 + 已知偏差） | §12.2 B.3、B.4、§3.4 |
+| PRD §3.5（缓存与新鲜度） | §12.2 B.5、§6.2 |
+| PRD §3.7.3（CDP 登录四类失败分支） | §6.4 对应四行、§7.1 末行 |
+| PRD §4.0（统一响应包络与错误语义） | §12.3 C.1、C.2 |
+| PRD §4.1（`search_flights_multi_source` 入参） | §12.3 C.3、§2.2 |
+| PRD §4.4（`search_cheapest_dates`） | §12.3 C.3、§4.2 |
+| PRD §4.5 / §4.6（`compare_itinerary_options` / `suggest_itinerary_variants`） | §12.3 C.3、§2.2、§3.2 |
+| PRD §4.7（`check_channel_health`） | §12.3 C.3、§2.3 |
+| PRD §4.8（`reauth_channel`） | §12.3 C.3、§6.4、§7.2 |
+| PRD §5.2（采纳规则阈值表） | §12.1、§2.5 |
+| PRD §5.5（输出格式） | §3.1、§6.2、§6.3、§6.6 |
+| PRD §5.6（示例与示例编号口径） | §5.3、§8 |
+| PRD §6.1 / §6.2 / §6.3（无日期策略） | §4.1 / §4.2 / §6.2、§6.3 |
+| PRD §7.1（降级矩阵） | §7.1 行为表、§6.4、§6.5 |
+| PRD §7.4（缓存降级） | §6.2「用了缓存」行、§12.2 B.5 |
+| PRD §7.5（跨渠道比价的诚实性要求） | §3.1、§3.4、§6.1、§6.2 |
+| PRD §7.6（时长数据缺失） | §12.2 B.6、§5.1、§3.2、§5.2 |
+| 上游渠道事实台账（渠道 `kind` / `priceBasis` / `comparable` / `note` / `detailLevel` 的台账） | §12.2 B.2（同一份 `priceBasis` / `comparable` / `note`；台账里的 `note_detail` 只给人读，不进 skill 输出） |
+| 上游**测试用例号**（`TC-…`） | 本文件**不引用**具体用例号（用例集在仓库外、分发后无效）；对应的断言由 §9 的 SP-1..SP-18 逐条给出 |
+| 上游**验收编号**（PRD §9 的 `AC-x`） | **只在该处没有别的可导航锚时保留**，且必须写成「`PRD §9 AC-x`」的**可导航**形态（不写「PRD v1.x AC-x」这种版本号 + 编号的形态）；同一批断言的落点见 §9 |
+| 上游实现规格（skill 规格）各节 | 本文件对应节（§1 / §2 / §3 / §4 / §5 / §6 / §7 / §8 逐节对应）；规格 §9 的 SP ↔ 测试用例映射**不在本包内**，本文件 §9 只保留断言与落点 |

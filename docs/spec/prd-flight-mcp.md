@@ -195,6 +195,13 @@
    119 条报价时响应约几十 KB，对 MCP 宿主的上下文有压力 ⇒ **skill 侧仍应按需传更小的
    `limit`**（例如只关心最低价时传 30~50），默认 500 是「**不截断**」的兜底，不是鼓励全量取。
 
+**v1.20 澄清 ①**（2026-12-13；**只把 §3.2 字段语义表里 `comparable` 一行的事实订正** ⇒ **口径自 v1.18 起未变**，**不动版本号**，PRD 仍 **v1.20**）—— **只改 §3.2 字段语义表里 `comparable` 那一行的约束列**，其余一字未动：
+
+1. **动因**：**v1.18 把 `comparable` 公式的第二条件由「必须含税」改成「口径已实测确证」**（`comparable = (kind == flight_detail && priceBasis != tax_unknown)`），v1.18 的落点清单 ① 已同步了 §3.2 的**各渠道固定值表**（`fliggy_domestic` / `qunar_list` 的 `comparable` 改为 `true`）与**表下注**；但 §3.2 **字段语义表**里 `comparable` 那一行的**约束列仍写着 v1.4 的旧公式** `(kind == "flight_detail" && priceBasis == "tax_included")` ⇒ **同一节内两张表自相矛盾**（照旧公式读，`fliggy_domestic` / `qunar_list` 应为 `false`，与固定值表的 `true` 冲突）。
+2. **订正**：该行约束列改为 **(kind == "flight_detail" && priceBasis != "tax_unknown")**，并补注「**自 v1.18 起**：第二条件由「必须含税」放宽为「**口径已实测确证**」；同一次查询内的跨渠道断言还须**同 `priceBasis` 分组**，见 §3.4 前提 2 / AC-2.16」。**「实现可追加额外判定条件、追加条件只能让 comparable 更容易为 false」那半句一字未动。**
+3. **为什么是「澄清、不动版本号」**：本条**不是口径澄清**（口径自 v1.18 起就是新公式，本条只是把**早已生效**的公式在字段说明里写对），而是**同节两张表之间的事实矛盾订正** —— 与 v1.9 澄清「只更正一处路径笔误、口径未变」同类处置 ⇒ **版本号不动**。**判定口径本身（`comparable` 取值、AC-2.10 / AC-2.16、同口径分组、`cheapest` 选取、阈值 R-1..R-10、错误语义、工具契约、固定文案集合）一律未变。**
+4. **连带**：**skill 规格与 `SKILL.md` 的 `comparable` 表述本就按 v1.18 新公式**（规格 §3.4 行为表 / `SKILL.md` §12.2 附录 B.3），**一字未改**；本版**不牵动 L4 golden 基准五节**（§3.1 / §3.3 / §6 / §7.1 / §8 一字未动）⇒ **L4 golden 基准物未变 ⇒ 不复跑**。
+
 **v1.19 变更**（李阳-项目经理 2026-12-12 拍板「加 Streamable HTTP」；**传输层新增一种 ⇒ 对外交付形态变化 ⇒ 版本号 +1**）—— **工具集、入参、出参、错误语义、`priceBasis`、`comparable`、`cheapest` 规则一律未变**：
 
 1. **§4 新增「传输方式」表**：`stdio`（默认）/ `http`（Streamable HTTP，MCP 2025-03-26 规范）。
@@ -379,7 +386,7 @@ flight-mcp（Go 服务，stdio）
 | `price` / `tax` | 票面价 / 税费（元）。渠道只给单值时 `tax=0` 且 `priceBreakdownKnown=false` | 两者之和必须 == `totalPrice`（误差 ≤ 0.01） |
 | `kind` | **报价粒度**：`flight_detail`（明细级，有航班号/时刻/中转城市）/ `route_min`（航线级聚合最低价，无明细）/ `unknown`（未归类） | 枚举。`unknown` **出现即视为 bug**，用例应断言不出现。**与 `search_airports` 的 `placeType` 不是一回事** |
 | `priceBasis` | **含税口径（枚举）**：描述的是**我们对外输出的那个总价的税处理**，不是上游某个原始字段的形态 —— `tax_included`（我们输出的总价含税：上游把票面与税分开给时，我们已把税求和进 `totalPrice`）/ `tax_excluded`（我们输出的总价不含税：上游把税分开给、而我们没求和时用；**自 v1.15 起 `qunar_list` 落在这个值** —— 2026-12-07 V2′ 实测确证其票面价不含机建与燃油；**自 v1.16 起 `fliggy_domestic` 也落在这个值** —— 2026-12-12 跨渠道对齐实测确证其价同为票面价）/ `tax_unknown`（判不出来） | 枚举，**每渠道一个常量**（同一渠道所有报价取值相同）。判定规则：结构可证（含税与否能从响应字段结构或实测确证）或实测确证 → 给 `tax_included` / `tax_excluded`；判不出来 → `tax_unknown`，**`tax_excluded` 不能作为默认猜测**。**人话说明放 `note`，不放 `priceBasis`** |
-| `comparable` | 该报价能否参与**跨渠道语义等价**比较 | 布尔，**恒等于** `(kind == "flight_detail" && priceBasis == "tax_included")`；不允许另行赋值。实现可追加额外判定条件（如 `currency == "CNY" && passenger == "adult"`），但**追加条件只能让 comparable 更容易为 false，不得让它更容易为 true** |
+| `comparable` | 该报价能否参与**跨渠道语义等价**比较 | 布尔，**恒等于** `(kind == "flight_detail" && priceBasis != "tax_unknown")`（**自 v1.18 起**：第二条件由「必须含税（`priceBasis == "tax_included"`）」放宽为「**口径已实测确证**」；同一次查询内的跨渠道断言还须**同 `priceBasis` 分组**，见 §3.4 前提 2 / AC-2.16）；不允许另行赋值。实现可追加额外判定条件（如 `currency == "CNY" && passenger == "adult"`），但**追加条件只能让 comparable 更容易为 false，不得让它更容易为 true** |
 | `note` | 该报价的口径提示（**按渠道的固定文案**，见下方表） | 必填，直接进 skill 输出。`comparable=false` 或 `kind=route_min` 时**必须非空** |
 | `priceBreakdownKnown` | 是否知道票面/税费拆分 | 与 `priceBasis` 是两个维度：`priceBasis` 说「含不含税」，它说「拆不拆分」 |
 | `detailLevel` | 信息粒度：`list`（有明细与时刻）/ `lowest`（仅价）/ `calendar`（仅日期粒度） | 决定该报价能否参与时长类比较 |
