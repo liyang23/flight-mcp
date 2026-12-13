@@ -1781,6 +1781,33 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 
 **五十一、`qunar_lowprice` 的 `note` 补上税口径** —— 裁 A 后唯一一处**用户可见的表述不一致**已修（2026-12-12，owner 指示 / 研发执行 / PM 复核）
 **五十二、飞猪国内「中转方案」支持** —— **上游返回的中转航班被当直飞/丢弃**（2026-12-13，owner 报障 + 授权配额 / 研发修复 / PM 复核）
+**五十三、比价类工具默认 `limit` 30 → 500** —— 默认值把真实报价截断（2026-12-13，owner 拍板 / 研发执行 / PM 复核）
+
+> **一句话**：默认 `limit=30` 会把真实报价截断 —— 上海→南宁单航线就有 **43 条**（29 直飞 + 14 中转），
+> 默认 30 ⇒ 用户只看到 30 条，**看不到完整报价、也看不到中转方案**。
+
+1. **证据（诊断日志）**：`tool=search_flights_multi_source ... rawQuotes=119 keptQuotes=30 limit=30`
+   ⇒ 渠道侧给了 119 条（过滤与中转解析都正常：`rawFlights=43 keptFlights=43 dropped=0`），
+   **截断发生在 `limit`** 这一步。
+2. **改动**：`internal/mcpserver` 的 `defaultLimit` **30 → 500**（`search_flights_multi_source`
+   与 `search_flight_details` 共用同一默认值）+ 两处入参 jsonschema 描述。
+   `limit<=0` 仍是 `InvalidArgument`（AC-4.3 不变）；调用方仍可显式传更小的值。
+3. **口径面**：**PRD v1.20**（§4.1 入参表 + §4.2 + 变更记录）——
+   默认返回条数是**对外行为** ⇒ 升版。**规格 v1.17**（§2.2 补「`limit` 怎么传」规则：
+   **不得依赖默认值**、调用方显式传、只要最低几条时传 30~50、要完整集合时传 ≥ 500）+ `SKILL.md` 同步。
+   ⚠️ **逐字话术未动**（§3.3 固定映射表 / §6 话术 / §8 golden 块一律不改）⇒ **L4 golden 基准五节不受影响**。
+4. **⚠️ 已知代价（如实登记）**：出参体积随条数增长 —— 实测两条渠道合计 119 条时响应约几十 KB，
+   对 MCP 宿主上下文有压力 ⇒ **默认 500 是「不截断」的兜底，不是鼓励全量取**；
+   skill 侧仍应按需传更小的 `limit`（已写进规格 §2.2）。
+5. **未改的**：入参字段名与必填性、`maxPrice` / `cabin` / `allAirports` / `channels` 语义、
+   对外出参字段集与类型、`priceBasis` / `comparable` / `cheapest` 规则 **一律未动**。
+6. **落点**：`internal/mcpserver`（默认值 + jsonschema）、PRD v1.20、规格 v1.17、`SKILL.md`
+   （指针 + §2.2）、符号清单（§1 `internal/mcpserver` 快照 + §5 自证表）。
+7. **验证**：`go build` / `go vet` / `gofmt` 全绿；`go test ./... -count=1` **15 包 0 FAIL**；
+   `scripts/verify-fixtures.sh` **28 项全通过**（工具 schema golden 不含入参描述 ⇒ 不受影响）；
+   **L4 golden 四节逐字一致**。
+
+
 
 > **一句话**：飞猪 `searchow` 对中转方案返回 `isTransfer=true` + `transferFlight[]`（主字段=第一段，数组=后续段），
 > 适配器 `rawFlight` 没有这两个字段 ⇒ 43 条里 **14 条中转**被当成「第一段直飞」

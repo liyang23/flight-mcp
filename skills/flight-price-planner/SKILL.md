@@ -11,8 +11,8 @@ description: 机票比价与行程票价建议。跨渠道比价、找更便宜�
 
 | 事项 | 权威 |
 |---|---|
-| 判定口径（阈值 R-1..R-10、报价模型、价格口径、错误语义、工具契约、首批渠道范围） | `docs/spec/prd-flight-mcp.md`（PRD，当前 v1.19） |
-| skill 侧怎么用这些口径（调用什么、拿什么字段、怎么呈现、逐字话术） | `docs/spec/skill-flight-price-planner.md`（规格，当前 v1.16） |
+| 判定口径（阈值 R-1..R-10、报价模型、价格口径、错误语义、工具契约、首批渠道范围） | `docs/spec/prd-flight-mcp.md`（PRD，当前 v1.20） |
+| skill 侧怎么用这些口径（调用什么、拿什么字段、怎么呈现、逐字话术） | `docs/spec/skill-flight-price-planner.md`（规格，当前 v1.17） |
 | 渠道事实（`kind` / `priceBasis` / `comparable` / `note` / `detailLevel`） | `reference/channel-facts.yaml`，与 PRD §3.2 对齐 |
 
 **冲突处理**：口径一律以 PRD 为准。唯一以本 skill 规格为准的是**逐字话术**（§6）与**职责边界**（§1）。
@@ -79,6 +79,17 @@ flight-mcp Go 服务（8 个工具）──► 报价、delta、meetsConstraints
 | **C** | 用户自带两个具体方案要对比 | ① `compare_itinerary_options`（`options` = 用户方案 + 候选方案，`baselineLabel` = 用户方案）→ ② 输出 | 1 次 compare |
 
 **为什么建议路径走 `suggest_itinerary_variants` 而不是 `compare_itinerary_options`**：候选生成与阈值判定在 Go 领域层（F-3、F-2）。`suggest` 一并返回 `delta` / `meetsConstraints` / `violations` / `origin` / `changeSummary`；`compare` 用于**用户自带方案**的比价。
+
+**`limit` 怎么传**（v1.17 补，2026-12-13）：
+
+- **不得依赖默认值**：`search_flights_multi_source` 的 `limit` **默认已是 500**（PRD v1.20，原为 30），
+  但**调用方仍应显式传** —— 默认 500 是「**不截断真实报价**」的兜底，不是鼓励全量取。
+- **按需收窄**：只要「最低的几条」时传 30~50；需要**完整报价集合**（如用户要逐条比、
+  或要看清有哪些中转方案）时传 ≥ 500。
+  ⚠️ 实测教训：上海→南宁单航线就有 **43 条**（29 直飞 + 14 中转）⇒ 默认 30 会让用户
+  **看不到完整报价、也看不到中转方案**（owner 2026-12-13 实测报障）。
+- **`allAirports`**：默认 `true`（PRD §4.1，**必须 true**，否则会系统性偏高）；
+  除非用户明确要求「只看某个机场」，否则**不传**。
 
 ### 2.3 辅助调用（按需，不在主路径里）
 

@@ -381,7 +381,7 @@ func (r *Runner) Run(ctx context.Context, ch channelid.ID) ([]credential.CookieP
 
 ### `internal/channel`
 
-来源 commit（该包非测试文件的最近改动）：`3b3d501`
+来源 commit（该包非测试文件的最近改动）：`03da6c9`
 
 ```
 package channel // import "flight-mcp/internal/channel"
@@ -556,7 +556,7 @@ func (r *Registry) Registered() []channelid.ID
 
 ### `internal/channel/fliggy`
 
-来源 commit（该包非测试文件的最近改动）：`3b3d501`
+来源 commit（该包非测试文件的最近改动）：`03da6c9`
 
 ```
 package fliggy // import "flight-mcp/internal/channel/fliggy"
@@ -792,6 +792,14 @@ type Flight struct {
 	Discount string
 	// DurationMin 是飞行时长（分钟）；起降时刻缺失或异常时为 nil（表达「未知」）。
 	DurationMin *int
+	// IsTransfer 标记这条是**中转方案**（两段及以上）。
+	IsTransfer bool
+	// Segments 是**各航段**（中转方案 2 段；直飞/经停 1 段）。
+	//
+	// 每段有自己的航班号/机场/时刻/时长；`Stops` 是**总经停次数**（各段之和）。
+	Segments []Segment
+	// TransferCities 是**中转城市名**（中转方案非空；直飞为空）。
+	TransferCities []string
 }
     Flight 是一条归一化后的飞猪航班。
 
@@ -824,11 +832,30 @@ type SearchResult struct {
 
 func (r SearchResult) Quotes(observedAt time.Time) ([]price.Quote, error)
     Quotes 把有价的航班盖成归一化报价（无价的航班不出现，PRD §3.2：不留 null 占位）。
+
+type Segment struct {
+	FlightNo    string
+	Airline     string
+	AirlineCode string
+	DepAirport  string
+	DepTerminal string
+	DepTime     string
+	ArrAirport  string
+	ArrTerminal string
+	ArrTime     string
+	DurationMin *int
+	Aircraft    string
+	Stops       int
+	Cabin       string
+	PriceCents  int64
+	HasPrice    bool
+}
+    Segment 是一个航段（中转方案的一段，或直飞的那一段）。
 ```
 
 ### `internal/channel/qunar`
 
-来源 commit（该包非测试文件的最近改动）：`3b3d501`
+来源 commit（该包非测试文件的最近改动）：`03da6c9`
 
 ```
 package qunar // import "flight-mcp/internal/channel/qunar"
@@ -1665,7 +1692,7 @@ type Store struct {
 
 ### `internal/geo`
 
-来源 commit（该包非测试文件的最近改动）：`c0bcc93`
+来源 commit（该包非测试文件的最近改动）：`03da6c9`
 
 ```
 package geo // import "flight-mcp/internal/geo"
@@ -1676,6 +1703,13 @@ Package geo 负责城市/机场码解析。
 本包把这些差异收敛成渠道无关的模型。
 
 FUNCTIONS
+
+func AirportsOf(cityName string) ([]string, bool)
+    AirportsOf 返回某个城市（中文名）的全部机场码。
+
+    匹配规则：先精确匹配；再尝试去掉结尾的「市」；都取不到 ⇒ 返回 (nil, false)。
+
+    返回 false 时调用方应 fallback 到「机场码 == 城市码」判据，再不行就 fail open。
 
 func IATACodes(airports []Airport) []string
     IATACodes 返回可用于查价的地点码：去重后按字典序排列。
@@ -1912,7 +1946,7 @@ type Response struct {
 
 ### `internal/mcpserver`
 
-来源 commit（该包非测试文件的最近改动）：`55b72a8`
+来源 commit（该包非测试文件的最近改动）：`03da6c9`
 
 ```
 package mcpserver // import "flight-mcp/internal/mcpserver"
@@ -1957,6 +1991,9 @@ const (
 )
     工具名（PRD §4.1–4.8）。名称逐字不得改，测试侧按快照比对。
 
+const EnvLog = "FLIGHT_MCP_LOG"
+    EnvLog 是诊断日志开关（默认关闭）。
+
 const Instructions = "多渠道机票比价与行程建议服务。报价一律按 totalPrice 升序返回；" +
 	"只有 comparable=true 的报价才能被称为「最便宜」，否则请按价格高低列出并附该报价的 note。"
     Instructions 是给 MCP 客户端的总体说明。
@@ -1968,6 +2005,15 @@ func New(cfg config.Config) *mcp.Server
     New 构造注册好全部工具的 MCP 服务（**不带渠道**）。
 
     注册表为空 ⇒ 聚合层把所有渠道当「本次不参与」跳过 ⇒ 本进程不发起任何上游请求。 真实触网请用 NewWithRegistry。
+
+func NewHTTPHandler(getServer func(*http.Request) *mcp.Server, token string) http.Handler
+    NewHTTPHandler 构造带 Bearer 鉴权的 Streamable HTTP handler。
+
+    getServer 与 go-sdk 的 `NewStreamableHTTPHandler` 同形：每个请求都能拿到 对应的
+    server（本服务是单例，直接返回同一个）。
+
+    token 为空时返回的 handler **一律 401** —— 这是最后一道防线 （正常情况下 `config.Validate`
+    已经在启动前拦住了）。
 
 func NewWithRegistry(cfg config.Config, reg *channel.Registry) *mcp.Server
     NewWithRegistry 构造注册好全部工具的 MCP 服务，并接入给定的渠道注册表。
@@ -2227,7 +2273,7 @@ type FlightDetailsInput struct {
 	Date     string   `json:"date,omitempty" jsonschema:"出发日期，格式 YYYY-MM-DD"`
 	Channel  string   `json:"channel,omitempty" jsonschema:"渠道，首批只支持 fliggy_domestic"`
 	MaxPrice *float64 `json:"maxPrice,omitempty" jsonschema:"价格上限（元），只影响返回条数"`
-	Limit    *int     `json:"limit,omitempty" jsonschema:"返回条数上限，默认 30"`
+	Limit    *int     `json:"limit,omitempty" jsonschema:"返回条数上限，默认 500"`
 	Cabin    string   `json:"cabin,omitempty" jsonschema:"期望舱位（如「经济舱」）"`
 }
     FlightDetailsInput 是 search_flight_details 的入参。
@@ -2319,7 +2365,7 @@ type MultiSourceInput struct {
 	Passengers  *PassengerInput `json:"passengers,omitempty" jsonschema:"乘客构成"`
 	Cabin       string          `json:"cabin,omitempty" jsonschema:"期望舱位（如「经济舱」）"`
 	MaxPrice    *float64        `json:"maxPrice,omitempty" jsonschema:"价格上限（元），只影响返回条数"`
-	Limit       *int            `json:"limit,omitempty" jsonschema:"返回条数上限，默认 30"`
+	Limit       *int            `json:"limit,omitempty" jsonschema:"返回条数上限，默认 500"`
 	Channels    []string        `json:"channels,omitempty" jsonschema:"参与比价的渠道子集"`
 	AllAirports *bool           `json:"allAirports,omitempty" jsonschema:"是否展开同城多机场，默认 true"`
 	IncludeRaw  *bool           `json:"includeRaw,omitempty" jsonschema:"是否返回渠道原始报文（排障用）"`
@@ -2549,12 +2595,11 @@ type TripInput struct {
 
     入参字段一律带 omitempty：入参的**必填性由工具层校验**（缺字段 / 数量不匹配 ⇒ InvalidArgument），不由 schema
     拦（schema 拦会变成协议级工具错误， 而不是 PRD §4.6 要求的 errorType=InvalidArgument）。
-
 ```
 
 ### `internal/price`
 
-来源 commit（该包非测试文件的最近改动）：`3b3d501`
+来源 commit（该包非测试文件的最近改动）：`03da6c9`
 
 ```
 package price // import "flight-mcp/internal/price"
@@ -3424,7 +3469,7 @@ type Result struct {
 
 ### `internal/suggest`
 
-来源 commit（该包非测试文件的最近改动）：`3b3d501`
+来源 commit（该包非测试文件的最近改动）：`03da6c9`
 
 ```
 package suggest // import "flight-mcp/internal/suggest"
@@ -4021,16 +4066,16 @@ comparable = (kind == flight_detail && priceBasis != tax_unknown)
   | `internal/apperr` | 12695 | `538c3bb6ac894807` |
   | `internal/cdp` | 4593 | `de82c124bc0b2d6b` |
   | `internal/channel` | 8403 | `09263eee6ba09644` |
-  | `internal/channel/fliggy` | 13375 | `fe2de5e611dcfd8d` |
+  | `internal/channel/fliggy` | 14181 | `64529122f25fd246` |
   | `internal/channel/qunar` | 11488 | `d7fca3dfe69f90aa` |
   | `internal/channelid` | 1943 | `44c79d622d82b9b6` |
   | `internal/channelset` | 2126 | `5789c6480a4b2d0b` |
   | `internal/config` | 2923 | `3ac0e023efa71077` |
   | `internal/coverage` | 8897 | `cbf6ca115941724a` |
   | `internal/credential` | 11654 | `9a794cada04b0938` |
-  | `internal/geo` | 3414 | `dbc2fa9e214551d1` |
+  | `internal/geo` | 3758 | `8ef39a4b81a74f46` |
   | `internal/httpx` | 6141 | `e74b9b53526cd535` |
-  | `internal/mcpserver` | 29902 | `be0424e1e92b5459` |
+  | `internal/mcpserver` | 30477 | `9a9a321ce5e081c1` |
   | `internal/price` | 21469 | `fda1b0b998885d9a` |
   | `internal/qunarlist` | 6145 | `c8add464c2592678` |
   | `internal/redact` | 3554 | `1ba4b7ae85a960f6` |

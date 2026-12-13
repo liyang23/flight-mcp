@@ -53,7 +53,11 @@ var reauthSupported = map[channelid.ID]bool{
 // 工具层的默认参数（PRD §4.1–§4.6 的默认值列）。
 const (
 	// defaultLimit 是比价类工具的默认返回条数。
-	defaultLimit = 30
+	//
+	// ⚠️ **v1.20 起由 30 改为 500**：30 会把真实报价截断 —— 实测上海→南宁单航线就有 43 条
+	// （29 直飞 + 14 中转），默认 30 ⇒ 用户看不到完整报价、也看不到中转方案
+	// （owner 2026-12-13 实测报障）。调用方仍可显式传更小的 `limit`。
+	defaultLimit = 500
 	// defaultWindowDays 是日期窗口的默认天数。
 	defaultWindowDays = 7
 	// maxWindowDays 是日期窗口的天数上限（PRD §4.4 / §6.1：days 取值 1..31）。
@@ -110,7 +114,7 @@ type MultiSourceInput struct {
 	Passengers  *PassengerInput `json:"passengers,omitempty" jsonschema:"乘客构成"`
 	Cabin       string          `json:"cabin,omitempty" jsonschema:"期望舱位（如「经济舱」）"`
 	MaxPrice    *float64        `json:"maxPrice,omitempty" jsonschema:"价格上限（元），只影响返回条数"`
-	Limit       *int            `json:"limit,omitempty" jsonschema:"返回条数上限，默认 30"`
+	Limit       *int            `json:"limit,omitempty" jsonschema:"返回条数上限，默认 500"`
 	Channels    []string        `json:"channels,omitempty" jsonschema:"参与比价的渠道子集"`
 	AllAirports *bool           `json:"allAirports,omitempty" jsonschema:"是否展开同城多机场，默认 true"`
 	IncludeRaw  *bool           `json:"includeRaw,omitempty" jsonschema:"是否返回渠道原始报文（排障用）"`
@@ -123,7 +127,7 @@ type FlightDetailsInput struct {
 	Date     string   `json:"date,omitempty" jsonschema:"出发日期，格式 YYYY-MM-DD"`
 	Channel  string   `json:"channel,omitempty" jsonschema:"渠道，首批只支持 fliggy_domestic"`
 	MaxPrice *float64 `json:"maxPrice,omitempty" jsonschema:"价格上限（元），只影响返回条数"`
-	Limit    *int     `json:"limit,omitempty" jsonschema:"返回条数上限，默认 30"`
+	Limit    *int     `json:"limit,omitempty" jsonschema:"返回条数上限，默认 500"`
 	Cabin    string   `json:"cabin,omitempty" jsonschema:"期望舱位（如「经济舱」）"`
 }
 
