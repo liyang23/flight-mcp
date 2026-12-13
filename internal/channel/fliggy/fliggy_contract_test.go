@@ -901,3 +901,48 @@ func TestContract_FliggyFiltersForeignDepartureCity(t *testing.T) {
 		}
 	}
 }
+
+// TestContract_FliggyKeepsFlightsWhenAirportMapIncomplete 守回归：
+// **上游 `airportMap` 不完整时不得误杀本航线航班**。
+//
+// 背景（真实 bug，2026-12-13 上海→南宁 2026-12-31 实测）：
+// 上游 `airportMap` 有 SHA/NNG/YCU 但**没有 PVG**（上海浦东）⇒
+// 修复前的 `belongsToCity` 在 airportMap 查不到 PVG 时判为「外来」⇒
+// **PVG 出发的 20 条本航线航班被误杀**，43 条只剩 9 条（只剩 SHA 出发的）。
+//
+// 修复后：airportMap **查不到**该机场码 ⇒ 无从判断 ⇒ **保留**（fail open）。
+// 只有「airportMap 里有该机场、且名字明确不含城市名」才判为外来航班。
+func TestContract_FliggyKeepsFlightsWhenAirportMapIncomplete(t *testing.T) {
+	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/city_search.do" {
+			return fliggyCityResponse(
+				map[string]string{"上海": "SHA", "南宁": "NNG"}, req), nil
+		}
+		return fliggyResponse(http.StatusOK,
+			fliggyFixture(t, "search_incomplete_airportmap.json"), nil), nil
+	}}
+	a := fliggyNewAdapter(t, transport)
+
+	result, err := a.SearchOW(context.Background(), "上海", "南宁", "2026-12-31", false)
+	if err != nil {
+		t.Fatalf("SearchOW 报错：%v", err)
+	}
+
+	// 夹具 3 条：PVG→NNG（airportMap 缺 PVG ⇒ 必须保留）、SHA→NNG（保留）、
+	// PVG→YCU（airportMap 有 YCU「运城盐湖」不含「南宁」⇒ 必须丢）。
+	if len(result.Flights) != 2 {
+		t.Fatalf("航班数 = %d，期望 2（PVG 出发的本航线航班不得被误杀）", len(result.Flights))
+	}
+	var sawPVG bool
+	for _, f := range result.Flights {
+		if f.ArrAirport != "NNG" {
+			t.Errorf("航班 %s 到达机场 = %q，期望 NNG（外来航班未被过滤）", f.FlightNo, f.ArrAirport)
+		}
+		if f.DepAirport == "PVG" {
+			sawPVG = true
+		}
+	}
+	if !sawPVG {
+		t.Error("PVG 出发的本航线航班被误杀 —— airportMap 查不到 PVG 时必须 fail open 保留")
+	}
+}

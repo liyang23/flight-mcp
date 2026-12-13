@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -271,8 +273,24 @@ func (a *Adapter) SearchOW(ctx context.Context, dep, arr, date string, roundTrip
 	// 上游 43 条里 14 条是 YCU/HFE/WNZ 等外来航班，不过滤会把「上海→运城 MU6731 2h20」
 	// 当成「上海→南宁的最快直飞」对外给出）。判据见 filterForeignFlights 的说明。
 	flights := filterForeignFlights(data.Flight, depCity, arrCity, data.AirportMap)
+	// 诊断日志（FLIGHT_MCP_LOG=1 才开）：过滤前 vs 过滤后条数 ——
+	// 「上游给少了」与「过滤误杀了」必须能一眼分开。
+	logForeignFilter(depCity, arrCity, trimmed, len(data.Flight), len(flights))
 	result.Flights = normalizeFlights(flights, data.AirlineNameMap, data.AirportMap)
 	return result, nil
+}
+
+// logForeignFilter 记一行过滤前后的条数（stderr，默认关闭）。
+//
+// **不记**金额 / 航班号 / 机场码明细，只记条数与城市码（诊断「为什么条数不对」用）。
+func logForeignFilter(depCity, arrCity City, date string, raw, kept int) {
+	v := strings.TrimSpace(os.Getenv("FLIGHT_MCP_LOG"))
+	if v != "1" && !strings.EqualFold(v, "true") {
+		return
+	}
+	fmt.Fprintf(os.Stderr,
+		"[flightmcp] fliggy foreign-filter route=%s(%s)->%s(%s)@%s rawFlights=%d keptFlights=%d dropped=%d\n",
+		depCity.Name, depCity.Code, arrCity.Name, arrCity.Code, date, raw, kept, raw-kept)
 }
 
 // filterForeignFlights 丢弃「出发或到达机场不属于查询城市」的航班。
@@ -313,7 +331,20 @@ func filterForeignFlights(flights []rawFlight, depCity, arrCity City, airportMap
 
 // belongsToCity 判断某个机场码是否属于给定城市。
 //
-// 机场码取不到（空）⇒ 返回 true（无从判断 ⇒ 保留，fail open）。
+// 判据两条，任一成立即属于：
+//
+//  1. `机场码 == 城市码`（如 NNG == NNG）；
+//  2. `airportMap[机场码]` **查得到**且含城市名（如「上海浦东」含「上海」）。
+//
+// **三处 fail open（保留）** —— 无从判断时宁可放过，也不能误杀本航线航班：
+//
+//   - 城市码与城市名都为空；
+//   - 机场码取不到；
+//   - **`airportMap` 里查不到这个机场码**（⚠️ 2026-12-13 实测：上游 `airportMap`
+//     **不完整** —— 有 YCU/HFE 等外来机场，但**没有 PVG**，导致 PVG 出发的 20 条
+//     本航线航班被误杀，只剩 SHA 出发的 9 条）。
+//
+// 只有「`airportMap` 里有这个机场、且它的名字明确不含城市名」才判为外来航班。
 func belongsToCity(airport string, city City, airportMap map[string]string) bool {
 	code := strings.TrimSpace(city.Code)
 	name := strings.TrimSpace(city.Name)
@@ -330,9 +361,15 @@ func belongsToCity(airport string, city City, airportMap map[string]string) bool
 		return true
 	}
 	if name != "" {
-		if airportName, ok := airportMap[arr]; ok && strings.Contains(airportName, name) {
+		airportName, ok := airportMap[arr]
+		if !ok {
+			// airportMap 不完整 ⇒ 无从判断 ⇒ 保留（fail open）。
+			//
+			// ⚠️ 不能丢：上游 airportMap 缺 PVG（上海浦东）时，PVG 出发的本航线
+			// 航班会被误杀（实测 43 → 9 条，丢了 20 条本航线 + 14 条外来）。
 			return true
 		}
+		return strings.Contains(airportName, name)
 	}
 	return false
 }
