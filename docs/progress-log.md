@@ -1965,6 +1965,50 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
 
 **五十九、澄清「配额是开发期纪律，不是产品限制」** —— owner 指出后核实并落地（2026-12-12）
 
+**六十、飞猪国内「外来航班」缺陷修复** —— **上游返回的其它城市航班被当成查询结果**（2026-12-13，owner 实测报障 / 研发修复 / PM 复核）
+
+> **一句话**：上海→南宁 12-31 的查询里，飞猪返回「最快直飞 MU6731 2h20」——**那条航班实际是 PVG→YCU（上海→运城盐湖）**，根本不是到南宁的。
+> 根因：上游 `searchow` 响应里**混有其它城市的航班**（43 条里 14 条），适配器**不过滤** ⇒ 外来航班被当成查询结果 ⇒ skill 据此挑出「最快直飞」。
+
+1. **复现（真实上游，配额内）**：2026-12-13 用剩余额度跑 `上海→南宁 2026-12-31`，取回 **118 条**（去哪儿列表 75 + 飞猪 43）。
+   - **去哪儿列表：75 条全部到吴圩（南宁）** ✓
+   - **飞猪：43 条里只有 29 条到南宁（NNG）**，另 **14 条是其他城市**（YCU 运城 / HFE 合肥 / WNZ 温州 / NGB 宁波 / WUH 武汉 / CKG 重庆 / CGO 郑州 / NKG 南京 / CAN 广州）✗
+   - **MU6731 实测形态**：`depAirport=PVG`、`arrAirport=YCU`、`06:40~09:00`、`stops=0`、`totalDurationMin=140` ⇒ **上海→运城，2h20**，与南宁无关。
+   - 修复后（用同一份采样离线模拟）：43 → **29 条**，14 条外来被过滤，**MU6731 消失**，最快直飞变成真正的南宁航班 **CZ8458（185 分钟）**。
+5. **根因（因果链，无跳步）**：
+   | 步 | 事实 | 位置 |
+   |---|---|---|
+   | 1 | 上游 `searchow` 返回 43 条 `data.flight[]`，含 14 条其它城市 | 实测 |
+   | 2 | `normalizeFlights` 把**每条**都转成 `Flight`，不过滤 | `internal/channel/fliggy/search.go:311` |
+   | 3 | `Quote()` 把 `route.arrAirport` 直接填成上游值（如 `YCU`） | `search.go:109` |
+   | 4 | 聚合层把 43 条都当成「上海→南宁」的报价 | `internal/mcpserver/aggregate.go` |
+   | 5 | skill 按 `stops=0` + 最短时长挑「最快直飞」→ MU6731 | skill §3 |
+   ⇒ **严重**：该渠道 `comparable=true`（口径已确证）⇒ 错误结论会进 cheapest。
+6. **修复（最小改动）**：
+   - `internal/channel/fliggy/search.go`：新增 `filterForeignFlights` + `belongsToCity`，
+     **两端都过滤**（到达侧是实测暴露的那一半，**出发侧是同一根因的另一半**）。
+     判据两条（任一成立即该端属于查询城市）：① `机场码 == 城市码`（如 NNG=南宁）；
+     ② `airportMap[机场码]` 含城市名（如「上海浦东」含「上海」）。
+     **边界 fail open**：`airportMap` 缺失 / 城市码与城市名都空 / 机场码取不到 ⇒ **保留该航班**
+     （宁可放过，也不能因映射缺失把**全部**航班误杀成「无数据」）。
+   - 新增夹具 2 份：`search_foreign_city_mixed.json`（到达侧混入）、`search_foreign_departure.json`（出发侧混入）。
+   - 新增测试 2 条：`TestContract_FliggyFiltersForeignCityFlights`、`TestContract_FliggyFiltersForeignDepartureCity`。
+7. **顺带修正既存的夹具/查询不一致**（过滤后暴露，不过滤时不会发现）：
+   `search_two_flights.json` 的航班是 **PKX→HGH**（北京→杭州），但两个测试查的是「西安→杭州」
+   ⇒ 改测试查询为「北京→杭州」；`price_fallback.json` 是 **SHA→PEK**，测试查「西安→杭州」
+   ⇒ 改测试查询为「上海→北京」。**改的是测试设置，不是行为。**
+8. **症状2（机建燃油 400 元未体现）不是 bug**：PRD §3.3 脚注 ① 明确上游无独立税费字段
+   ⇒ 对外按 `tax=0`、`priceBreakdownKnown=false` 处理（已登记的设计限制）。
+9. **验证**：`go build` / `go vet` / `gofmt` 全绿；`go test ./... -count=1` **15 包 0 FAIL**；
+   `scripts/verify-fixtures.sh` **28 项全通过**；**L4 golden 四节一致**（本批未动口径面）。
+10. **仍未销账 / 仍待**：① **本批改动未提交**（见 §六 第 7 条）；② **配额已用满**
+    （`qunar_list` 7/8、`fliggy_domestic` 3/3、`qunar_lowprice` 1/1）⇒ 下次真机验证需重新授权；
+    ③ **凭证 `99a4d3ba` 到期 2026-12-13T12:43Z**（约剩 2 小时）⇒ 过期后需重新登录；
+    ④ **HTTP 服务已停**（到达后台运行时长上限）⇒ 需要时重新启动；
+    ⑤ 用例集在仓库外 ⇒ 本批未动（无对外契约变更）。
+
+
+
 > **一句话**：owner 质疑「配额功能不合理，MCP 发布后应一直可用」。核实后** owner 是对的**：
 > 配额**不是产品功能**，是开发/测试期的自我门禁；**Go 服务完全不读本账本** ⇒ 发布后不受限。
 

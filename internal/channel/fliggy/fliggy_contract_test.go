@@ -229,13 +229,16 @@ func TestContract_FliggyResolveCity(t *testing.T) {
 func TestContract_FliggySearchOWRequest(t *testing.T) {
 	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
 		if req.URL.Path == "/city_search.do" {
-			return fliggyCityResponse(map[string]string{"西安": "SIA", "杭州": "HGH"}, req), nil
+			return fliggyCityResponse(map[string]string{"北京": "BJS", "杭州": "HGH"}, req), nil
 		}
 		return fliggyResponse(http.StatusOK, fliggyFixture(t, "search_two_flights.json"), nil), nil
 	}}
 	a := fliggyNewAdapter(t, transport)
 
-	result, err := a.SearchOW(context.Background(), "西安", "杭州", "2026-12-21", false)
+	// ⚠️ 夹具 search_two_flights.json 的航班是 **PKX→HGH**（北京→杭州），
+	// 所以查「北京→杭州」—— 查询城市必须与夹具航线一致，
+	// 否则会被 filterForeignFlights 当成外来航班过滤掉（这正是它该做的事）。
+	result, err := a.SearchOW(context.Background(), "北京", "杭州", "2026-12-21", false)
 	if err != nil {
 		t.Fatalf("SearchOW 报错：%v", err)
 	}
@@ -258,8 +261,8 @@ func TestContract_FliggySearchOWRequest(t *testing.T) {
 	for key, want := range map[string]string{
 		"tbpm":            "3",
 		"tripType":        "0",
-		"depCity":         "SIA",
-		"depCityName":     "西安",
+		"depCity":         "BJS",
+		"depCityName":     "北京",
 		"arrCity":         "HGH",
 		"arrCityName":     "杭州",
 		"depDate":         "2026-12-21",
@@ -274,7 +277,7 @@ func TestContract_FliggySearchOWRequest(t *testing.T) {
 
 	// Referer 必须是动态结果页 URL（带 tripType/depCity/arrCity/depDate）。
 	wantReferer := "https://sjipiao.fliggy.com/homeow/trip_flight_search.htm" +
-		"?tripType=0&depCity=SIA&arrCity=HGH&depDate=2026-12-21"
+		"?tripType=0&depCity=BJS&arrCity=HGH&depDate=2026-12-21"
 	if got := searchReq.Header.Get("Referer"); got != wantReferer {
 		t.Errorf("Referer = %q，期望 %q", got, wantReferer)
 	}
@@ -283,15 +286,18 @@ func TestContract_FliggySearchOWRequest(t *testing.T) {
 // TestContract_FliggyPriceFallback 断言价格**两级**回退与夹具一致
 // （PM 裁定 2026-12-06：buildPrice 不作对外 totalPrice）。
 func TestContract_FliggyPriceFallback(t *testing.T) {
+	// ⚠️ 夹具 price_fallback.json 里的航班是 **SHA→PEK**（上海→北京），
+	// 所以这里查「上海→北京」—— 查询城市必须与夹具航线一致，
+	// 否则会被 filterForeignFlights 当成外来航班过滤掉（这正是它该做的事）。
 	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
 		if req.URL.Path == "/city_search.do" {
-			return fliggyCityResponse(map[string]string{"西安": "SIA", "杭州": "HGH"}, req), nil
+			return fliggyCityResponse(map[string]string{"上海": "SHA", "北京": "PEK"}, req), nil
 		}
 		return fliggyResponse(http.StatusOK, fliggyFixture(t, "price_fallback.json"), nil), nil
 	}}
 	a := fliggyNewAdapter(t, transport)
 
-	result, err := a.SearchOW(context.Background(), "西安", "杭州", "2026-12-21", false)
+	result, err := a.SearchOW(context.Background(), "上海", "北京", "2026-12-21", false)
 	if err != nil {
 		t.Fatalf("SearchOW 报错：%v", err)
 	}
@@ -363,13 +369,16 @@ func TestContract_FliggyBuildPriceNeverBecomesTotalPrice(t *testing.T) {
 func TestContract_FliggyPricePreferredOverFallback(t *testing.T) {
 	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
 		if req.URL.Path == "/city_search.do" {
-			return fliggyCityResponse(map[string]string{"西安": "SIA", "杭州": "HGH"}, req), nil
+			return fliggyCityResponse(map[string]string{"北京": "BJS", "杭州": "HGH"}, req), nil
 		}
 		return fliggyResponse(http.StatusOK, fliggyFixture(t, "search_two_flights.json"), nil), nil
 	}}
 	a := fliggyNewAdapter(t, transport)
 
-	result, err := a.SearchOW(context.Background(), "西安", "杭州", "2026-12-21", false)
+	// ⚠️ 夹具 search_two_flights.json 的航班是 **PKX→HGH**（北京→杭州），
+	// 所以查「北京→杭州」—— 查询城市必须与夹具航线一致，
+	// 否则会被 filterForeignFlights 当成外来航班过滤掉（这正是它该做的事）。
+	result, err := a.SearchOW(context.Background(), "北京", "杭州", "2026-12-21", false)
 	if err != nil {
 		t.Fatalf("SearchOW 报错：%v", err)
 	}
@@ -804,5 +813,91 @@ func TestContract_FliggyInvalidDateRejected(t *testing.T) {
 	_, err := a.SearchOW(context.Background(), "西安", "杭州", "2026/12/21", false)
 	if !errors.Is(err, apperr.ErrInvalidInput) {
 		t.Errorf("错误 = %v，期望 ErrInvalidInput", err)
+	}
+}
+
+// TestContract_FliggyFiltersForeignCityFlights 守「适配器必须过滤掉非本航线航班」。
+//
+// 背景（真实 bug，2026-12-12 上海→南宁 2026-12-31 实测）：
+// 上游 searchow 响应里**混入了其他城市的航班**（43 条里 14 条是 YCU/HFE/WNZ 等），
+// 适配器不过滤 ⇒ 把「上海→运城 MU6731 2h20」当成「上海→南宁的最快直飞」对外给出。
+//
+// 判据：用响应自带的 `airportMap`（机场码→机场名）+ 到达城市名匹配：
+//   - `arrAirport == arrCity.Code`（如 NNG == NNG）⇒ 本航线；
+//   - `airportMap[arrAirport]` 含 `arrCity.Name`（如「南宁吴圩」含「南宁」）⇒ 本航线；
+//   - 其余 ⇒ 外来航班，必须丢弃。
+//
+// 边界：`airportMap` 缺失 / 城市名为空 ⇒ **不过滤**（fail open，避免把全部航班误杀）。
+func TestContract_FliggyFiltersForeignCityFlights(t *testing.T) {
+	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/city_search.do" {
+			return fliggyCityResponse(map[string]string{"上海": "SHA", "南宁": "NNG"}, req), nil
+		}
+		return fliggyResponse(http.StatusOK,
+			fliggyFixture(t, "search_foreign_city_mixed.json"), nil), nil
+	}}
+	a := fliggyNewAdapter(t, transport)
+
+	result, err := a.SearchOW(context.Background(), "上海", "南宁", "2026-12-31", false)
+	if err != nil {
+		t.Fatalf("SearchOW 报错：%v", err)
+	}
+
+	// 4 条里只有 2 条到南宁（NNG）；MU6731（PVG→YCU）与 MU6581（PVG→HFE）必须被丢弃。
+	if len(result.Flights) != 2 {
+		t.Fatalf("航班数 = %d，期望 2（外来航班必须被过滤）", len(result.Flights))
+	}
+	for _, f := range result.Flights {
+		if f.ArrAirport != "NNG" {
+			t.Errorf("航班 %s 到达机场 = %q，期望 %q（外来航班未被过滤）",
+				f.FlightNo, f.ArrAirport, "NNG")
+		}
+		if f.FlightNo == "MU6731" || f.FlightNo == "MU6581" {
+			t.Errorf("外来航班 %s 未被过滤（它是 PVG→YCU/HFE，不是上海→南宁）", f.FlightNo)
+		}
+	}
+
+	// 对外报价同样不得出现外来航班（route.arrAirport 必须是本航线机场）。
+	quotes, err := result.Quotes(time.Unix(0, 0).UTC())
+	if err != nil {
+		t.Fatalf("Quotes 报错：%v", err)
+	}
+	if len(quotes) != 2 {
+		t.Fatalf("报价数 = %d，期望 2", len(quotes))
+	}
+	for _, q := range quotes {
+		if q.Route.ArrAirport != "NNG" {
+			t.Errorf("报价 %s 的 route.arrAirport = %q，期望 %q", q.FlightNo, q.Route.ArrAirport, "NNG")
+		}
+	}
+}
+
+// TestContract_FliggyFiltersForeignDepartureCity 守**出发侧**也要过滤。
+//
+// 与 TestContract_FliggyFiltersForeignCityFlights 同一根因的另一半：
+// 查询「上海→南宁」时，上游若混入「北京→南宁」的航班，同样必须丢弃
+// （否则会把外地出发的航班当成查询航线的报价）。
+func TestContract_FliggyFiltersForeignDepartureCity(t *testing.T) {
+	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/city_search.do" {
+			return fliggyCityResponse(
+				map[string]string{"上海": "SHA", "南宁": "NNG"}, req), nil
+		}
+		return fliggyResponse(http.StatusOK, fliggyFixture(t, "search_foreign_departure.json"), nil), nil
+	}}
+	a := fliggyNewAdapter(t, transport)
+
+	result, err := a.SearchOW(context.Background(), "上海", "南宁", "2026-12-31", false)
+	if err != nil {
+		t.Fatalf("SearchOW 报错：%v", err)
+	}
+	// 夹具 3 条：PVG→NNG（本航线）、SHA→NNG（本航线）、PEK→NNG（外来出发地）。
+	if len(result.Flights) != 2 {
+		t.Fatalf("航班数 = %d，期望 2（外来出发航班必须被过滤）", len(result.Flights))
+	}
+	for _, f := range result.Flights {
+		if f.DepAirport == "PEK" {
+			t.Errorf("外来出发航班 %s（PEK→NNG）未被过滤", f.FlightNo)
+		}
 	}
 }

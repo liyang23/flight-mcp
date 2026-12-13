@@ -267,8 +267,74 @@ func (a *Adapter) SearchOW(ctx context.Context, dep, arr, date string, roundTrip
 	if data.Flight == nil {
 		return SearchResult{}, upstreamChanged(opSearchOW, "响应缺少 data.flight 字段")
 	}
-	result.Flights = normalizeFlights(data.Flight, data.AirlineNameMap, data.AirportMap)
+	// ⚠️ **必须过滤外来航班**（真实 bug：2026-12-12 上海→南宁 2026-12-31 实测，
+	// 上游 43 条里 14 条是 YCU/HFE/WNZ 等外来航班，不过滤会把「上海→运城 MU6731 2h20」
+	// 当成「上海→南宁的最快直飞」对外给出）。判据见 filterForeignFlights 的说明。
+	flights := filterForeignFlights(data.Flight, depCity, arrCity, data.AirportMap)
+	result.Flights = normalizeFlights(flights, data.AirlineNameMap, data.AirportMap)
 	return result, nil
+}
+
+// filterForeignFlights 丢弃「出发或到达机场不属于查询城市」的航班。
+//
+// # 为什么需要它
+//
+// 上游 `searchow` 的响应里**混有其它城市的航班**（实测：上海→南宁 43 条里 14 条是
+// 运城/合肥/温州/宁波/武汉/重庆/郑州/南京/广州）。适配器若不过滤，会把这些航班
+// 当成查询航线的报价 ⇒ 对外给出「最快直飞 MU6731（PVG→YCU，2h20）」这种错误结论。
+//
+// **两端都要过滤**：到达侧是实测暴露的那一半，出发侧是同一根因的另一半
+// （查询上海→南宁却返回「北京→南宁」同样是错的）。
+//
+// # 判据（两条，任一成立即该端属于查询城市）
+//
+//  1. `机场码 == 城市码` —— 飞猪的城市码与机场码同形时（如 NNG=南宁吴圩）；
+//  2. `airportMap[机场码]` 含城市名 —— 机场名含城市名时（如「上海浦东」含「上海」）。
+//
+// # 边界（fail open）
+//
+// `airportMap` 缺失 / 城市码与城市名都为空 / 机场码取不到 ⇒ **保留该航班**。
+// 理由：宁可放过（保持既有行为），也不能因为映射缺失把**全部**航班误杀成「无数据」。
+func filterForeignFlights(flights []rawFlight, depCity, arrCity City, airportMap map[string]string) []rawFlight {
+	if !belongsToCity("", depCity, airportMap) && !belongsToCity("", arrCity, airportMap) {
+		// 两个城市都无从判断（码与名都空）⇒ 不过滤。
+		return flights
+	}
+	out := make([]rawFlight, 0, len(flights))
+	for _, f := range flights {
+		if belongsToCity(f.DepAirport, depCity, airportMap) &&
+			belongsToCity(f.ArrAirport, arrCity, airportMap) {
+			out = append(out, f)
+		}
+		// 任一端不属于查询城市 ⇒ 外来航班，丢弃。
+	}
+	return out
+}
+
+// belongsToCity 判断某个机场码是否属于给定城市。
+//
+// 机场码取不到（空）⇒ 返回 true（无从判断 ⇒ 保留，fail open）。
+func belongsToCity(airport string, city City, airportMap map[string]string) bool {
+	code := strings.TrimSpace(city.Code)
+	name := strings.TrimSpace(city.Name)
+	if code == "" && name == "" {
+		// 城市无从判断 ⇒ 保留。
+		return true
+	}
+	arr := strings.TrimSpace(airport)
+	if arr == "" {
+		// 机场码取不到 ⇒ 无从判断 ⇒ 保留（交给上层按既有行为处理）。
+		return true
+	}
+	if code != "" && strings.EqualFold(arr, code) {
+		return true
+	}
+	if name != "" {
+		if airportName, ok := airportMap[arr]; ok && strings.Contains(airportName, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // rawFlight 是飞猪返回的一条航班（原始形态）。

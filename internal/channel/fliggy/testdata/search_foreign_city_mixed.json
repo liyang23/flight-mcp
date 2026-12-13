@@ -1,0 +1,87 @@
+{
+  "synthetic": true,
+  "_note": "合成用例：上游 searchow 响应里**混入其他城市**的航班（真实采样 2026-12-12 上海→南宁：43 条里 14 条是 YCU/HFE/WNZ 等外来航班）。适配器必须按 airportMap + 到达城市名过滤，否则会把『上海→运城』当成『上海→南宁』的结果。",
+  "data": {
+    "aircodeNameMap": {
+      "MU": "东方航空",
+      "CZ": "南方航空"
+    },
+    "airportMap": {
+      "PVG": "上海浦东",
+      "SHA": "上海虹桥",
+      "NNG": "南宁吴圩",
+      "YCU": "运城盐湖",
+      "HFE": "合肥新桥"
+    },
+    "flight": [
+      {
+        "flightNo": "CZ5668",
+        "airlineCode": "CZ",
+        "depTime": "2026-12-31 18:15:00",
+        "arrTime": "2026-12-31 21:25:00",
+        "depAirport": "PVG",
+        "depTerm": "T1",
+        "arrAirport": "NNG",
+        "arrTerm": "T2",
+        "stop": 0,
+        "flightType": "波音737",
+        "cabin": {
+          "price": 1145,
+          "specialType": "经济舱",
+          "discount": "15"
+        }
+      },
+      {
+        "flightNo": "MU392",
+        "airlineCode": "MU",
+        "depTime": "2026-12-31 16:15:00",
+        "arrTime": "2026-12-31 19:45:00",
+        "depAirport": "PVG",
+        "depTerm": "T1",
+        "arrAirport": "NNG",
+        "arrTerm": "T2",
+        "stop": 0,
+        "flightType": "空客320",
+        "cabin": {
+          "price": 1159,
+          "specialType": "经济舱",
+          "discount": "15"
+        }
+      },
+      {
+        "flightNo": "MU6731",
+        "airlineCode": "MU",
+        "depTime": "2026-12-31 06:40:00",
+        "arrTime": "2026-12-31 09:00:00",
+        "depAirport": "PVG",
+        "depTerm": "T1",
+        "arrAirport": "YCU",
+        "arrTerm": "--",
+        "stop": 0,
+        "flightType": "空客320NEO",
+        "cabin": {
+          "price": 900,
+          "specialType": "经济舱",
+          "discount": "15"
+        }
+      },
+      {
+        "flightNo": "MU6581",
+        "airlineCode": "MU",
+        "depTime": "2026-12-31 22:05:00",
+        "arrTime": "2026-12-31 23:40:00",
+        "depAirport": "PVG",
+        "depTerm": "T1",
+        "arrAirport": "HFE",
+        "arrTerm": "--",
+        "stop": 0,
+        "flightType": "空客320",
+        "cabin": {
+          "price": 908,
+          "specialType": "经济舱",
+          "discount": "15"
+        }
+      }
+    ]
+  }
+}

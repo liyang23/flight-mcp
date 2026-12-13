@@ -18,9 +18,9 @@
   "channels": {
     "qunar_list": {
       "attempts_granted": 8,
-      "attempts_used": 6,
+      "attempts_used": 7,
       "attempts_granted_at": "2026-12-12",
-      "attempts_used_at": "2026-12-12",
+      "attempts_used_at": "2026-12-13",
       "note": "2026-12-12 owner 重新授权 2 次尝试：1 次真机登录（刷新已于 2026-12-11 过期的登录态凭证）+ 1 次列表价采样（飞猪 V2 跨渠道对齐）。此前 2 次已用满。；**2026-12-12 第三次授权 1 次尝试**：用于 `login_abandoned` 的真机触发取证（拉起登录窗口后不登录、等 ctx 超时；不取任何航班数据）；**2026-12-12 第四次授权 1 次尝试**：用于 `reauth_channel` **成功路径**的端到端断言复验（真机登录一次 + 取结构化出参逐字核对 PRD §4.8）；**2026-12-12 第五次授权 +2**：owner 在 MCP 宿主里做真机比价测试（search_flights_multi_source，allAirports=false 收敛请求量）",
       "history": [
         {
@@ -76,6 +76,12 @@
           "granted": 2,
           "used": 0,
           "note": "owner 授权：MCP 宿主真机比价测试（qunar_list 侧）"
+        },
+        {
+          "date": "2026-12-13",
+          "granted": 8,
+          "used": 7,
+          "note": "2026-12-13 飞猪外来航班缺陷复现（上海→南宁 2026-12-31，1 次尝试）"
         }
       ]
     },
@@ -96,9 +102,9 @@
     },
     "fliggy_domestic": {
       "attempts_granted": 3,
-      "attempts_used": 2,
+      "attempts_used": 3,
       "attempts_granted_at": "2026-12-12",
-      "attempts_used_at": "2026-12-12",
+      "attempts_used_at": "2026-12-13",
       "note": "2026-12-12 owner 重新授权 1 次尝试：飞猪国内列表采样（与去哪儿列表价同一次采样，按航班号对齐做 V2 对照）。此前 1 次已用满。；**2026-12-12 第二次授权 +1**：owner 在 MCP 宿主里做真机比价测试（与 qunar_list 同一次采样对齐用）",
       "history": [
         {
@@ -124,6 +130,12 @@
           "granted": 1,
           "used": 0,
           "note": "owner 授权：MCP 宿主真机比价测试（fliggy_domestic 侧）"
+        },
+        {
+          "date": "2026-12-13",
+          "granted": 3,
+          "used": 3,
+          "note": "2026-12-13 飞猪外来航班缺陷复现（上海→南宁 2026-12-31，1 次尝试）"
         }
       ]
     }
