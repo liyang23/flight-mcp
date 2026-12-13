@@ -97,6 +97,33 @@ type Flight struct {
 	Discount string
 	// DurationMin 是飞行时长（分钟）；起降时刻缺失或异常时为 nil（表达「未知」）。
 	DurationMin *int
+	// IsTransfer 标记这条是**中转方案**（两段及以上）。
+	IsTransfer bool
+	// Segments 是**各航段**（中转方案 2 段；直飞/经停 1 段）。
+	//
+	// 每段有自己的航班号/机场/时刻/时长；`Stops` 是**总经停次数**（各段之和）。
+	Segments []Segment
+	// TransferCities 是**中转城市名**（中转方案非空；直飞为空）。
+	TransferCities []string
+}
+
+// Segment 是一个航段（中转方案的一段，或直飞的那一段）。
+type Segment struct {
+	FlightNo    string
+	Airline     string
+	AirlineCode string
+	DepAirport  string
+	DepTerminal string
+	DepTime     string
+	ArrAirport  string
+	ArrTerminal string
+	ArrTime     string
+	DurationMin *int
+	Aircraft    string
+	Stops       int
+	Cabin       string
+	PriceCents  int64
+	HasPrice    bool
 }
 
 // Quote 把这条航班盖成归一化报价（internal/price 的口径常量表是唯一口径源）。
@@ -129,18 +156,10 @@ func (f Flight) Quote(date string, observedAt time.Time) (price.Quote, error) {
 		FlightNo:            f.FlightNo,
 		// 明细级报价：航段明细非空（PRD §3.2：仅 detailLevel=list 时非空）。
 		// 航段时长拿不到真实起降时刻时是 nil，**不写 0**（PRD §7.6）。
-		Segments: []price.Segment{{
-			FlightNo:    f.FlightNo,
-			DepAirport:  f.DepAirport,
-			DepTerminal: f.DepTerminal,
-			DepTime:     f.DepTime,
-			ArrAirport:  f.ArrAirport,
-			ArrTerminal: f.ArrTerminal,
-			ArrTime:     f.ArrTime,
-			DurationMin: f.DurationMin,
-			Aircraft:    f.FlightType,
-			Stops:       f.Stops,
-		}},
+		//
+		// ⚠️ **v1.18**：中转方案有**多段**（主字段=第一段，transferFlight[]=后续段）
+		// ⇒ 逐段填；直飞/经停仍是 1 段。
+		Segments: f.priceSegments(),
 		Route: price.Route{
 			DepAirport: f.DepAirport,
 			ArrAirport: f.ArrAirport,
@@ -154,6 +173,30 @@ func (f Flight) Quote(date string, observedAt time.Time) (price.Quote, error) {
 		Bookable: false,
 	}
 	return price.Stamp(q, channelid.FliggyDomestic)
+}
+
+// priceSegments 把内部航段转成对外航段（中转多段；直飞 1 段）。
+func (f Flight) priceSegments() []price.Segment {
+	src := f.Segments
+	if len(src) == 0 {
+		// 直飞/经停：没有展开过 ⇒ 用主字段造 1 段。
+		src = []Segment{{
+			FlightNo: f.FlightNo, DepAirport: f.DepAirport, DepTerminal: f.DepTerminal,
+			DepTime: f.DepTime, ArrAirport: f.ArrAirport, ArrTerminal: f.ArrTerminal,
+			ArrTime: f.ArrTime, DurationMin: f.DurationMin, Aircraft: f.FlightType,
+			Stops: f.Stops, Cabin: f.Cabin, PriceCents: f.PriceCents, HasPrice: f.HasPrice,
+		}}
+	}
+	out := make([]price.Segment, 0, len(src))
+	for _, sg := range src {
+		out = append(out, price.Segment{
+			FlightNo: sg.FlightNo, DepAirport: sg.DepAirport, DepTerminal: sg.DepTerminal,
+			DepTime: sg.DepTime, ArrAirport: sg.ArrAirport, ArrTerminal: sg.ArrTerminal,
+			ArrTime: sg.ArrTime, DurationMin: sg.DurationMin, Aircraft: sg.Aircraft,
+			Stops: sg.Stops,
+		})
+	}
+	return out
 }
 
 // SearchResult 是一次 searchow 查询的结果。
@@ -344,11 +387,16 @@ func filterForeignFlights(flights []rawFlight, depCity, arrCity City, airportMap
 	}
 	out := make([]rawFlight, 0, len(flights))
 	for _, f := range flights {
+		// 到达端：**中转方案看最后一段的到达机场**（主字段是第一段，中途落在中转站）。
+		arr := f.ArrAirport
+		if f.IsTransfer && len(f.TransferFlight) > 0 {
+			arr = f.TransferFlight[len(f.TransferFlight)-1].ArrAirport
+		}
 		if belongsToCity(f.DepAirport, depCity, airportMap) &&
-			belongsToCity(f.ArrAirport, arrCity, airportMap) {
+			belongsToCity(arr, arrCity, airportMap) {
 			out = append(out, f)
 		}
-		// 任一端不属于查询城市 ⇒ 外来航班，丢弃。
+		// 出发端或最终到达端不属于查询城市 ⇒ 外来航班，丢弃。
 	}
 	return out
 }
@@ -434,6 +482,16 @@ type rawFlight struct {
 	// 49 条航班一起归零（根因见 docs/fliggy-parse-offline-analysis.md §2 H1）。
 	Stop       json.RawMessage `json:"stop"`
 	FlightType string          `json:"flightType"`
+	// IsTransfer 标记这条是**中转方案**（true）还是直飞/经停（false）。
+	//
+	// 实测（2026-12-13 上海→南宁 43 条）：29 条 false、14 条 true。
+	IsTransfer bool `json:"isTransfer"`
+	// TransferFlight 是**中转段数组**（`isTransfer=true` 时非空）。
+	//
+	// 结构：**主字段（flightNo/depAirport/arrAirport/depTime/arrTime）= 第一段**，
+	// `transferFlight[0]` = 第二段（实测 14 条中转**各 1 个中转段**）。
+	// 每段结构与主字段同形（含自己的 cabin/buildPrice）。
+	TransferFlight []rawFlight `json:"transferFlight"`
 	// BuildPrice 是航司舱位基准价，**在航班顶层**（真实上游 49/49 条都在顶层，
 	// cabin.buildPrice 反而 0/49 不存在）⇒ 只从 cabin 取会永远取不到（H3）。
 	// 保留 cabin 侧兜底是为了兼容两种形态（顶层优先、cabin 兜底）。
@@ -497,9 +555,83 @@ func normalizeFlights(raws []rawFlight, airlineNames, airportNames map[string]st
 			f.HasBuildPrice = true
 		}
 		f.DurationMin = durationMinutes(raw.DepTime, raw.ArrTime)
+		if raw.IsTransfer && len(raw.TransferFlight) > 0 {
+			// 中转方案：主字段 = 第一段，transferFlight[] = 后续段。
+			applyTransfer(&f, raw, airlineNames, airportNames)
+		}
 		out = append(out, f)
 	}
 	return out
+}
+
+// applyTransfer 把中转方案展开成多段（主字段=第一段，transferFlight[]=后续段）。
+//
+// 每段有自己的航班号/机场/时刻/时长；`Stops` 取各段之和；
+// `TransferCities` 取各中转站的**城市名**（airportMap 查不到时用机场码）。
+// 门到门时长 = 末段落地 − 首段起飞（两段时刻都拿得到时）。
+func applyTransfer(f *Flight, raw rawFlight, airlineNames, airportNames map[string]string) {
+	f.IsTransfer = true
+	segs := []Segment{segmentOf(f, raw, airlineNames, airportNames, f.PriceCents, f.HasPrice)}
+	for _, tf := range raw.TransferFlight {
+		tfFlight := Flight{
+			FlightNo: tf.FlightNo, AirlineCode: tf.AirlineCode,
+			DepAirport: tf.DepAirport, ArrAirport: tf.ArrAirport,
+			DepTerminal: tf.DepTerm, ArrTerminal: tf.ArrTerm,
+			DepTime: tf.DepTime, ArrTime: tf.ArrTime,
+			FlightType: tf.FlightType, Cabin: tf.Cabin.SpecialType,
+			Airline: airlineNames[tf.AirlineCode], Stops: 0,
+		}
+		if tfFlight.Airline == "" {
+			tfFlight.Airline = tf.AirlineCode
+		}
+		if n, ok := stopsOf(tf.Stop); ok {
+			tfFlight.Stops = n
+		}
+		if cents, source, ok := fallbackPrice(tf.Cabin); ok {
+			tfFlight.PriceCents, tfFlight.PriceSource, tfFlight.HasPrice = cents, source, true
+		}
+		tfFlight.DurationMin = durationMinutes(tf.DepTime, tf.ArrTime)
+		segs = append(segs, segmentOf(&tfFlight, tf, airlineNames, airportNames,
+			tfFlight.PriceCents, tfFlight.HasPrice))
+	}
+	f.Segments = segs
+	// stops = 各段经停之和
+	total := 0
+	for _, sg := range segs {
+		total += sg.Stops
+	}
+	f.Stops = total
+	// 中转城市：各段之间的衔接点（上一段到达 = 下一段出发的城市）
+	for i := 0; i+1 < len(segs); i++ {
+		name := airportNames[segs[i].ArrAirport]
+		if name == "" {
+			name = segs[i].ArrAirport
+		}
+		f.TransferCities = append(f.TransferCities, name)
+	}
+	// 门到门时长：末段落地 − 首段起飞
+	if len(segs) >= 2 {
+		first, ok1 := parseFlightTime(segs[0].DepTime)
+		last, ok2 := parseFlightTime(segs[len(segs)-1].ArrTime)
+		if ok1 && ok2 {
+			m := int(last.Sub(first).Minutes())
+			if m >= 0 {
+				f.DurationMin = &m
+			}
+		}
+	}
+}
+
+// segmentOf 从一条（已归一化的）航班造一个航段。
+func segmentOf(f *Flight, raw rawFlight, airlineNames, airportNames map[string]string,
+	priceCents int64, hasPrice bool) Segment {
+	return Segment{
+		FlightNo: f.FlightNo, Airline: f.Airline, AirlineCode: f.AirlineCode,
+		DepAirport: f.DepAirport, DepTerminal: f.DepTerminal, DepTime: f.DepTime,
+		ArrAirport: f.ArrAirport, ArrTerminal: f.ArrTerminal, ArrTime: f.ArrTime,
+		DurationMin: f.DurationMin, Aircraft: f.FlightType, Stops: f.Stops,
+		Cabin: f.Cabin, PriceCents: priceCents, HasPrice: hasPrice,
+	}
 }
 
 // stopsOf 把上游的 stop 字段解析成经停次数。

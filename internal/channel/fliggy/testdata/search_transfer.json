@@ -1,0 +1,96 @@
+{
+  "synthetic": true,
+  "_note": "合成用例（结构来自 2026-12-13 真实采样，金额为合成值）：飞猪 searchow 对**中转方案**返回 isTransfer=true + transferFlight 数组（主字段=第一段，transferFlight[0]=第二段）。实测 43 条里 29 条直飞、14 条中转。适配器必须支持多段。",
+  "data": {
+    "aircodeNameMap": {
+      "MU": "东方航空",
+      "ZH": "深圳航空",
+      "CZ": "南方航空"
+    },
+    "airportMap": {
+      "PVG": "浦东国际机场",
+      "SHA": "虹桥国际机场",
+      "YCU": "盐湖国际机场",
+      "NNG": "吴圩机场"
+    },
+    "flight": [
+      {
+        "flightNo": "CZ5668",
+        "airlineCode": "CZ",
+        "depAirport": "PVG",
+        "depTerm": "T1",
+        "depTime": "2026-12-31 18:15:00",
+        "arrAirport": "NNG",
+        "arrTerm": "T2",
+        "arrTime": "2026-12-31 21:25:00",
+        "stop": 0,
+        "isTransfer": false,
+        "transferFlight": [],
+        "flightType": "波音737",
+        "buildPrice": 200,
+        "cabin": {
+          "price": 1145,
+          "specialType": "经济舱",
+          "discount": "15"
+        }
+      },
+      {
+        "flightNo": "MU6731",
+        "airlineCode": "MU",
+        "depAirport": "PVG",
+        "depTerm": "T1",
+        "depTime": "2026-12-31 06:40:00",
+        "arrAirport": "YCU",
+        "arrTerm": "--",
+        "arrTime": "2026-12-31 09:00:00",
+        "stop": 0,
+        "isTransfer": true,
+        "flightType": "空客320NEO",
+        "buildPrice": 200,
+        "transferFlight": [
+          {
+            "flightNo": "ZH8173",
+            "airlineCode": "ZH",
+            "depAirport": "YCU",
+            "depTerm": "--",
+            "depTime": "2026-12-31 12:00:00",
+            "arrAirport": "NNG",
+            "arrTerm": "T2",
+            "arrTime": "2026-12-31 14:30:00",
+            "stop": 0,
+            "flightType": "空客320",
+            "cabin": {
+              "price": 1300,
+              "specialType": "经济舱"
+            }
+          }
+        ],
+        "cabin": {
+          "price": 1300,
+          "specialType": "经济舱",
+          "discount": "15"
+        }
+      },
+      {
+        "flightNo": "MU9999",
+        "airlineCode": "MU",
+        "depAirport": "PVG",
+        "depTerm": "T1",
+        "depTime": "2026-12-31 08:00:00",
+        "arrAirport": "HFE",
+        "arrTerm": "--",
+        "arrTime": "2026-12-31 10:00:00",
+        "stop": 0,
+        "isTransfer": false,
+        "transferFlight": [],
+        "flightType": "空客320",
+        "buildPrice": 200,
+        "cabin": {
+          "price": 900,
+          "specialType": "经济舱",
+          "discount": "15"
+        }
+      }
+    ]
+  }
+}

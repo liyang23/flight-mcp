@@ -1780,6 +1780,43 @@ case errors.Is(err, ErrChannelUnavailable), errors.Is(err, ErrTimeout):
    ⑥ **item 26 提额**购买动作须 owner 在 Orca 界面自己做。
 
 **五十一、`qunar_lowprice` 的 `note` 补上税口径** —— 裁 A 后唯一一处**用户可见的表述不一致**已修（2026-12-12，owner 指示 / 研发执行 / PM 复核）
+**五十二、飞猪国内「中转方案」支持** —— **上游返回的中转航班被当直飞/丢弃**（2026-12-13，owner 报障 + 授权配额 / 研发修复 / PM 复核）
+
+> **一句话**：飞猪 `searchow` 对中转方案返回 `isTransfer=true` + `transferFlight[]`（主字段=第一段，数组=后续段），
+> 适配器 `rawFlight` 没有这两个字段 ⇒ 43 条里 **14 条中转**被当成「第一段直飞」
+> （`MU6731` PVG→YCU 被报成「上海→南宁 2h20 直飞」），或被我上一批的过滤当外来航班丢弃。
+
+1. **取证（真实上游，配额内）**：用结构探针（只记键名/类型/条数，不记值）打出上游 `data` 的结构：
+   - `data` 顶层键：`aircodeNameMap / airportMap / arrCityCode / arrCityName / depCityCode / depCityName / flight / flightTypeMap / insurePromotionInfo`
+   - `flight[]` 每条键：`airlineCode / arrAirport / arrTerm / arrTime / buildPrice / cabin / carrier / carrierAirlineCode / carrierAirlineName / depAirport / depTerm / depTime / flightNo / flightType / hasFood / isTransfer / oilPrice / onTimeRate / stop / totalInfo / transferFlight / troubleshootVO`
+   - **`transferFlight` 段数分布 = map[0:29  1:14]**、**`isTransfer` 分布 = map[false:29  true:14]**
+   - `transferFlight[0]` 的键与主字段同形（含自己的 `cabin`/`buildPrice`）
+2. **中转方案的结构**：**主字段 = 第一段**（`flightNo`/`depAirport`/`arrAirport`/`depTime`/`arrTime`），
+   `transferFlight[0]` = **第二段**。⇒ 中转方案的「到达机场」在 `transferFlight` 最后一段，
+   主字段的 `arrAirport` 是**中转站**。
+3. **修复（3 层）**：
+   - `rawFlight`：加 `IsTransfer bool` + `TransferFlight []rawFlight`；
+   - `Flight`：加 `IsTransfer` / `Segments []Segment` / `TransferCities []string`，新增 `applyTransfer`
+     （展开多段、`stops` 取各段之和、门到门时长 = 末段落地 − 首段起飞、中转城市取衔接点）；
+   - `Quote()`：改为遍历 `f.Segments`（原来硬编码单段）；
+   - **过滤**：中转方案按**最后一段的到达机场**判断（原来按主字段 ⇒ 中转被当外来丢弃）。
+4. **真机验证（1 次尝试）**：上海→南宁 12-31 ⇒ **43 条报价（29 直飞 + 14 中转）**，
+   `segments` 段数分布 = **map[2:14  1:29]**，`MU6731` 正确解析为
+   **`MU6731(PVG→YCU) -> ZH8173(YCU→NNG)`，¥901，totalDurationMin = 975（16h15m）**
+   ⇒ 与 owner 报的「总时长约 16 小时」**吻合**。
+5. **测试**：新增夹具 `search_transfer.json`（1 直飞 + 1 中转 + 1 外来）+
+   `TestContract_FliggyParsesTransferFlight`（断言 2 段、航段航班号、门到门时长）。
+   ⚠️ **`stops` 语义**：是**经停次数**（同航班号中途落地），**中转（换乘）不是经停**
+   ⇒ 中转方案各段都直飞时 `stops=0`，中转信息在 `transferCities`（出参层）。
+6. **未改的**：`priceBasis` / `comparable` / `cheapest` 规则 / 对外字段集 / 类型 / 嵌套结构 **一律未动**
+   ⇒ 本批是**补齐 PRD 已写明的 `segments[]` / `transferCities[]` 语义**（PRD §3.2），不是口径变更。
+7. **验证**：`go build` / `go vet` / `gofmt` 全绿；`go test ./... -count=1` **15 包 0 FAIL**；
+   `scripts/verify-fixtures.sh` **28 项全通过**；**L4 golden 四节一致**。
+8. **仍未销账 / 仍待**：① **用例集在仓库外**（测试侧回填中转相关断言）；② **配额**：本批用 2 次尝试
+   （`fliggy_domestic` 授权 103，已用 5）；③ 中转方案的 **`transferCities` 出参层断言**待补
+   （`price.Quote` 不带该字段，由 mcpserver 层从 segments 推导 ⇒ 需出参层用例）。
+
+
 
 > **一句话**：裁 A 之后首批三个渠道的 `note` 表述不一致（两条明细级渠道写明了「票面价 / 不含机建与燃油」，
 > **低价库完全不提税口径**）⇒ 低价库的 note 逐字补上口径声明 ⇒ **PRD v1.17 + 规格 v1.14**。

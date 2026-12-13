@@ -337,9 +337,9 @@ func TestContract_FliggyPriceFallback(t *testing.T) {
 
 	// 无价条目**不出现**在报价列表里（PRD §3.2 的 totalPrice 行：无价时该条目不出现、
 	// 不留 null 占位）。
-	quotes, err := result.Quotes(time.Unix(0, 0).UTC())
-	if err != nil {
-		t.Fatalf("Quotes 报错：%v", err)
+	quotes, qerr := result.Quotes(time.Unix(0, 0).UTC())
+	if qerr != nil {
+		t.Fatalf("Quotes 报错：%v", qerr)
 	}
 	if len(quotes) != 1 {
 		t.Fatalf("报价数 = %d，期望 1（只有 buildPrice 的条目无价，不得出现）", len(quotes))
@@ -510,9 +510,9 @@ func TestContract_FliggyBuildPriceNotUsedForSorting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SearchOW 报错：%v", err)
 	}
-	quotes, err := result.Quotes(time.Unix(0, 0).UTC())
-	if err != nil {
-		t.Fatalf("Quotes 报错：%v", err)
+	quotes, qerr := result.Quotes(time.Unix(0, 0).UTC())
+	if qerr != nil {
+		t.Fatalf("Quotes 报错：%v", qerr)
 	}
 	if len(quotes) != 2 {
 		t.Fatalf("报价数 = %d，期望 2", len(quotes))
@@ -858,9 +858,9 @@ func TestContract_FliggyFiltersForeignCityFlights(t *testing.T) {
 	}
 
 	// 对外报价同样不得出现外来航班（route.arrAirport 必须是本航线机场）。
-	quotes, err := result.Quotes(time.Unix(0, 0).UTC())
-	if err != nil {
-		t.Fatalf("Quotes 报错：%v", err)
+	quotes, qerr := result.Quotes(time.Unix(0, 0).UTC())
+	if qerr != nil {
+		t.Fatalf("Quotes 报错：%v", qerr)
 	}
 	if len(quotes) != 2 {
 		t.Fatalf("报价数 = %d，期望 2", len(quotes))
@@ -944,5 +944,68 @@ func TestContract_FliggyKeepsFlightsWhenAirportMapIncomplete(t *testing.T) {
 	}
 	if !sawPVG {
 		t.Error("PVG 出发的本航线航班被误杀 —— airportMap 查不到 PVG 时必须 fail open 保留")
+	}
+}
+
+// TestContract_FliggyParsesTransferFlight 守「中转方案必须解析为多段」。
+//
+// 背景（真实 bug，2026-12-13 上海→南宁 2026-12-31 实测）：
+// 飞猪 searchow 对中转方案返回 `isTransfer=true` + `transferFlight[]`
+// （主字段=第一段，transferFlight[0]=第二段）⇒ 43 条里 29 条直飞、14 条中转。
+// 适配器原 `rawFlight` 缺这两个字段 ⇒ 中转方案被当成「第一段直飞」
+// （MU6731 PVG→YCU 被当成「上海→南宁 2h20 直飞」），或被我加的过滤当外来航班丢弃。
+//
+// 期望：中转方案解析为 **2 段 segments**，`stops`=1，`transferCities` 含中转站，
+// `totalDurationMin` = 末段落地 − 首段起飞（门到门）。
+func TestContract_FliggyParsesTransferFlight(t *testing.T) {
+	transport := &fliggyFakeTransport{handler: func(count int, req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/city_search.do" {
+			return fliggyCityResponse(
+				map[string]string{"上海": "SHA", "南宁": "NNG"}, req), nil
+		}
+		return fliggyResponse(http.StatusOK,
+			fliggyFixture(t, "search_transfer.json"), nil), nil
+	}}
+	a := fliggyNewAdapter(t, transport)
+
+	result, err := a.SearchOW(context.Background(), "上海", "南宁", "2026-12-31", false)
+	if err != nil {
+		t.Fatalf("SearchOW 报错：%v", err)
+	}
+	// 3 条里：1 直飞 + 1 中转 保留，1 外来到达（HFE）丢弃。
+	if len(result.Flights) != 2 {
+		t.Fatalf("航班数 = %d，期望 2（直飞 + 中转；外来航班丢弃）", len(result.Flights))
+	}
+
+	quotes, qerr := result.Quotes(time.Unix(0, 0).UTC())
+	if qerr != nil {
+		t.Fatalf("Quotes 报错：%v", qerr)
+	}
+	var transfer *price.Quote
+	for i := range quotes {
+		if quotes[i].FlightNo == "MU6731" {
+			transfer = &quotes[i]
+		}
+	}
+	if transfer == nil {
+		t.Fatal("中转航班 MU6731 未被解析出来")
+	}
+	// ⚠️ `stops` 是**经停次数**（同一航班号中途落地），中转（换乘）不是经停
+	// ⇒ 中转方案各段都直飞时 stops=0，中转信息在 transferCities（出参层）。
+	if transfer.Stops != 0 {
+		t.Errorf("中转航班 stops = %d，期望 0（各段无经停；中转不是经停）", transfer.Stops)
+	}
+	if len(transfer.Segments) != 2 {
+		t.Fatalf("中转航班 segments = %d 段，期望 2 段", len(transfer.Segments))
+	}
+	if transfer.Segments[0].FlightNo != "MU6731" || transfer.Segments[1].FlightNo != "ZH8173" {
+		t.Errorf("航段航班号 = %s / %s，期望 MU6731 / ZH8173",
+			transfer.Segments[0].FlightNo, transfer.Segments[1].FlightNo)
+	}
+	// 中转城市在 mcpserver 出参层由 segments 推导（price.Quote 不带该字段）⇒
+	// 这里只断言内部层的两段航段，中转城市留给出参层用例覆盖。
+	// 门到门：末段落地 14:30 − 首段起飞 06:40 = 470 分钟
+	if transfer.TotalDurationMin == nil || *transfer.TotalDurationMin != 470 {
+		t.Errorf("totalDurationMin = %v，期望 470（门到门）", transfer.TotalDurationMin)
 	}
 }
